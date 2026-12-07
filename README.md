@@ -1,7 +1,10 @@
 # Maglane Frontend
 
-The Angular dashboard for [Maglane](https://maglane.io/), the self-hosted proxy
-manager.
+The Angular dashboard for [Maglane](https://maglane.io/), a self-hosted proxy
+manager that collects, checks, and rotates proxies.
+
+Installation, the local demo, issues, and discussions are in the main
+repository, [maglane-io/maglane](https://github.com/maglane-io/maglane).
 
 Current stack:
 
@@ -99,6 +102,11 @@ updating the `latest` tag.
 - [Backend](https://github.com/maglane-io/maglane-backend)
 - [Website](https://github.com/maglane-io/maglane-website)
 - [Documentation](https://github.com/maglane-io/maglane-docs)
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for local checks and pull request
+guidelines.
 
 ## License
 
