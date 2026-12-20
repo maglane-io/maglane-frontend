@@ -20,6 +20,10 @@ import {UserSettings} from '../models/UserSettings';
 import {TooltipComponent} from '../tooltip/tooltip.component';
 
 import {formatHostPort} from '../shared/proxy-address';
+import {RotatorFiltersComponent} from './rotator-filters.component';
+import {createFilterForm, editFilters, filterSummary, readFilters} from './rotator-filters';
+import {loadProxyFilterOptions} from '../shared/proxy-filter-options';
+import {ProxyFilterOptions} from '../models/ProxyFilterOptions';
 import {WorkspaceService} from '../services/workspace.service';
 
 type RotatorInstanceOption = {
@@ -31,7 +35,7 @@ type RotatorInstanceOption = {
 @Component({
   selector: 'app-rotating-proxies',
   standalone: true,
-  imports: [HlmButton, HlmInput, HlmSkeleton, HlmTooltip, SelectComponent, DialogComponent,
+  imports: [RotatorFiltersComponent, HlmButton, HlmInput, HlmSkeleton, HlmTooltip, SelectComponent, DialogComponent,
     CommonModule,
     ReactiveFormsModule,
     DatePipe,
@@ -54,6 +58,11 @@ export class RotatingProxiesComponent implements OnInit, OnDestroy {
   ];
   readonly transportProtocolTooltip =
     'TCP uses standard HTTP over TCP. QUIC and HTTP/3 both use HTTP/3 over QUIC; QUIC enables HTTP/3 datagrams (unreliable messages), HTTP/3 uses streams only.';
+  readonly filterForm = createFilterForm();
+  readonly editor = signal<ReturnType<typeof editFilters> | null>(null);
+  readonly savingFilters = signal(false);
+  readonly filterOptions = signal<ProxyFilterOptions | undefined>(undefined);
+  readonly filterSummary = filterSummary;
   createForm: FormGroup;
   rotatingProxies = signal<RotatingProxy[]>([]);
   protocolOptions = signal<{ label: string; value: string }[]>([...this.protocolOptionList]);
@@ -100,6 +109,7 @@ export class RotatingProxiesComponent implements OnInit, OnDestroy {
     readonly workspaces: WorkspaceService,
   ) {
     this.createForm = this.fb.group({
+      filters: this.filterForm,
       name: ['', [Validators.required, Validators.maxLength(120)]],
       instanceId: ['', Validators.required],
       protocol: ['', Validators.required],
@@ -138,6 +148,9 @@ export class RotatingProxiesComponent implements OnInit, OnDestroy {
 
   loadInitialData(): void {
     this.loading.set(true);
+    loadProxyFilterOptions(this.http, this.notification)
+      .pipe(takeUntil(this.destroy$))
+      .subscribe(({filters}) => this.filterOptions.set(filters));
     forkJoin({
       proxies: this.http.getRotatingProxies(),
       settings: this.http.getUserSettings(),
@@ -234,6 +247,11 @@ export class RotatingProxiesComponent implements OnInit, OnDestroy {
       listen_transport_protocol: this.createForm.get('listenTransportProtocol')?.value,
       auth_required: !!this.createForm.get('authRequired')?.value,
     };
+
+    const filters = readFilters(this.filterForm);
+    if (Object.keys(filters).length) {
+      payload.filters = filters;
+    }
 
     const uptimePercentage = this.normalizeUptimePercentage(this.createForm.get('uptimePercentage')?.value);
     if (uptimePercentage !== null) {
@@ -404,7 +422,33 @@ export class RotatingProxiesComponent implements OnInit, OnDestroy {
     this.detailsVisible.set(true);
   }
 
+  editUpstreamFilters(proxy: RotatingProxy): void {
+    this.editor.set(editFilters(proxy.filters, this.filterOptions()));
+  }
+
+  saveUpstreamFilters(proxy: RotatingProxy): void {
+    const editor = this.editor();
+    if (!editor || editor.form.invalid || this.savingFilters() || !this.workspaces.canOperate()) return;
+    this.savingFilters.set(true);
+    const filters = readFilters(editor.form);
+    editor.form.disable();
+    this.http.replaceRotatorFilters(proxy.id, filters).pipe(takeUntil(this.destroy$)).subscribe({
+      next: () => {
+        this.savingFilters.set(false);
+        this.editor.set(null);
+        this.loadInitialData();
+        this.notification.showSuccess('Upstream filters saved.');
+      },
+      error: err => {
+        this.savingFilters.set(false);
+        editor.form.enable();
+        this.notification.showError('Could not save filters: ' + this.getErrorMessage(err));
+      },
+    });
+  }
+
   onDetailsHide(): void {
+    this.editor.set(null);
     if (this.authCopyFeedbackTimeout) {
       clearTimeout(this.authCopyFeedbackTimeout);
       this.authCopyFeedbackTimeout = undefined;
@@ -552,6 +596,7 @@ export class RotatingProxiesComponent implements OnInit, OnDestroy {
     const submitting = this.submitting();
     const noInstances = !this.hasAvailableInstances();
 
+    this.setDisabledState('filters', submitting);
     this.setDisabledState('name', submitting);
     this.setDisabledState('instanceId', submitting || noInstances);
     this.setDisabledState('protocol', submitting);

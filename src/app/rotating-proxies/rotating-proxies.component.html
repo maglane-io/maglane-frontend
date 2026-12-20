@@ -497,6 +497,8 @@
           </section>
         </div>
 
+        <app-rotator-filters [form]="filterForm" [options]="filterOptions()" />
+
         <footer class="summary-dock">
           <div class="summary-route" aria-label="Route summary">
             <span>{{
@@ -591,6 +593,7 @@
   (visibleChange)="detailsVisible.set($event)"
   (onHide)="onDetailsHide()"
   styleClass="rotator-dialog"
+  [closable]="!savingFilters()"
   [panelStyle]="{ width: '640px', 'max-width': '95vw' }"
 >
   <ng-template #dialogHeader>
@@ -614,7 +617,19 @@
     </div>
   </ng-template>
 
-  @if (selectedRotator(); as rotator) {
+  @if (editor(); as draft) {
+    @if (selectedRotator(); as rotator) {
+      <div class="rotating-proxies-page">
+        <app-rotator-filters [form]="draft.form" [options]="draft.options" [editing]="true" />
+        <div class="flex justify-end gap-2 mt-4">
+          <button type="button" hlmBtn variant="ghost" [disabled]="savingFilters()" (click)="editor.set(null)">Cancel</button>
+          <button type="button" hlmBtn [disabled]="draft.form.invalid || savingFilters()" (click)="saveUpstreamFilters(rotator)">
+            {{ savingFilters() ? 'Saving…' : 'Save filters' }}
+          </button>
+        </div>
+      </div>
+    }
+  } @else if (selectedRotator(); as rotator) {
     <div class="details-dialog">
       <section class="connection-panel">
         <div class="connection-heading">
@@ -806,9 +821,18 @@
                 }}
               </dd>
             </div>
+            @for (filter of filterSummary(rotator.filters, filterOptions()); track filter.label) {
+              <div>
+                <dt>{{ filter.label }}</dt>
+                <dd>{{ filter.value }}</dd>
+              </div>
+            }
           </dl>
         </section>
       </div>
+      @if (workspaces.canOperate()) {
+        <button type="button" hlmBtn variant="outline" (click)="editUpstreamFilters(rotator)">Edit upstream filters</button>
+      }
       <p class="rotator-dialog__created">Created <time [attr.datetime]="rotator.created_at">{{ rotator.created_at | date }}</time></p>
     </div>
   } @else {
