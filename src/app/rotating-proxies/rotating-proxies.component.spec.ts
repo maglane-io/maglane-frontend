@@ -30,6 +30,10 @@ const availableInstance = {
 };
 
 const httpServiceMock = {
+  getProxyFilterOptions: jasmine.createSpy().and.returnValue(of({
+    countries: ['Austria', 'Germany'], types: ['ISP'], anonymityLevels: ['elite'],
+    tags: [{id: 42, name: 'Paid', color: '#333333'}],
+  })),
   getRotatingProxies: jasmine.createSpy().and.returnValue(of([])),
   getRotatingProxyInstances: jasmine.createSpy().and.returnValue(of([])),
   getUserSettings: jasmine.createSpy().and.returnValue(of(defaultSettings)),
@@ -46,6 +50,7 @@ const httpServiceMock = {
     reputation_labels: ['good', 'neutral'],
     created_at: new Date().toISOString(),
   })),
+  replaceRotatorFilters: jasmine.createSpy().and.returnValue(of(void 0)),
   deleteRotatingProxy: jasmine.createSpy().and.returnValue(of(void 0)),
   getNextRotatingProxy: jasmine.createSpy().and.returnValue(of({
     proxy_id: 1,
@@ -152,6 +157,71 @@ describe('RotatingProxiesComponent', () => {
     expect(submit.disabled).toBeTrue();
     component.createRotator();
     expect(httpServiceMock.createRotatingProxy).not.toHaveBeenCalled();
+  });
+
+  it('combines country, city, provider, tag, upstream and health constraints', () => {
+    httpServiceMock.getRotatingProxyInstances.and.returnValue(of([availableInstance]));
+    component.loadInitialData();
+    component.createForm.patchValue({name: 'Vienna and Germany'});
+    const panel = fixture.nativeElement.querySelector('app-rotator-filters');
+    panel.querySelector('summary').click();
+    panel.querySelector('.fields > div > button').click();
+    const filters = component.filterForm;
+    filters.patchValue({
+      countries: ['Germany'], areas: [{country: 'Austria', city: 'Vienna'}],
+      tagIDs: [42], isps: ' Fiber, Telecom ', types: ['ISP'], auth: 'none',
+      anonymity: ['Elite'], ports: '80, 8080', maxResponse: 120, maxAge: 15, minScore: 0,
+    });
+    fixture.detectChanges();
+    expect(panel.querySelector('ul').textContent).toContain('Paid');
+    component.createRotator();
+    expect(httpServiceMock.createRotatingProxy.calls.mostRecent().args[0].filters).toEqual({
+      locations: [{country: 'Germany'}, {country: 'Austria', city: 'Vienna'}],
+      tag_ids: [42], isps: ['Fiber', 'Telecom'], types: ['ISP'], has_auth: false,
+      anonymity_levels: ['Elite'], ports: [80, 8080], max_response_time_ms: 120,
+      max_check_age_minutes: 15, min_reputation_score: 0,
+    });
+    panel.querySelector('.toolbar button').click();
+    fixture.detectChanges();
+    expect(panel.querySelector('ul')).toBeNull();
+    expect(filters.valid).toBeTrue();
+  });
+
+  it('blocks incomplete areas, invalid ports, fractional limits and blank providers', () => {
+    const form = component.filterForm;
+    for (const invalid of [{ports: '0,80'}, {ports: '65536'}, {maxAge: 1.5}, {minScore: 101}, {isps: 'one,,two'}]) {
+      form.reset();
+      form.patchValue(invalid);
+      expect(component.createForm.invalid).toBeTrue();
+      expect(form.invalid).toBeTrue();
+    }
+    form.reset();
+    fixture.nativeElement.querySelector('app-rotator-filters .fields > div > button').click();
+    expect(form.invalid).toBeTrue();
+    form.patchValue({areas: [{country: 'Austria', region: 'Vienna'}]});
+    expect(form.valid).toBeTrue();
+  });
+
+  it('edits saved filters independently of the create form and preserves unavailable values', () => {
+    const proxy = createRotatorFixture({filters: {
+      locations: [{country: 'germany'}, {country: 'austria', city: 'vienna'}],
+      tag_ids: [42, 55], isps: ['company, inc.'], types: ['isp'], anonymity_levels: ['elite'], has_auth: false,
+    }});
+    component.filterForm.patchValue({ports: '3128'});
+    component.showRotatorDetails(proxy);
+    component.editUpstreamFilters(proxy);
+    fixture.detectChanges();
+    const draft = component.editor()!;
+    expect(draft.form.controls.countries.value).toEqual(['Germany']);
+    expect(draft.options.tags.map(tag => tag.id)).toEqual([42, 55]);
+    draft.form.patchValue({tagIDs: [42], maxResponse: 120});
+    component.saveUpstreamFilters(proxy);
+    expect(httpServiceMock.replaceRotatorFilters).toHaveBeenCalledWith(proxy.id, {
+      locations: [{country: 'Germany'}, {country: 'austria', city: 'vienna'}],
+      tag_ids: [42], isps: ['company, inc.'], types: ['ISP'], anonymity_levels: ['Elite'], has_auth: false, max_response_time_ms: 120,
+    });
+    expect(component.filterForm.controls.ports.value).toBe('3128');
+    expect(component.editor()).toBeNull();
   });
 
   it('brackets IPv6 listener addresses in endpoints and connection URLs', () => {

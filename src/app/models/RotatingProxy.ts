@@ -1,4 +1,5 @@
 export interface RotatingProxy {
+  filters?: RotatorFilters;
   id: number;
   name: string;
   instance_id?: string | null;
@@ -24,6 +25,7 @@ export interface RotatingProxy {
 }
 
 export interface CreateRotatingProxy {
+  filters?: RotatorFilters;
   name: string;
   instance_id: string;
   protocol: string;
@@ -57,4 +59,23 @@ export interface RotatingProxyNext {
   password?: string | null;
   has_auth: boolean;
   protocol: string;
+}
+
+export interface RotatorLocation {
+  country: string;
+  region?: string;
+  city?: string;
+}
+
+export interface RotatorFilters {
+  locations?: RotatorLocation[];
+  isps?: string[];
+  tag_ids?: number[];
+  types?: string[];
+  anonymity_levels?: string[];
+  ports?: number[];
+  has_auth?: boolean;
+  max_response_time_ms?: number;
+  max_check_age_minutes?: number;
+  min_reputation_score?: number;
 }

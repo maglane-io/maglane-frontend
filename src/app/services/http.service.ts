@@ -16,7 +16,7 @@ import {ProxyDetail} from '../models/ProxyDetail';
 import {ProxyStatistic, ProxyStatisticsPage, ProxyStatisticsQuery} from '../models/ProxyStatistic';
 import {ProxyStatisticResponseDetail} from '../models/ProxyStatisticResponseDetail';
 import {ProxyStatisticHours} from '../models/ProxyStatisticHour';
-import {RotatingProxy, CreateRotatingProxy, RotatingProxyNext, RotatingProxyInstance} from '../models/RotatingProxy';
+import {RotatorFilters, RotatingProxy, CreateRotatingProxy, RotatingProxyNext, RotatingProxyInstance} from '../models/RotatingProxy';
 import {map} from 'rxjs/operators';
 import {DeleteSettings} from '../models/DeleteSettings';
 import {ScrapeSourceDeleteSettings} from '../models/ScrapeSourceDeleteSettings';
@@ -275,6 +275,10 @@ export class HttpService {
 
   createRotatingProxy(payload: CreateRotatingProxy) {
     return this.http.post<RotatingProxy>(`${this.apiUrl}/rotatingProxies`, payload);
+  }
+
+  replaceRotatorFilters(id: number, filters: RotatorFilters) {
+    return this.http.put<void>(`${this.apiUrl}/rotatingProxies/${id}/filters`, {filters});
   }
 
   deleteRotatingProxy(id: number) {
