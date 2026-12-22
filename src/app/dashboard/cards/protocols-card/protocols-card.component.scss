@@ -1,0 +1,43 @@
+:host {
+  display: block;
+  height: 100%;
+}
+
+.protocols {
+  display: grid;
+  gap: 11px;
+  margin: 0;
+  list-style: none;
+  font-size: var(--ui-fs-sm);
+  font-variant-numeric: tabular-nums;
+
+  li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto 46px;
+    align-items: baseline;
+    row-gap: 5px;
+  }
+
+  a { justify-self: start; color: var(--ui-text-2); text-decoration: none; }
+  a:hover { color: var(--ui-text); text-decoration: underline; text-underline-offset: 3px; }
+}
+
+.protocols__count { color: var(--ui-text); }
+
+.protocols__share { color: var(--ui-text-3); text-align: right; }
+
+.protocols__track {
+  height: 4px;
+  overflow: hidden;
+  grid-column: 1 / -1;
+  border-radius: 2px;
+  background: var(--ui-line);
+
+  span {
+    display: block;
+    min-width: 2px;
+    height: 100%;
+    border-radius: 2px;
+    background: var(--ui-chart-series);
+  }
+}

@@ -1,157 +1,66 @@
-<section hlmCard [class]="styleClass">
-  <div hlmCardHeader>
-    <div class="dashboard-card__header country-card__header">
-      <div class="dashboard-card__heading">
-        <span class="dashboard-card__icon"
-          ><i class="icon icon-globe" aria-hidden="true"></i
-        ></span>
-        <div class="dashboard-card__copy">
-          <h2 class="dashboard-card__title">{{ title }}</h2>
-        </div>
-      </div>
-      <div class="country-tabs" role="group" aria-label="Country view">
-        <button
-          class="dashboard-control"
-          [class.is-active]="viewMode === 'map'"
-          type="button"
-          (click)="setViewMode('map')"
-        >
-          Map
-        </button>
-        <button
-          class="dashboard-control"
-          [class.is-active]="viewMode === 'countries'"
-          type="button"
-          (click)="setViewMode('countries')"
-        >
-          List
-        </button>
-      </div>
-    </div>
-  </div>
+<section class="dashboard-card" aria-labelledby="dashboard-countries-title">
+  <header class="dashboard-card__header">
+    <h2 id="dashboard-countries-title" class="dashboard-card__title">Countries</h2>
+    @if (hasMoreCountries()) {
+      <button type="button" class="dashboard-card__link" (click)="showAllCountries = true">
+        All {{ countries.length }} countries
+      </button>
+    }
+  </header>
 
   @if (countries.length) {
-    <div class="dashboard-card__body country-card__body">
-      @if (viewMode === "map") {
-        <div class="map-panel">
-          <div #mapFrame class="map-frame" tabindex="0" role="group" aria-label="Interactive proxy country map"
-            aria-description="Drag or use arrow keys to move. Scroll or use plus and minus to zoom; Home resets the view."
-            [class.map-frame--dragging]="isMapDragging()"
-            (pointerdown)="startMapPan($event)" (pointermove)="moveMapPan($event)" (pointerup)="endMapPan($event)"
-            (pointercancel)="endMapPan($event)" (lostpointercapture)="endMapPan($event)"
-            (wheel)="onMapWheel($event)" (keydown)="onMapKeyDown($event)">
-            <div class="map-controls" role="group" aria-label="Map controls">
-              <button type="button" class="dashboard-control map-zoom" aria-label="Zoom out" title="Zoom out"
-                [disabled]="!canZoomOut()" (click)="zoomMapBy(1 / 1.25)"><span aria-hidden="true">−</span></button>
-              <button type="button" class="dashboard-control map-zoom" aria-label="Zoom in" title="Zoom in"
-                [disabled]="!canZoomIn()" (click)="zoomMapBy(1.25)"><span aria-hidden="true">+</span></button>
-              <button type="button" class="dashboard-control" [disabled]="!hasChangedMapView()"
-                (click)="resetMapView()">Reset view</button>
-            </div>
-            <app-chart
-              [definition]="mapChart"
-              label="Proxy counts by country"
-              class="map-chart"
-            />
-          </div>
-          <div class="map-caption">
-            <span
-              ><i class="icon icon-info" aria-hidden="true"></i>Lighter regions
-              contain more proxies.</span
-            >
-            <span
-              >{{ countries.length }}
-              {{ countries.length === 1 ? "region" : "regions" }}</span
-            >
-          </div>
+    <div class="country-body">
+      <div #mapFrame class="map-frame" tabindex="0" role="group" aria-label="Interactive proxy country map"
+        aria-description="Drag or use arrow keys to move. Scroll or use plus and minus to zoom; Home resets the view."
+        [class.map-frame--dragging]="isMapDragging()"
+        (pointerdown)="startMapPan($event)" (pointermove)="moveMapPan($event)" (pointerup)="endMapPan($event)"
+        (pointercancel)="endMapPan($event)" (lostpointercapture)="endMapPan($event)"
+        (wheel)="onMapWheel($event)" (keydown)="onMapKeyDown($event)">
+        <div class="map-controls" role="group" aria-label="Map controls">
+          <button type="button" class="dashboard-control map-zoom" aria-label="Zoom out" title="Zoom out"
+            [disabled]="!canZoomOut()" (click)="zoomMapBy(1 / 1.25)"><span aria-hidden="true">−</span></button>
+          <button type="button" class="dashboard-control map-zoom" aria-label="Zoom in" title="Zoom in"
+            [disabled]="!canZoomIn()" (click)="zoomMapBy(1.25)"><span aria-hidden="true">+</span></button>
+          <button type="button" class="dashboard-control" [disabled]="!hasChangedMapView()"
+            (click)="resetMapView()">Reset view</button>
         </div>
-      } @else {
-        <div class="country-panel">
-          <ul class="country-list">
-            @for (c of visibleCountries(); track c.name) {
-              <li class="country-row">
-                <span
-                  class="country-row__progress"
-                  [style.width.%]="countryPercent(c)"
-                ></span>
-                <div class="country-row__content">
-                  <div class="country-row__identity">
-                    <span class="flag">{{ countryFlag(c) }}</span>
-                    <span>{{ c.name }}</span>
-                  </div>
-                  <div class="country-row__value">
-                    <strong>{{ c.percentage | number: "1.1-1" }}%</strong>
-                    @if (c.value !== undefined) {
-                      <span>{{ c.value | number }} {{ c.value === 1 ? "proxy" : "proxies" }}</span>
-                    }
-                  </div>
-                </div>
-              </li>
-            }
-          </ul>
-          @if (hasMoreCountries()) {
-            <button
-              type="button"
-              class="dashboard-control country-more"
-              (click)="showAllCountries = true"
-            >
-              View all countries
-            </button>
-          }
-        </div>
-      }
+        <app-chart [definition]="mapChart" label="Proxy counts by country" class="map-chart" />
+      </div>
+      <ng-container *ngTemplateOutlet="countryList; context: {$implicit: visibleCountries()}" />
     </div>
   } @else {
-    <div class="dashboard-empty">
-      <span class="dashboard-empty__icon"
-        ><i class="icon icon-globe" aria-hidden="true"></i
-      ></span>
-      <p>
-        Country distribution will appear after checked proxies include location
-        data.
-      </p>
-    </div>
+    <p class="dashboard-note">Countries appear once active proxies have a known location.</p>
   }
 
   <app-dialog
     header="All countries"
-    styleClass="dashboard-country-dialog"
     [(visible)]="showAllCountries"
     [panelStyle]="{ width: '32rem', maxWidth: 'calc(100vw - 2rem)' }"
   >
-    <div class="all-countries-list">
+    <div class="all-countries">
       <label class="country-search">
         <i class="icon icon-search" aria-hidden="true"></i>
         <span class="sr-only">Search countries</span>
-        <input
-          type="search"
-          [(ngModel)]="searchTerm"
-          placeholder="Search countries"
-          aria-label="Search countries"
-        />
+        <input type="search" [(ngModel)]="searchTerm" placeholder="Search countries" />
       </label>
-      <ul class="country-list">
-        @for (c of filteredCountries(); track c.name) {
-          <li class="country-row">
-            <span
-              class="country-row__progress"
-              [style.width.%]="countryPercent(c)"
-            ></span>
-            <div class="country-row__content">
-              <div class="country-row__identity">
-                <span class="flag">{{ countryFlag(c) }}</span>
-                <span>{{ c.name }}</span>
-              </div>
-              <div class="country-row__value">
-                <strong>{{ c.percentage | number: "1.1-1" }}%</strong>
-                @if (c.value !== undefined) {
-                  <span>{{ c.value | number }} {{ c.value === 1 ? "proxy" : "proxies" }}</span>
-                }
-              </div>
-            </div>
-          </li>
-        }
-      </ul>
+      <ng-container *ngTemplateOutlet="countryList; context: {$implicit: filteredCountries()}" />
     </div>
   </app-dialog>
+
+  <ng-template #countryList let-entries>
+    <ul class="country-list">
+      @for (country of entries; track country.name) {
+        <li>
+          <a class="country-row" routerLink="/proxies" [queryParams]="countryFilter(country)">
+            <span class="country-row__flag" aria-hidden="true">{{ countryFlag(country.name) }}</span>
+            <span class="country-row__name">{{ country.name }}</span>
+            <span class="country-row__value">{{ country.value | number }}</span>
+            <span class="country-row__share">{{ country.percentage | number: "1.0-1" }}%</span>
+          </a>
+        </li>
+      } @empty {
+        <li class="dashboard-note">No country matches.</li>
+      }
+    </ul>
+  </ng-template>
 </section>

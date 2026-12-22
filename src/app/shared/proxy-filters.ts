@@ -1,4 +1,5 @@
 import { FormGroup } from '@angular/forms';
+import { ParamMap } from '@angular/router';
 import { ProxyFilterOptions } from '../models/ProxyFilterOptions';
 import { ProxyListFilters } from '../models/ProxyListFilters';
 import {normalizeNumber} from './number-utils';
@@ -69,6 +70,8 @@ export const PROXY_STATUS_OPTIONS: ProxyFilterOption[] = [
   { label: 'Only Dead Proxies', value: 'dead' },
 ];
 
+const PROXY_PROTOCOLS = ['http', 'https', 'socks4', 'socks5'];
+
 export const PROXY_REPUTATION_OPTIONS: ProxyFilterOption[] = [
   { label: 'Good', value: 'good' },
   { label: 'Neutral', value: 'neutral' },
@@ -117,6 +120,21 @@ export function createDefaultProxyListAppliedFilters(): ProxyListAppliedFilters 
     reputationLabels: [],
     tagIds: [],
   };
+}
+
+/** The filters a link such as /proxies?state=active&country=Germany asks for, or null when it names none. */
+export function proxyFiltersFromQuery(query: ParamMap): ProxyListAppliedFilters | null {
+  const status = query.get('status');
+  const filters: ProxyListAppliedFilters = {
+    ...createDefaultProxyListAppliedFilters(),
+    states: normalizeProxyStateFilter(query.getAll('state')),
+    status: status === 'alive' || status === 'dead' ? status : 'all',
+    protocols: PROXY_PROTOCOLS.filter(protocol => query.getAll('protocol').includes(protocol)),
+    countries: normalizeSelection(query.getAll('country')),
+    reputationLabels: normalizeSelection(query.getAll('reputation'))
+      .filter(label => PROXY_REPUTATION_OPTIONS.some(option => option.value === label)),
+  };
+  return activeProxyFilterCount(filters) > 0 ? filters : null;
 }
 
 export function activeProxyFilterCount(filters: ProxyListAppliedFilters): number {

@@ -1,0 +1,41 @@
+<section class="dashboard-card" aria-labelledby="dashboard-fastest-title">
+  <header class="dashboard-card__header">
+    <h2 id="dashboard-fastest-title" class="dashboard-card__title">Fastest proxies</h2>
+  </header>
+
+  @if (rows().length) {
+    <table class="fastest-table" aria-labelledby="dashboard-fastest-title">
+      <thead>
+        <tr>
+          <th scope="col">Address</th>
+          <th scope="col" class="fastest-table__country">Country</th>
+          <th scope="col" class="fastest-table__reputation">Reputation</th>
+          <th scope="col" class="fastest-table__checked">Checked</th>
+          <th scope="col" class="fastest-table__time">Response</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (proxy of rows(); track proxy.id) {
+          <tr>
+            <td>
+              <span class="fastest-table__address">
+                <a [routerLink]="['/proxies', proxy.id]" [title]="proxy.address">{{ proxy.address }}</a>
+                <app-copy-button [value]="proxy.address" [label]="proxy.address" />
+              </span>
+            </td>
+            <td class="fastest-table__country">{{ proxy.country }}</td>
+            <td class="fastest-table__reputation">
+              <span class="dashboard-dot" [style.background]="proxy.reputationColor"></span>{{ proxy.reputation }}
+            </td>
+            <td class="fastest-table__checked">{{ proxy.checked }}</td>
+            <td class="fastest-table__time">{{ proxy.responseTime | number }} ms</td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  } @else {
+    <p class="dashboard-note">
+      {{ proxies() === null ? "Results are not available yet." : "No alive proxies right now." }}
+    </p>
+  }
+</section>

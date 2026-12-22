@@ -60,10 +60,11 @@ describe('Inventory sidebar navigation', () => {
         {provide: SettingsService, useValue: {getUserSettings: () => undefined, userSettings$: of(undefined)}},
         {provide: GraphqlService, useValue: {fetchDashboardData: () => of({viewer: {
           dashboardView: {status: 'FRESH', rebuilding: false, checkerSettingsPending: false, healthOutdated: false, collectedAt: null, computedAt: null, healthCollectedAt: null,
-            info: {totalChecks: 0, checksThisMonth: 0, totalScraped: 0,
+            info: {checksThisMonth: 0,
               reputationBreakdown: {good: 0, neutral: 0, poor: 0, unknown: 0}, countryBreakdown: [], judgeValidProxies: []},
-            recentProxyChecks: [], fastestAliveProxies: [], aliveCount: 0, proxyCount: 0},
-          proxyLimit: null, proxyHistory: [], proxySnapshots: {alive: [], scraped: []}, scrapeSourceCount: 0,
+            recentProxyChecks: [], fastestAliveProxies: [], statusBreakdown: {alive: 0, dead: 0, unchecked: 0},
+            aliveByProtocol: {http: 0, https: 0, socks4: 0, socks5: 0}, proxyCount: 0},
+          proxyLimit: null, proxyHistory: [], recentAliveHistory: [], aliveHistory: [],
         }})}},
         {provide: WorkspaceService, useValue: {
           current: signal({id: 1, name: 'Test workspace', role: 'owner'}),

@@ -1,4 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import {provideRouter} from '@angular/router';
 import {createChartScene} from '@tanstack/charts';
 import {buildCountryMapProjection} from './country-map-chart';
 
@@ -10,7 +11,8 @@ describe('ProxiesPerCountryCardComponent', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [ProxiesPerCountryCardComponent]
+      imports: [ProxiesPerCountryCardComponent],
+      providers: [provideRouter([])]
     })
     .compileComponents();
 
@@ -73,12 +75,12 @@ describe('ProxiesPerCountryCardComponent', () => {
   });
 
   it('should resolve the Saint Lucia flag from common labels', () => {
-    expect(component.countryFlag({name: 'Saint Lucia', percentage: 10})).toBe('🇱🇨');
-    expect(component.countryFlag({name: 'St. Lucia', percentage: 10})).toBe('🇱🇨');
+    expect(component.countryFlag('Saint Lucia')).toBe('🇱🇨');
+    expect(component.countryFlag('St. Lucia')).toBe('🇱🇨');
   });
 
   it('should resolve the DRC flag from the parenthesized Congo label', () => {
-    expect(component.countryFlag({name: 'Congo (DRC)', percentage: 10})).toBe('🇨🇩');
+    expect(component.countryFlag('Congo (DRC)')).toBe('🇨🇩');
   });
 
   it('joins aliases to the same map feature and retains unknown countries in the list', () => {
@@ -90,13 +92,8 @@ describe('ProxiesPerCountryCardComponent', () => {
     fixture.detectChanges();
     expect(component.mapFeatures.find(feature => feature.properties.name === 'United States of America')?.properties.value).toBe(30);
     expect(component.maxCountryValue).toBe(30);
-    expect(component.totalValue).toBe(40);
     expect(component.mapFeatures.some(feature => feature.properties.name === 'Antarctica')).toBeFalse();
-    fixture.nativeElement.querySelector('.country-tabs button:nth-child(2)').click();
-    fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('.country-list').textContent).toContain('Unknown');
-    fixture.nativeElement.querySelector('.country-tabs button:nth-child(1)').click();
-    fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('tanstack-chart')).not.toBeNull();
     expect(fixture.nativeElement.querySelector('canvas')).toBeNull();
   });
@@ -117,7 +114,6 @@ describe('ProxiesPerCountryCardComponent', () => {
     expect(reset.disabled).toBeFalse();
     expect([...host.querySelectorAll('svg path')].map(path => path.getAttribute('d')).join()).not.toBe(initialPaths);
     expect(component.mapFeatures).toBe(features);
-    expect(component.totalValue).toBe(1500);
     expect(document.activeElement).toBe(host);
     reset.click();
     await render();
@@ -202,25 +198,26 @@ describe('ProxiesPerCountryCardComponent', () => {
     expect(component.mapView()).toEqual({zoom: 1, pan: [0, 0]});
   });
 
-  it('preserves the view across refreshed counts and the list while releasing interrupted drags', async () => {
-    const {host, svg} = await openMap();
-    const {release} = mockPointerCapture(host, svg);
+  it('preserves the view across refreshed counts', async () => {
+    await openMap();
     component.zoomMapBy(2);
     fixture.componentRef.setInput('countries', [{name: 'Germany', percentage: 100, value: 500}]);
     await render();
     expect(component.mapView().zoom).toBe(2);
     expect(component.mapFeatures.find(feature => feature.properties.name === 'Germany')?.properties.value).toBe(500);
-    pointer(host.querySelector('svg')!, 'pointerdown');
-    await render();
-    fixture.nativeElement.querySelector('.country-tabs button:nth-child(2)').click();
-    await render();
-    expect(release).toHaveBeenCalledWith(7);
-    expect(component.isMapDragging()).toBeFalse();
-    fixture.nativeElement.querySelector('.country-tabs button:nth-child(1)').click();
-    await render();
-    expect(component.mapView().zoom).toBe(2);
-    expect(component.mapChart.pointer).toBeTrue();
-    expect(fixture.nativeElement.querySelector('svg')).not.toBeNull();
+  });
+
+  it('lists the largest countries, linked to their proxies, and the rest in a dialog', () => {
+    const countries = ['Unknown', ...'ABCDEFGHI'].map((name, index) => ({name, value: 20 - index, percentage: 5}));
+    fixture.componentRef.setInput('countries', countries);
+    fixture.detectChanges();
+    const rows = fixture.nativeElement.querySelectorAll('.country-row') as NodeListOf<HTMLAnchorElement>;
+    expect(rows.length).toBe(component.listLimit);
+    expect(rows[0].getAttribute('href')).toBe('/proxies?state=active&country=N%2FA');
+    expect(rows[1].getAttribute('href')).toBe('/proxies?state=active&country=A');
+    expect(fixture.nativeElement.querySelector('.dashboard-card__link').textContent).toContain('All 10 countries');
+    component.searchTerm = 'unk';
+    expect(component.filteredCountries().map(country => country.name)).toEqual(['Unknown']);
   });
 
   it('releases pointer capture when the map disappears or the card is destroyed', async () => {

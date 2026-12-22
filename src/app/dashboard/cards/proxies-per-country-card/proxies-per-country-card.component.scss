@@ -3,34 +3,29 @@
   height: 100%;
 }
 
-.country-card__header {
-  align-items: center;
-}
-
-.country-tabs {
-  display: inline-flex;
-  flex: 0 0 auto;
-  gap: 0.35rem;
-}
-
-.country-card__body {
-  min-height: 22.2rem;
-}
-
-.map-panel {
+.country-body {
   display: flex;
-  min-height: 20rem;
+  flex: 1;
   flex-direction: column;
+  gap: 8px;
+  padding: 12px var(--ui-pad-x) 10px;
+
+  .country-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 28px;
+  }
+
+  .country-list li:nth-child(2) { border-top: 0; }
 }
 
 .map-frame {
   position: relative;
+  min-height: 210px;
   flex: 1;
-  min-height: 18rem;
   overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, 0.07);
-  border-radius: 0.9rem;
-  background: rgba(255, 255, 255, 0.012);
+  border: 1px solid var(--ui-line-soft);
+  border-radius: var(--ui-radius-sm);
   cursor: grab;
   touch-action: none;
   user-select: none;
@@ -46,21 +41,23 @@
 .map-controls {
   position: absolute;
   z-index: 2;
-  top: 0.65rem;
-  right: 0.65rem;
+  top: 10px;
+  right: 10px;
   display: flex;
-  gap: 0.35rem;
-
-  button { background: #17171b; }
+  gap: 6px;
 }
 
 .map-zoom {
-  width: 2.1rem;
+  width: 30px;
   padding: 0;
-  font-size: 1rem;
+  font-size: 16px;
 }
 
-:host ::ng-deep .map-chart,
+:host ::ng-deep .map-chart {
+  position: absolute;
+  inset: 0;
+}
+
 :host ::ng-deep .map-chart svg {
   display: block;
   width: 100% !important;
@@ -72,125 +69,47 @@
   stroke: rgba(255, 255, 255, 0.85);
 }
 
-.map-caption {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  margin-top: 0.65rem;
-  color: rgba(255, 255, 255, 0.62);
-  font-size: 0.72rem;
-}
-
-.map-caption span {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-}
-
-.map-caption i {
-  color: var(--theme-primary-300);
-}
-
 .country-list {
-  display: grid;
-  gap: 0.42rem;
   margin: 0;
   padding: 0;
   list-style: none;
+
+  li + li { border-top: 1px solid var(--ui-line-soft); }
 }
 
 .country-row {
-  position: relative;
-  min-height: 2.65rem;
-  overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, 0.065);
-  border-radius: 0.72rem;
-  background: rgba(255, 255, 255, 0.018);
-  isolation: isolate;
-}
-
-.country-row__progress {
-  position: absolute;
-  z-index: -1;
-  inset: 0;
-  width: 0;
-  border-radius: inherit;
-  background: rgba(var(--theme-primary-500-rgb), 0.06);
-  transition: width 0.3s ease;
-}
-
-.country-row__content {
-  display: flex;
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) auto 56px;
   align-items: center;
-  justify-content: space-between;
-  gap: 0.8rem;
-  min-height: 2.65rem;
-  padding: 0.42rem 0.62rem;
+  gap: 8px;
+  min-height: 36px;
+  color: var(--ui-text-2);
+  font-size: var(--ui-fs-sm);
+  font-variant-numeric: tabular-nums;
+  text-decoration: none;
+
+  &:hover .country-row__name { text-decoration: underline; text-underline-offset: 3px; }
+
+  &:focus-visible {
+    outline: 2px solid var(--theme-primary-300);
+    outline-offset: -1px;
+  }
 }
 
-.country-row__identity {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: 0.6rem;
-  color: rgba(255, 255, 255, 0.76);
-  font-size: 0.75rem;
-  font-weight: 560;
-}
+.country-row__flag { font-size: 15px; }
 
-.country-row__identity > span:last-child {
+.country-row__name {
   overflow: hidden;
+  color: var(--ui-text);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.flag {
-  display: inline-flex;
-  width: 1.8rem;
-  height: 1.25rem;
-  flex: 0 0 auto;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 0.35rem;
-  background: rgba(255, 255, 255, 0.03);
-  font-size: 0.9rem;
-}
+.country-row__share { color: var(--ui-text-3); text-align: right; }
 
-.country-row__value {
-  flex: 0 0 auto;
-  text-align: right;
-}
-
-.country-row__value strong,
-.country-row__value span {
-  display: block;
-}
-
-.country-row__value strong {
-  color: rgba(255, 255, 255, 0.78);
-  font-size: 0.75rem;
-  font-weight: 590;
-  font-variant-numeric: tabular-nums;
-}
-
-.country-row__value span {
-  margin-top: 0.12rem;
-  color: rgba(255, 255, 255, 0.62);
-  font-size: 0.6875rem;
-}
-
-.country-more {
-  width: 100%;
-  margin-top: 0.65rem;
-}
-
-.all-countries-list {
-  max-height: 65vh;
-  padding: 1rem;
+.all-countries {
+  max-height: 60vh;
   overflow-y: auto;
-  background: #101012;
 }
 
 .country-search {
@@ -200,38 +119,31 @@
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
-  gap: 0.55rem;
-  min-height: 2.7rem;
-  margin-bottom: 0.7rem;
-  padding: 0 0.7rem;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 0.75rem;
-  background: #171719;
-  color: rgba(255, 255, 255, 0.62);
+  gap: 8px;
+  height: 36px;
+  margin-bottom: 8px;
+  padding: 0 10px;
+  border: 1px solid var(--ui-line-strong);
+  border-radius: var(--ui-radius-sm);
+  background: var(--ui-inset);
+  color: var(--ui-text-3);
+
+  input {
+    min-width: 0;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    color: var(--ui-text);
+    font: inherit;
+    font-size: var(--ui-fs);
+  }
+
+  &:focus-within { border-color: var(--theme-primary-300); }
 }
 
-.country-search input {
-  min-width: 0;
-  border: 0;
-  outline: 0;
-  background: transparent;
-  color: rgba(255, 255, 255, 0.84);
-  font: inherit;
-  font-size: 0.8125rem;
-}
-
-.country-search:focus-within {
-  border-color: rgba(var(--theme-primary-300-rgb), 0.5);
-  box-shadow: 0 0 0 0.18rem rgba(var(--theme-primary-500-rgb), 0.1);
-}
-
-@media (max-width: 640px) {
-  .country-card__header { align-items: flex-start; }
-  .country-card__body { min-height: 19rem; }
-  .map-panel { min-height: 17rem; }
-  .map-frame { min-height: 15rem; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .country-row__progress { transition: none; }
+// A world map is unreadable at phone width, and its drag area would trap scrolling.
+@container dashboard-card (max-width: 460px) {
+  .map-frame { display: none; }
+  .country-body .country-list { grid-template-columns: minmax(0, 1fr); }
+  .country-body .country-list li:nth-child(2) { border-top: 1px solid var(--ui-line-soft); }
 }

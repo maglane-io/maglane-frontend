@@ -1,188 +1,201 @@
-.dashboard-card[hlmCard] {
+/* Shared parts of the dashboard cards. Values come from the skin's tokens (src/ui-styles). */
+.dashboard-card {
+  container: dashboard-card / inline-size;
+  display: flex;
   height: 100%;
+  min-width: 0;
+  flex-direction: column;
   overflow: hidden;
-  border: 1px solid rgba(239, 229, 237, 0.15);
-  border-radius: 1.35rem;
-  background: rgba(8, 8, 10, 0.9);
-  color: rgba(255, 255, 255, 0.82);
-  box-shadow: 0 20px 40px rgba(4, 4, 6, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.035);
-  transition: border-color 0.35s ease;
-}
-
-.dashboard-card[hlmCard]:focus-within {
-  border-color: rgba(226, 196, 218, 0.27);
-}
-
-.dashboard-card[hlmCard] [hlmCardHeader] {
-  padding: 0;
-  border: 0;
-  background: transparent;
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-radius);
+  background: var(--ui-panel);
+  color: var(--ui-text-2);
+  font-family: var(--ui-font);
+  font-size: var(--ui-fs);
 }
 
 .dashboard-card__header {
   display: flex;
-  min-width: 0;
-  align-items: flex-start;
+  min-height: 44px;
+  align-items: center;
   justify-content: space-between;
-  gap: 1rem;
-  padding: 1.3rem 1.35rem 0;
-}
-
-.dashboard-card__heading {
-  display: grid;
-  min-width: 0;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: start;
-  gap: 0.75rem;
-}
-
-.dashboard-card__heading:not(:has(.dashboard-card__subtitle)) {
-  align-items: center;
-}
-
-.dashboard-card__icon {
-  display: inline-flex;
-  width: 2.35rem;
-  height: 2.35rem;
-  flex: 0 0 auto;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid rgba(255, 255, 255, 0.13);
-  border-radius: 0.74rem;
-  background: rgba(255, 255, 255, 0.04);
-  color: var(--theme-primary-200);
-  font-size: 0.8rem;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.035);
-}
-
-.dashboard-card__copy {
-  min-width: 0;
+  gap: 12px;
+  padding: var(--ui-head-pad);
 }
 
 .dashboard-card__title {
   margin: 0;
-  color: rgba(255, 255, 255, 0.95);
-  font-size: 0.92rem;
-  font-weight: 580;
-  letter-spacing: -0.025em;
-  line-height: 1.2;
+  color: var(--ui-text);
+  font-family: var(--ui-font-heading);
+  font-size: var(--ui-title-fs);
+  font-weight: var(--ui-title-weight);
+  letter-spacing: var(--ui-title-tracking);
+  line-height: 1.3;
 }
 
-.dashboard-card__subtitle {
-  display: block;
-  max-width: 36rem;
-  margin-top: 0.28rem;
-  color: rgba(222, 215, 222, 0.62);
-  font-size: 0.75rem;
-  line-height: 1.45;
+.dashboard-card__aside {
+  flex: none;
+  color: var(--ui-text-3);
+  font-size: var(--ui-fs-sm);
 }
 
-.dashboard-card__body {
-  padding: 1.15rem 1.35rem 1.35rem;
+.dashboard-card__link {
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ui-text-2);
+  font: inherit;
+  font-size: var(--ui-fs-sm);
+  text-decoration: none;
+  cursor: pointer;
 }
 
-.dashboard-empty {
+.dashboard-card__link:hover {
+  color: var(--ui-text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.dashboard-card a:focus-visible,
+.dashboard-card__link:focus-visible {
+  border-radius: 3px;
+  outline: 2px solid var(--theme-primary-300);
+  outline-offset: 2px;
+}
+
+.dashboard-card__body { padding: 14px var(--ui-pad-x) 18px; }
+
+/* Rows of two lines on the left and a figure on the right. */
+.dashboard-list {
+  margin: 8px 0 0;
+  padding: 0 0 6px;
+  list-style: none;
+}
+
+.dashboard-list__row {
+  display: grid;
+  min-height: 58px;
+  align-content: center;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 1px 16px;
+  padding: 7px var(--ui-pad-x);
+  border-top: 1px solid var(--ui-line-soft);
+}
+
+.dashboard-list__row:first-child { border-top: 0; }
+
+/* Both sides share the row's two lines, so title and figure stay level. */
+.dashboard-list__main,
+.dashboard-list__side {
+  display: grid;
+  min-width: 0;
+  align-items: center;
+  grid-row: span 2;
+  grid-template-rows: subgrid;
+}
+
+.dashboard-list__title {
+  overflow: hidden;
+  color: var(--ui-text);
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+a.dashboard-list__title:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.dashboard-list__meta {
   display: flex;
-  min-height: 13rem;
-  flex-direction: column;
+  min-width: 0;
+  min-height: 24px;
   align-items: center;
-  justify-content: center;
-  gap: 0.7rem;
-  padding: 2rem;
-  color: rgba(255, 255, 255, 0.62);
-  text-align: center;
+  gap: 4px;
+  color: var(--ui-text-3);
+  font-size: var(--ui-fs-sm);
 }
 
-.dashboard-empty__icon {
-  display: inline-flex;
-  width: 2.8rem;
-  height: 2.8rem;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 0.85rem;
-  background: rgba(255, 255, 255, 0.025);
-  color: rgba(255, 255, 255, 0.3);
-  font-size: 0.95rem;
+.dashboard-list__mono {
+  overflow: hidden;
+  font-family: var(--ui-font-mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.dashboard-empty p {
-  max-width: 23rem;
+.dashboard-list__side {
+  justify-items: end;
+  color: var(--ui-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.dashboard-list__bad { color: var(--status-bad-text); }
+
+.dashboard-note {
   margin: 0;
-  font-size: 0.8125rem;
-  line-height: 1.55;
+  padding: 18px var(--ui-pad-x) 22px;
+  color: var(--ui-text-3);
+  font-size: var(--ui-fs-sm);
+  line-height: 1.5;
 }
+
+.dashboard-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  flex: none;
+  margin-right: 8px;
+  border-radius: 50%;
+}
+
+.dashboard-loading {
+  display: grid;
+  gap: 30px;
+  padding: 24px var(--ui-pad-x);
+}
+
+.dashboard-bone[hlmSkeleton],
+hlm-skeleton.dashboard-bone {
+  display: block;
+  width: 70%;
+  height: 12px;
+  border-radius: 4px;
+  background-color: rgba(255, 255, 255, 0.06);
+}
+
+hlm-skeleton.dashboard-bone:nth-child(even) { width: 52%; }
 
 .dashboard-control {
   display: inline-flex;
-  min-height: 2.1rem;
+  min-height: 30px;
   align-items: center;
   justify-content: center;
-  gap: 0.38rem;
-  padding: 0.42rem 0.62rem;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 0.68rem;
-  background: rgba(255, 255, 255, 0.035);
-  color: rgba(255, 255, 255, 0.64);
+  gap: 6px;
+  padding: 0 10px;
+  border: 1px solid var(--ui-line-strong);
+  border-radius: var(--ui-radius-sm);
+  background: var(--ui-inset);
+  color: var(--ui-text-2);
   font: inherit;
-  font-size: 0.75rem;
-  font-weight: 580;
+  font-size: var(--ui-fs-sm);
+  font-weight: 500;
   cursor: pointer;
-  transition: color 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
 }
 
-.dashboard-control:hover:not(:disabled),
-.dashboard-control.is-active {
-  border-color: rgba(var(--theme-primary-300-rgb), 0.34);
-  background: rgba(var(--theme-primary-500-rgb), 0.09);
-  color: #fff;
-  transform: translateY(-1px);
+.dashboard-control:hover:not(:disabled) {
+  background: var(--ui-hover);
+  color: var(--ui-text);
 }
 
 .dashboard-control:focus-visible {
   outline: 2px solid var(--theme-primary-300);
-  outline-offset: 0.18rem;
+  outline-offset: 2px;
 }
 
 .dashboard-control:disabled {
-  opacity: 0.42;
+  opacity: 0.45;
   cursor: not-allowed;
-}
-
-.dashboard-card svg {
-  max-width: 100%;
-}
-
-.dashboard-country-dialog.app-dialog-panel {
-  overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 1.15rem;
-  background: #101012;
-  color: rgba(255, 255, 255, 0.82);
-  box-shadow: 0 30px 90px rgba(0, 0, 0, 0.58);
-}
-
-.dashboard-country-dialog.app-dialog-panel .app-dialog-header {
-  padding: 1.05rem 1.15rem;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.09);
-  background: rgba(16, 16, 18, 0.98);
-  color: rgba(255, 255, 255, 0.94);
-}
-
-.dashboard-country-dialog.app-dialog-panel [hlmDialogTitle] {
-  font-size: 0.86rem;
-  font-weight: 590;
-  letter-spacing: -0.02em;
-}
-
-.dashboard-country-dialog.app-dialog-panel .app-dialog-body {
-  background: #101012;
-  color: rgba(255, 255, 255, 0.82);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .dashboard-card[hlmCard],
-  .dashboard-control {
-    transition: none;
-  }
 }

@@ -518,7 +518,6 @@ body { color: var(--foreground); font-family: 'Geist Variable', sans-serif; }
 app-select [data-slot="select-trigger"] { width: 100%; min-width: 0; display: flex; flex-wrap: nowrap; }
 app-select [data-slot="select-trigger"] > span { flex: 1 1 0; min-width: 0; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 app-select [data-slot="select-trigger"] > ng-icon { flex-shrink: 0; }
-.dashboard-card[hlmCard], .metric-card[hlmCard] { padding-block: 0; gap: 0; }
 .field-error { color: var(--destructive); font-size: .8rem; }
 
 /* Keep actions visible while long forms and filter lists scroll inside the body. */

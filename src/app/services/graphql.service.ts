@@ -18,9 +18,7 @@ const DASHBOARD_QUERY = `#graphql
         computedAt
         healthCollectedAt
         info {
-          totalChecks
           checksThisMonth
-          totalScraped
           reputationBreakdown {
             good
             neutral
@@ -38,15 +36,10 @@ const DASHBOARD_QUERY = `#graphql
             transparentProxies
           }
         }
-        recentProxyChecks(limit: 8) {
-          id
-          ip
-          port
-          responseTime
-          alive
+        recentProxyChecks(limit: 1) {
           latestCheck
         }
-        fastestAliveProxies(limit: 100) {
+        fastestAliveProxies(limit: 8) {
           id
           ip
           port
@@ -56,25 +49,32 @@ const DASHBOARD_QUERY = `#graphql
           reputationScore
           latestCheck
         }
-        aliveCount
+        statusBreakdown {
+          alive
+          dead
+          unchecked
+        }
+        aliveByProtocol {
+          http
+          https
+          socks4
+          socks5
+        }
         proxyCount
       }
       proxyLimit
-      proxyHistory(limit: 168) {
+      proxyHistory(limit: 720) {
         count
         recordedAt
       }
-      proxySnapshots {
-        alive {
-          count
-          recordedAt
-        }
-        scraped {
-          count
-          recordedAt
-        }
+      recentAliveHistory: aliveHistory(days: 2) {
+        count
+        recordedAt
       }
-      scrapeSourceCount
+      aliveHistory(days: 30) {
+        count
+        recordedAt
+      }
     }
   }
 `;
@@ -112,9 +112,12 @@ export interface DashboardQueryData {
 export interface DashboardViewer {
   dashboardView: DashboardView;
   proxyLimit: number | null;
+  /** Active proxies, one sample an hour for 30 days. */
   proxyHistory: ProxyHistoryEntry[];
-  proxySnapshots: ProxySnapshots;
-  scrapeSourceCount: number;
+  /** Alive proxies of the last two days, one sample every ten minutes. */
+  recentAliveHistory: ProxySnapshotEntry[];
+  /** Alive proxies of the last 30 days, one sample every two hours. */
+  aliveHistory: ProxySnapshotEntry[];
 }
 
 /**
@@ -127,10 +130,10 @@ export type DashboardSnapshotStatus = 'FRESH' | 'STALE' | 'PENDING' | 'FAILED';
 
 /**
  * The dashboard served from a shared snapshot. Parts the snapshot has no value
- * for are null, never zero. The two check figures are read live.
+ * for are null, never zero. The check count is read live.
  *
- * The health parts (aliveCount, judgeValidProxies, recentProxyChecks and
- * fastestAliveProxies) are the previous result while healthOutdated: checker
+ * The health parts (statusBreakdown, aliveByProtocol, judgeValidProxies,
+ * recentProxyChecks and fastestAliveProxies) are the previous result while healthOutdated: checker
  * settings changed and results under them are not built yet.
  */
 export interface DashboardView {
@@ -147,14 +150,29 @@ export interface DashboardView {
   info: DashboardViewInfo;
   recentProxyChecks: RecentProxyCheck[] | null;
   fastestAliveProxies: FastestAliveProxy[] | null;
-  aliveCount: number | null;
+  statusBreakdown: StatusBreakdown | null;
+  aliveByProtocol: ProtocolBreakdown | null;
   proxyCount: number | null;
 }
 
+/** Active proxies by their latest result; each one is in exactly one count. */
+export interface StatusBreakdown {
+  alive: number;
+  dead: number;
+  /** No result under the current checker settings yet. */
+  unchecked: number;
+}
+
+/** Alive active proxies per protocol. A proxy alive on several protocols is in each count. */
+export interface ProtocolBreakdown {
+  http: number;
+  https: number;
+  socks4: number;
+  socks5: number;
+}
+
 export interface DashboardViewInfo {
-  totalChecks: number;
   checksThisMonth: number;
-  totalScraped: number | null;
   reputationBreakdown: ReputationBreakdown | null;
   countryBreakdown: CountryBreakdownEntry[] | null;
   judgeValidProxies: JudgeValidProxy[] | null;
@@ -180,12 +198,7 @@ export interface JudgeValidProxy {
 }
 
 export interface RecentProxyCheck {
-  id: number;
-  ip: string;
-  port: number;
-  responseTime: number;
-  alive: boolean;
-  latestCheck?: string;
+  latestCheck?: string | null;
 }
 
 export interface FastestAliveProxy {
@@ -207,11 +220,6 @@ export interface ProxyHistoryEntry {
 export interface ProxySnapshotEntry {
   count: number;
   recordedAt: string;
-}
-
-export interface ProxySnapshots {
-  alive: ProxySnapshotEntry[];
-  scraped: ProxySnapshotEntry[];
 }
 
 interface GraphQLResponse<T> {

@@ -1,21 +1,15 @@
-import {HlmCardImports} from '@spartan-ng/helm/card';
 import {DialogComponent} from '../../../shared/ui/dialog.component';
 import {ChartComponent} from '../../../shared/ui/chart.component';
 import type {AppChartDefinition} from '../../../shared/ui/chart.component';
 import {buildCountryMapChart, CountryMapFeature, CountryMapFrame} from './country-map-chart';
 import {Component, computed, DestroyRef, ElementRef, inject, Input, OnChanges, signal, SimpleChanges, viewChild} from '@angular/core';
-import {DecimalPipe} from '@angular/common';
+import {DecimalPipe, NgTemplateOutlet} from '@angular/common';
 import {FormsModule} from '@angular/forms';
+import {Params, RouterLink} from '@angular/router';
 
 import {COUNTRY_ALIASES, WORLD_FEATURES, resolveWorldCountry} from '../../../shared/world-map';
+import {CountryShare} from '../../dashboard-data';
 import {constrainMapView, INITIAL_MAP_VIEW, MAP_MAX_ZOOM, mapPanKeyStep, MapView, mapWheelZoomFactor, mapZoomKeyFactor, svgMapPoint, zoomMapView} from '../../../shared/map-navigation';
-
-interface CountryBreakdown {
-  name: string;
-  percentage: string | number;
-  value?: number;
-  color?: string;
-}
 
 const REGION_CODES = [
   'AD', 'AE', 'AF', 'AG', 'AI', 'AL', 'AM', 'AO', 'AQ', 'AR', 'AS', 'AT', 'AU', 'AW', 'AX', 'AZ',
@@ -82,22 +76,19 @@ const COUNTRY_CODE_OVERRIDES: Record<string, string> = {
 @Component({
   selector: 'app-proxies-per-country-card',
   standalone: true,
-  imports: [HlmCardImports, DialogComponent, ChartComponent, FormsModule, DecimalPipe],
+  imports: [DialogComponent, ChartComponent, FormsModule, DecimalPipe, NgTemplateOutlet, RouterLink],
   providers: [DecimalPipe],
   templateUrl: './proxies-per-country-card.component.html',
   styleUrl: './proxies-per-country-card.component.scss'
 })
 export class ProxiesPerCountryCardComponent implements OnChanges {
-  @Input() title = 'Proxies per country';
-  @Input() countries: CountryBreakdown[] = [];
-  @Input() styleClass = 'dashboard-card country-card';
+  /** Active proxies per country, the most first. */
+  @Input() countries: CountryShare[] = [];
 
-  viewMode: 'map' | 'countries' = 'map';
   mapChart: AppChartDefinition = {marks: [], scales: {x: null, y: null}};
   mapFeatures: CountryMapFeature[] = [];
   maxCountryValue = 1;
-  totalValue = 0;
-  readonly listLimit = 7;
+  readonly listLimit = 8;
   showAllCountries = false;
   searchTerm = '';
   readonly mapView = signal<MapView>(INITIAL_MAP_VIEW);
@@ -123,41 +114,32 @@ export class ProxiesPerCountryCardComponent implements OnChanges {
   ngOnChanges(changes: SimpleChanges): void {
     if (changes['countries']) {
       if (!this.countries.length) this.stopMapDrag();
-      this.recalculateTotals();
       this.buildMap();
     }
   }
 
-  countryFlag(country: CountryBreakdown): string {
-    const code = this.resolveCountryCode(country?.name);
+  countryFlag(name: string): string {
+    const code = this.resolveCountryCode(name);
     const emoji = code ? this.toFlagEmoji(code) : undefined;
     return emoji ?? '🌐';
   }
 
-  visibleCountries(): CountryBreakdown[] {
-    if (!Array.isArray(this.countries)) {
-      return [];
-    }
+  visibleCountries(): CountryShare[] {
     return this.countries.slice(0, this.listLimit);
   }
 
   hasMoreCountries(): boolean {
-    return (this.countries?.length ?? 0) > this.listLimit;
+    return this.countries.length > this.listLimit;
   }
 
-  filteredCountries(): CountryBreakdown[] {
+  filteredCountries(): CountryShare[] {
     const term = this.searchTerm.trim().toLowerCase();
-    const entries = this.countries ?? [];
-    if (!term) {
-      return entries;
-    }
-    return entries.filter((entry) => (entry.name ?? '').toLowerCase().includes(term));
+    return term ? this.countries.filter(entry => entry.name.toLowerCase().includes(term)) : this.countries;
   }
 
-  setViewMode(mode: 'map' | 'countries'): void {
-    this.stopMapDrag();
-    this.refreshMapChart();
-    this.viewMode = mode;
+  /** Opens the proxy list with the proxies this row counts. Proxies without a country are stored as N/A. */
+  countryFilter(country: CountryShare): Params {
+    return {state: 'active', country: country.name === 'Unknown' ? 'N/A' : country.name};
   }
 
   startMapPan(event: PointerEvent): void {
@@ -255,25 +237,6 @@ export class ProxiesPerCountryCardComponent implements OnChanges {
     this.mapChart = buildCountryMapChart(this.mapFeatures, this.maxCountryValue, value => this.formatNumber(value), {
       view: this.mapView(), dragging: this.isMapDragging(), onFrame: frame => { this.mapLayout = frame; },
     });
-  }
-
-  countryPercent(country: CountryBreakdown): number {
-    const percent = this.resolvePercentage(country);
-    if (percent !== undefined) {
-      return percent;
-    }
-
-    if (this.totalValue <= 0) {
-      return 0;
-    }
-
-    const value = this.resolveValue(country);
-    if (value <= 0) {
-      return 0;
-    }
-
-    const normalized = (value / this.totalValue) * 100;
-    return this.clampPercentage(normalized);
   }
 
   private buildRegionLookup(): Map<string, string> {
@@ -385,19 +348,14 @@ export class ProxiesPerCountryCardComponent implements OnChanges {
     const values = new Map<string, number>();
     let maxValue = 0;
 
-    for (const entry of this.countries ?? []) {
+    for (const entry of this.countries) {
       const featureMatch = resolveWorldCountry(entry.name);
       if (!featureMatch) {
         continue;
       }
 
-      const value = this.resolveValue(entry);
-      if (value <= 0) {
-        continue;
-      }
-
       const key = (featureMatch.properties?.name ?? '').toLowerCase();
-      const nextValue = (values.get(key) ?? 0) + value;
+      const nextValue = (values.get(key) ?? 0) + entry.value;
       values.set(key, nextValue);
       maxValue = Math.max(maxValue, nextValue);
     }
@@ -409,54 +367,6 @@ export class ProxiesPerCountryCardComponent implements OnChanges {
       properties: {...feature.properties, value: values.get(feature.properties.name.toLowerCase()) ?? 0},
     }));
     this.refreshMapChart();
-  }
-
-  private resolveValue(country: CountryBreakdown): number {
-    if (typeof country.value === 'number' && !Number.isNaN(country.value)) {
-      return country.value;
-    }
-
-    if (typeof country.percentage === 'number' && !Number.isNaN(country.percentage)) {
-      return country.percentage;
-    }
-
-    const parsed = Number.parseFloat(country.percentage?.toString() ?? '0');
-    return Number.isFinite(parsed) ? parsed : 0;
-  }
-
-  private resolvePercentage(country: CountryBreakdown): number | undefined {
-    if (typeof country?.percentage === 'number' && Number.isFinite(country.percentage)) {
-      return this.clampPercentage(country.percentage);
-    }
-
-    if (typeof country?.percentage === 'string') {
-      const parsed = Number.parseFloat(country.percentage.replace(/[^\d.-]/g, ''));
-      if (Number.isFinite(parsed)) {
-        return this.clampPercentage(parsed);
-      }
-    }
-
-    return undefined;
-  }
-
-  private clampPercentage(value: number): number {
-    if (!Number.isFinite(value)) {
-      return 0;
-    }
-    return Math.min(100, Math.max(0, value));
-  }
-
-  private recalculateTotals(): void {
-    let sum = 0;
-
-    for (const entry of this.countries ?? []) {
-      const value = this.resolveValue(entry);
-      if (value > 0) {
-        sum += value;
-      }
-    }
-
-    this.totalValue = sum;
   }
 
   private formatNumber(value: number): string {
