@@ -1,0 +1,54 @@
+<section class="dashboard-card" aria-labelledby="dashboard-attention-title">
+  <header class="dashboard-card__header">
+    <h2 id="dashboard-attention-title" class="dashboard-card__title">Needs attention</h2>
+    @if (items().length) {
+      <span class="attention-count">{{ items().length }}</span>
+    }
+  </header>
+
+  @if (items().length) {
+    <ul class="attention-list">
+      @for (item of items(); track item.id) {
+        <li>
+          <a [routerLink]="item.link" [queryParams]="item.queryParams">
+            <i
+              class="icon"
+              [class.icon-circle-x]="item.tone === 'bad'"
+              [class.icon-circle-alert]="item.tone === 'warn'"
+              aria-hidden="true"
+            ></i>
+            <span class="attention-list__copy">
+              <strong><span class="sr-only">{{ item.tone === "bad" ? "Problem: " : "Warning: " }}</span>{{ item.title }}</strong>
+              <span>{{ item.detail }}</span>
+              @if (timeAgo(item.since); as opened) {
+                <span>Opened {{ opened }}</span>
+              }
+            </span>
+          </a>
+        </li>
+      }
+    </ul>
+  } @else if (loading()) {
+    <div class="attention-loading" aria-label="Checking for problems">
+      @for (row of [1, 2, 3]; track row) {
+        <hlm-skeleton class="dashboard-bone" />
+      }
+    </div>
+  } @else if (missing().length) {
+    <p class="dashboard-note">{{ missingLabel() }}</p>
+  } @else {
+    <div class="attention-clear">
+      <i class="icon icon-circle-check" aria-hidden="true"></i>
+      <p>Nothing needs attention</p>
+    </div>
+  }
+
+  @if (items().length && missing().length) {
+    <p class="attention-foot">{{ missingLabel() }}</p>
+  }
+  @if (suggestAlerts()) {
+    <p class="attention-foot">
+      <a class="dashboard-card__link" routerLink="/alerts">Set up an alert</a>
+    </p>
+  }
+</section>

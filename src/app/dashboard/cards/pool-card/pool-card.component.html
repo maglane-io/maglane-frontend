@@ -1,0 +1,91 @@
+<section class="dashboard-card" aria-labelledby="dashboard-pool-title">
+  <header class="dashboard-card__header">
+    <h2 id="dashboard-pool-title" class="dashboard-card__title">Alive proxies</h2>
+    @if (recent().length > 1 || month().length > 1) {
+      <div class="pool-ranges" role="group" aria-label="Chart range">
+        @for (option of ranges; track option.id) {
+          <button type="button" [attr.aria-pressed]="range() === option.id" (click)="range.set(option.id)">
+            {{ option.label }}
+          </button>
+        }
+      </div>
+    }
+  </header>
+
+  <div class="pool-now">
+    @if (pool().alive === null) {
+      <span class="pool-now__value">—</span>
+    } @else {
+      <a class="pool-now__value" routerLink="/proxies" [queryParams]="{state: 'active', status: 'alive'}">{{
+        pool().alive | number
+      }}</a>
+    }
+    <div class="pool-now__context">
+      @if (aliveShare() !== null) {
+        <span>{{ aliveShare() | number: "1.0-1" }}% of {{ pool().active | number }} active</span>
+      }
+      @if (change(); as difference) {
+        <span class="pool-now__change">
+          <i class="icon" [class.icon-arrow-up]="difference > 0" [class.icon-arrow-down]="difference < 0" aria-hidden="true"></i>
+          {{ absolute(difference) | number }} {{ difference > 0 ? "more" : "fewer" }} than 24 h ago
+        </span>
+      } @else if (change() === 0) {
+        <span>Same as 24 h ago</span>
+      }
+    </div>
+    @if (visiblePoints().length > 1) {
+      <ul class="pool-legend">
+        <li><span class="pool-legend__line pool-legend__line--alive"></span>Alive</li>
+        <li><span class="pool-legend__line pool-legend__line--active"></span>Active</li>
+      </ul>
+    }
+  </div>
+
+  @if (visiblePoints().length > 1) {
+    <div class="pool-chart">
+      <app-chart [definition]="chart()" label="Alive and active proxies over time" [summary]="chartSummary()" />
+    </div>
+  } @else {
+    <p class="dashboard-note pool-chart__empty">The chart starts once a few checks have been recorded.</p>
+  }
+
+  <dl class="pool-facts">
+    <div>
+      <dt>Active</dt>
+      <dd>
+        @if (pool().active === null) {
+          —
+        } @else {
+          <a routerLink="/proxies" [queryParams]="{state: 'active'}">{{ pool().active | number }}</a>
+          @if (proxyLimit() !== null) {
+            <span class="pool-facts__limit">of {{ proxyLimit() | number }} allowed</span>
+          }
+        }
+      </dd>
+    </div>
+    <div>
+      <dt>Dead</dt>
+      <dd>
+        @if (pool().dead === null) {
+          —
+        } @else {
+          <a routerLink="/proxies" [queryParams]="{state: 'active', status: 'dead'}">{{ pool().dead | number }}</a>
+        }
+      </dd>
+    </div>
+    <div>
+      <dt>Not checked yet</dt>
+      <dd>{{ pool().unchecked === null ? "—" : (pool().unchecked | number) }}</dd>
+    </div>
+    <div>
+      <dt>Paused or archived</dt>
+      <dd>
+        @if (pool().inactive === null) {
+          —
+        } @else {
+          <a routerLink="/proxies" [queryParams]="{state: ['paused', 'archived']}">{{ pool().inactive | number }}</a>
+        }
+      </dd>
+    </div>
+  </dl>
+</section>

@@ -1,299 +1,117 @@
 <main class="dashboard-page">
   <section class="dashboard-stage">
     <header class="dashboard-context">
-      <div class="dashboard-context__identity">
-        <span class="dashboard-context__icon"
-          ><i class="icon icon-chart-no-axes-combined" aria-hidden="true"></i
-        ></span>
-        <div class="dashboard-context__copy">
-          <h1>Dashboard</h1>
-          @if (snapshotAgeLabel() || snapshotStateLabel()) {
-            <div class="dashboard-context__status">
-              <p class="dashboard-context__status-text" role="status" aria-live="polite">
-                @if (snapshotStateLabel(); as state) {
-                  <span class="dashboard-context__state" [class.dashboard-context__state--updating]="state === 'Updating' || state === 'Previous results'">{{ state }}</span>
-                }
-                @if (snapshotAgeLabel(); as age) {
-                  <span>{{ age }}</span>
-                }
-                @if (healthUpdateLabel(); as reason) {
-                  <span>{{ reason }}</span>
-                }
-              </p>
-            </div>
+      <div class="dashboard-context__copy">
+        <h1>Dashboard</h1>
+        <p class="dashboard-context__status" role="status" aria-live="polite">
+          @if (snapshotStateLabel(); as state) {
+            <span class="dashboard-context__state">{{ state }}</span>
           }
-        </div>
+          @if (snapshotAgeLabel(); as age) {
+            <span>{{ age }}</span>
+          }
+          @if (healthUpdateLabel(); as reason) {
+            <span>{{ reason }}</span>
+          }
+        </p>
       </div>
-      @if (checkFigures(); as checks) {
-        <dl class="dashboard-context__checks">
-          <div>
-            <dt>Checks this month</dt>
-            <dd>{{ formatCount(checks.checksThisMonth) }}</dd>
-          </div>
-          <div>
-            <dt>Total checks</dt>
-            <dd>{{ formatCount(checks.totalChecks) }}</dd>
-          </div>
-        </dl>
+      @if (dashboardInfo().loaded) {
+        <button hlmBtn variant="outline" type="button" [disabled]="refreshing()" (click)="refresh()">
+          <i class="icon icon-refresh-cw" [class.icon-spin]="refreshing()" aria-hidden="true"></i>
+          Refresh
+        </button>
       }
     </header>
 
     <div class="loading-stage" [attr.aria-busy]="dashboardInfo().loading">
       @if (dashboardInfo().loading && !dashboardInfo().loaded) {
-        <div
-          class="dashboard-grid dashboard-skeleton"
-          animate.leave="loading-stage__leave"
-          aria-label="Loading dashboard"
-        >
-          @for (card of kpiSkeletons; track $index) {
-            <section class="skeleton-card skeleton-kpi dashboard-grid__kpi">
-              <div class="skeleton-kpi__top">
-                <hlm-skeleton class="bone bone--tile" />
-                <hlm-skeleton class="bone bone--label" />
-                <hlm-skeleton class="bone bone--pill" />
-              </div>
-              <hlm-skeleton class="bone bone--value" />
-              <div class="skeleton-kpi__spark"></div>
-            </section>
+        <div class="dashboard-grid dashboard-skeleton" animate.leave="loading-stage__leave" aria-label="Loading dashboard">
+          @for (block of ["pool", "attention", "half", "half", "quarter", "quarter", "quarter", "quarter", "half", "half"]; track $index) {
+            <div [class]="'dashboard-card dashboard-skeleton__card dashboard-grid__' + block">
+              <hlm-skeleton class="dashboard-bone dashboard-bone--title" />
+              @for (row of [1, 2, 3, 4]; track row) {
+                <hlm-skeleton class="dashboard-bone" />
+              }
+            </div>
           }
-
-          <section class="skeleton-card dashboard-grid__throughput">
-            <header class="skeleton-head">
-              <div class="skeleton-head__copy">
-                <hlm-skeleton class="bone bone--title" />
-                <hlm-skeleton class="bone bone--subtitle" />
-              </div>
-              <hlm-skeleton class="bone bone--meta" />
-            </header>
-            <div class="skeleton-body skeleton-body--throughput">
-              <div class="skeleton-chart">
-                @for (line of chartLines; track $index) {
-                  <div class="skeleton-chart__line">
-                    <hlm-skeleton class="bone bone--axis" />
-                  </div>
-                }
-              </div>
-            </div>
-          </section>
-
-          <section class="skeleton-card dashboard-grid__history">
-            <header class="skeleton-head">
-              <div class="skeleton-head__copy">
-                <hlm-skeleton class="bone bone--title bone--short" />
-              </div>
-              <hlm-skeleton class="bone bone--icon-button" />
-            </header>
-            <div class="skeleton-body">
-              @for (row of historySkeletons; track $index) {
-                <div class="skeleton-row skeleton-row--history">
-                  <hlm-skeleton class="bone bone--tile" />
-                  <div class="skeleton-row__copy">
-                    <hlm-skeleton class="bone bone--host" />
-                    <hlm-skeleton class="bone bone--date" />
-                  </div>
-                  <hlm-skeleton class="bone bone--number" />
-                </div>
-              }
-            </div>
-          </section>
-
-          <section class="skeleton-card dashboard-grid__countries">
-            <header class="skeleton-head">
-              <div class="skeleton-head__copy">
-                <hlm-skeleton class="bone bone--title" />
-              </div>
-              <div class="skeleton-head__tools">
-                <hlm-skeleton class="bone bone--control" />
-                <hlm-skeleton class="bone bone--control" />
-              </div>
-            </header>
-            <div class="skeleton-body">
-              <div class="skeleton-frame skeleton-frame--map"></div>
-            </div>
-          </section>
-
-          <section class="skeleton-card dashboard-grid__judges">
-            <header class="skeleton-head">
-              <div class="skeleton-head__copy">
-                <hlm-skeleton class="bone bone--title bone--long" />
-              </div>
-            </header>
-            <div class="skeleton-body">
-              <div class="skeleton-judge__summary">
-                <hlm-skeleton class="bone bone--total" />
-                <hlm-skeleton class="bone bone--date" />
-              </div>
-              <hlm-skeleton class="bone bone--bar" />
-              @for (row of judgeSkeletons; track $index) {
-                <div class="skeleton-row skeleton-row--judge">
-                  <hlm-skeleton class="bone bone--dot" />
-                  <hlm-skeleton class="bone bone--name" />
-                  <hlm-skeleton class="bone bone--number" />
-                </div>
-              }
-            </div>
-          </section>
-
-          <section class="skeleton-card dashboard-grid__latency">
-            <header class="skeleton-head">
-              <div class="skeleton-head__copy">
-                <hlm-skeleton class="bone bone--title" />
-                <hlm-skeleton class="bone bone--subtitle bone--long" />
-              </div>
-              <hlm-skeleton class="bone bone--control bone--wide" />
-            </header>
-            <div class="skeleton-body skeleton-split">
-              <div class="skeleton-frame skeleton-frame--latency">
-                <div class="skeleton-chart">
-                  @for (line of chartLines; track $index) {
-                    <div class="skeleton-chart__line">
-                      <hlm-skeleton class="bone bone--axis" />
-                    </div>
-                  }
-                </div>
-              </div>
-              <div class="skeleton-frame skeleton-legend">
-                @for (row of legendSkeletons; track $index) {
-                  <div class="skeleton-row skeleton-row--legend">
-                    <hlm-skeleton class="bone bone--dot" />
-                    <hlm-skeleton class="bone bone--name" />
-                    <hlm-skeleton class="bone bone--count" />
-                  </div>
-                }
-              </div>
-            </div>
-          </section>
-
-          <section class="skeleton-card dashboard-grid__reputation">
-            <header class="skeleton-head">
-              <div class="skeleton-head__copy">
-                <hlm-skeleton class="bone bone--title bone--short" />
-                <hlm-skeleton class="bone bone--subtitle" />
-              </div>
-            </header>
-            <div class="skeleton-body skeleton-split skeleton-split--reputation">
-              <div class="skeleton-frame skeleton-frame--reputation">
-                <div class="skeleton-chart">
-                  @for (line of chartLines; track $index) {
-                    <div class="skeleton-chart__line">
-                      <hlm-skeleton class="bone bone--axis" />
-                    </div>
-                  }
-                </div>
-              </div>
-              <div class="skeleton-frame skeleton-legend">
-                @for (row of reputationSkeletons; track $index) {
-                  <div class="skeleton-row skeleton-row--reputation">
-                    <hlm-skeleton class="bone bone--dot" />
-                    <div class="skeleton-row__copy">
-                      <hlm-skeleton class="bone bone--name" />
-                      <hlm-skeleton class="bone bone--date" />
-                    </div>
-                    <hlm-skeleton class="bone bone--number" />
-                  </div>
-                }
-              </div>
-            </div>
-          </section>
         </div>
       }
 
       @if (dashboardInfo().loaded || dashboardInfo().error) {
         <div class="loading-stage__content" animate.enter="loading-stage__enter">
-          @if (dashboardInfo().error) {
+          @if (dashboardInfo().error; as message) {
             <app-page-load-error
-              [title]="
-                dashboardInfo().backendUnavailable
-                  ? 'Backend unavailable'
-                  : 'Dashboard could not be loaded'
-              "
-              [message]="
-                dashboardInfo().backendUnavailable
-                  ? 'Dashboard data cannot load while the API is unreachable.'
-                  : dashboardInfo().error || ''
-              "
+              [title]="dashboardInfo().backendUnavailable ? 'Backend unavailable' : 'Dashboard could not be loaded'"
+              [message]="message"
               (retry)="retryDashboardLoad()"
             />
           }
 
-          @if (dashboardInfo().loaded) {
+          @if (dashboardInfo().loaded && view(); as data) {
             <div class="dashboard-grid">
-              <app-kpi-card
-                class="dashboard-grid__kpi"
-                title="Alive proxies"
-                icon="icon icon-bolt"
-                [value]="conversionRate().value ?? '—'"
-                [displayValue]="conversionRate().displayValue"
-                [chartValues]="conversionRate().history"
-              >
-              </app-kpi-card>
-
-              <app-kpi-card
-                class="dashboard-grid__kpi"
-                title="Total proxies"
-                icon="icon icon-server"
-                [value]="avgOrderValue().value ?? '—'"
-                [displayValue]="avgOrderValue().displayValue"
-                [chartValues]="avgOrderValue().history"
-              >
-              </app-kpi-card>
-
-              <app-kpi-card
-                class="dashboard-grid__kpi"
-                title="Scraped proxies"
-                icon="icon icon-download"
-                [value]="orderQuantity().value ?? '—'"
-                [displayValue]="orderQuantity().displayValue"
-                [chartValues]="orderQuantity().history"
-              >
-              </app-kpi-card>
-
-              <app-proxies-per-hour-card
-                class="dashboard-grid__throughput"
-                [title]="proxiesPerHourTitle"
-                [chart]="inventoryChart()"
-                [legend]="inventoryLegend"
-                [range]="inventoryRange()"
-                [summary]="inventorySummary()"
-              >
-              </app-proxies-per-hour-card>
-
-              <app-proxy-history-card
-                class="dashboard-grid__history"
-                [history]="proxyHistory()"
-                [refreshing]="proxyHistoryRefreshing()"
-                (refresh)="onProxyHistoryRefresh()"
-              >
-              </app-proxy-history-card>
-
-              <app-proxies-per-country-card
-                class="dashboard-grid__countries"
-                [countries]="majorCountries()"
-              >
-              </app-proxies-per-country-card>
-
-              <app-judge-by-percentage-card
-                class="dashboard-grid__judges"
-                [data]="judgeTrafficData()"
-              >
-              </app-judge-by-percentage-card>
-
-              <app-fastest-alive-proxies-card
-                class="dashboard-grid__latency"
-                [chart]="latencyChart()"
-                [proxyCount]="fastestAliveProxyCount()"
-                [countryLegend]="fastestAliveCountryLegend()"
-                [sortDirection]="fastestAliveSortDirection()"
-                (sortDirectionChange)="onFastestAliveSortDirectionChange($event)"
-              >
-              </app-fastest-alive-proxies-card>
-
-              <app-proxy-reputation-card
-                class="dashboard-grid__reputation"
-                [breakdown]="reputationBreakdown()"
-                [chart]="reputationChart()"
-              >
-              </app-proxy-reputation-card>
+              @if (empty()) {
+                <section class="dashboard-card dashboard-start dashboard-grid__pool" aria-labelledby="dashboard-start-title">
+                  <h2 id="dashboard-start-title" class="dashboard-card__title">No proxies yet</h2>
+                  @if (canOperate()) {
+                    <p>Add the proxies you have, or a scrape source that collects them for you.</p>
+                    <div class="dashboard-start__actions">
+                      <a hlmBtn routerLink="/proxies">Add proxies</a>
+                      <a hlmBtn variant="outline" routerLink="/scraper">Add a scrape source</a>
+                    </div>
+                  } @else {
+                    <p>Nobody has added proxies to this workspace.</p>
+                  }
+                </section>
+              } @else {
+                <app-pool-card
+                  class="dashboard-grid__pool"
+                  [pool]="pool()"
+                  [recent]="recentHistory()"
+                  [month]="longHistory()"
+                  [proxyLimit]="proxyLimit()"
+                />
+              }
+              <app-attention-card
+                class="dashboard-grid__attention"
+                [items]="attentionItems()"
+                [loading]="attentionLoading()"
+                [missing]="attentionMissing()"
+                [suggestAlerts]="suggestAlerts()"
+                [now]="now()"
+              />
+              <app-rotators-card
+                class="dashboard-grid__half"
+                [rotators]="rotators()"
+                [healthCurrent]="healthCurrent()"
+                [now]="now()"
+              />
+              <app-sources-card class="dashboard-grid__half" [sources]="sources()" [now]="now()" />
+              @if (!empty()) {
+                <app-usage-card
+                  class="dashboard-grid__quarter"
+                  [allowances]="allowances()"
+                  [checksThisMonth]="data.info.checksThisMonth"
+                  [lastCheck]="lastCheck()"
+                  [now]="now()"
+                />
+                <app-protocols-card class="dashboard-grid__quarter" [protocols]="protocols()" />
+                <app-breakdown-card
+                  class="dashboard-grid__quarter"
+                  heading="Reputation"
+                  note="Active proxies"
+                  [parts]="reputation()"
+                  emptyText="No active proxies."
+                />
+                <app-breakdown-card
+                  class="dashboard-grid__quarter"
+                  heading="Anonymity"
+                  note="Passed checks"
+                  [parts]="anonymity()"
+                  emptyText="No passed checks yet."
+                />
+                <app-fastest-card class="dashboard-grid__half" [proxies]="data.fastestAliveProxies" [now]="now()" />
+                <app-proxies-per-country-card class="dashboard-grid__half" [countries]="countries()" />
+              }
             </div>
           }
         </div>

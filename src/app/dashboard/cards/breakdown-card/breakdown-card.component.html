@@ -1,0 +1,35 @@
+<section class="dashboard-card" [attr.aria-label]="heading()">
+  <header class="dashboard-card__header">
+    <h2 class="dashboard-card__title">{{ heading() }}</h2>
+    @if (note() && rows().length) {
+      <span class="dashboard-card__aside">{{ note() }}</span>
+    }
+  </header>
+  @if (rows().length) {
+    <div class="dashboard-card__body">
+      <div class="breakdown-bar" aria-hidden="true">
+        @for (part of rows(); track part.label) {
+          @if (part.count) {
+            <span [style.flex-grow]="part.count" [style.background]="part.color"></span>
+          }
+        }
+      </div>
+      <ul class="breakdown-legend">
+        @for (part of rows(); track part.label) {
+          <li>
+            <span class="dashboard-dot" [style.background]="part.color"></span>
+            @if (part.filter) {
+              <a routerLink="/proxies" [queryParams]="part.filter">{{ part.label }}</a>
+              <span class="breakdown-legend__count">{{ part.count | number }}</span>
+            } @else {
+              <span class="breakdown-legend__label">{{ part.label }}</span>
+            }
+            <span class="breakdown-legend__share">{{ part.share | number: "1.0-0" }}%</span>
+          </li>
+        }
+      </ul>
+    </div>
+  } @else {
+    <p class="dashboard-note">{{ parts() === null ? "Not available yet." : emptyText() }}</p>
+  }
+</section>

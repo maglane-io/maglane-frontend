@@ -1,6 +1,7 @@
 import {ComponentFixture, TestBed} from '@angular/core/testing';
 
 import {BehaviorSubject, of, Subject} from 'rxjs';
+import {ActivatedRoute, convertToParamMap, Router} from '@angular/router';
 import {RouterTestingModule} from '@angular/router/testing';
 import {ProxyListComponent} from './proxy-list.component';
 import {HttpService} from '../../services/http.service';
@@ -101,6 +102,27 @@ describe('ProxyListComponent', () => {
     expect(normalize({state: 'archived'}).states).toEqual(['archived']);
     expect(normalize({status: 'alive'}).states).toEqual([]);
     expect(normalize({state: 'invalid'}).states).toEqual([]);
+  });
+
+  it('opens with the filters of a link and keeps them as the saved filters', () => {
+    fixture.destroy();
+    localStorage.setItem('maglane-proxy-list-filters', JSON.stringify({states: ['archived']}));
+    const route = TestBed.inject(ActivatedRoute);
+    spyOnProperty(route.snapshot, 'queryParamMap').and.returnValue(convertToParamMap({state: 'active', country: ['Germany', 'N/A']}));
+    const navigate = spyOn(TestBed.inject(Router), 'navigate').and.resolveTo(true);
+    httpServiceStub.getProxyPage.calls.reset();
+    try {
+      fixture = TestBed.createComponent(ProxyListComponent);
+      fixture.detectChanges();
+      expect(httpServiceStub.getProxyPage).toHaveBeenCalledOnceWith(1, jasmine.objectContaining({
+        filters: {states: ['active'], countries: ['Germany', 'N/A']},
+      }));
+      expect(JSON.parse(localStorage.getItem('maglane-proxy-list-filters')!).countries).toEqual(['Germany', 'N/A']);
+      // The address drops them, so clearing the filters and reloading does not bring them back.
+      expect(navigate).toHaveBeenCalledOnceWith([], jasmine.objectContaining({queryParams: {}, replaceUrl: true}));
+    } finally {
+      localStorage.removeItem('maglane-proxy-list-filters');
+    }
   });
 
   it('should create', () => {

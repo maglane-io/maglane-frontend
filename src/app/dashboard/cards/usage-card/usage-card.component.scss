@@ -1,0 +1,49 @@
+:host {
+  display: block;
+  height: 100%;
+}
+
+.usage {
+  display: grid;
+  gap: 16px;
+}
+
+.usage__meter { display: grid; gap: 7px; }
+
+.usage__line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 12px;
+}
+
+.usage__label { color: var(--ui-text); font-size: var(--ui-fs); }
+
+.usage__value {
+  color: var(--ui-text-3);
+  font-size: var(--ui-fs-sm);
+  font-variant-numeric: tabular-nums;
+
+  strong { color: var(--ui-text); font-weight: 600; }
+}
+
+.usage__track {
+  height: 6px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--ui-line);
+
+  span {
+    display: block;
+    min-width: 2px;
+    height: 100%;
+    border-radius: 3px;
+    background: var(--ui-chart-series);
+  }
+
+  .usage__fill--exhausted { background: var(--status-bad); }
+}
+
+.usage__note { color: var(--ui-text-3); font-size: var(--ui-fs-xs); }
+.usage__note--exhausted { color: var(--status-bad-text); }

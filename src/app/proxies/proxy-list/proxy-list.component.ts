@@ -19,7 +19,7 @@ import {Observable, Subscription} from 'rxjs';
 import {filter, finalize, takeUntil} from 'rxjs/operators';
 import {ExportProxiesComponent} from './export-proxies/export-proxies.component';
 import {AddProxiesComponent} from './add-proxies/add-proxies.component';
-import {NavigationStart, Router} from '@angular/router';
+import {ActivatedRoute, NavigationStart, Router} from '@angular/router';
 import {DeleteProxiesComponent} from './delete-proxies/delete-proxies.component';
 
 import {ProxyListFilters} from '../../models/ProxyListFilters';
@@ -53,6 +53,7 @@ import {
   normalizeNumber,
   normalizePercentage,
   normalizeSelection,
+  proxyFiltersFromQuery,
   syncFilterFormWithApplied,
 } from '../../shared/proxy-filters';
 import {ProxyTagService} from '../../services/proxy-tag.service';
@@ -136,6 +137,7 @@ export class ProxyListComponent implements OnInit, OnDestroy {
   constructor(
     private http: HttpService,
     private router: Router,
+    private route: ActivatedRoute,
     private fb: FormBuilder,
     private notification: NotificationService,
     private settingsService: SettingsService,
@@ -143,8 +145,11 @@ export class ProxyListComponent implements OnInit, OnDestroy {
     readonly tagService: ProxyTagService,
     readonly workspaces: WorkspaceService,
   ) {
+    const pagePath = (url: string) => url.split(/[?#]/)[0];
     this.navigationStart$ = this.router.events.pipe(
-      filter((event): event is NavigationStart => event instanceof NavigationStart)
+      filter((event): event is NavigationStart => event instanceof NavigationStart),
+      // Only the query changed: the list stays open and must keep its request.
+      filter(event => pagePath(event.url) !== pagePath(this.router.url)),
     );
     this.navigationSubscription = this.navigationStart$.subscribe(() => {
       this.isNavigatingAway = true;
@@ -196,9 +201,15 @@ export class ProxyListComponent implements OnInit, OnDestroy {
       this.pendingScrollY = null;
       this.clearStoredPageAndScroll();
     }
-    const storedFilters = this.getStoredFilters();
-    if (storedFilters) {
-      this.appliedFilters.set(storedFilters);
+    const linkedFilters = proxyFiltersFromQuery(this.route.snapshot.queryParamMap);
+    const filters = linkedFilters ?? this.getStoredFilters();
+    if (filters) {
+      this.appliedFilters.set(filters);
+    }
+    if (linkedFilters) {
+      // From here on they behave like filters set in the panel, so the address must not bring them back.
+      this.persistFilters(linkedFilters);
+      this.router.navigate([], {relativeTo: this.route, queryParams: {}, replaceUrl: true}).catch(() => {});
     }
     this.getAndSetProxyList();
   }

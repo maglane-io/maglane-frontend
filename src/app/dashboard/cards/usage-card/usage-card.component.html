@@ -1,0 +1,47 @@
+<section class="dashboard-card" aria-labelledby="dashboard-usage-title">
+  <header class="dashboard-card__header">
+    <h2 id="dashboard-usage-title" class="dashboard-card__title">Usage</h2>
+    @if (resetLabel(); as reset) {
+      <span class="dashboard-card__aside">Resets {{ reset }}</span>
+    }
+  </header>
+
+  <div class="dashboard-card__body usage">
+    @if (allowances() === undefined) {
+      <hlm-skeleton class="dashboard-bone" />
+      <hlm-skeleton class="dashboard-bone" />
+    } @else {
+      @for (meter of meters(); track meter.label) {
+        <div class="usage__meter">
+          <div class="usage__line">
+            <span class="usage__label">{{ meter.label }}</span>
+            <span class="usage__value">
+              <strong>{{ meter.used | number }}</strong>
+              @if (meter.allowance !== null) {
+                of {{ meter.allowance | number }}
+              }
+            </span>
+          </div>
+          @if (meter.allowance !== null) {
+            <div class="usage__track" aria-hidden="true">
+              @if (meter.used > 0) {
+                <span [class.usage__fill--exhausted]="meter.exhausted" [style.width.%]="meter.percent"></span>
+              }
+            </div>
+          }
+          @if (meter.note) {
+            <span class="usage__note" [class.usage__note--exhausted]="meter.exhausted">{{ meter.note }}</span>
+          }
+        </div>
+      } @empty {
+        <div class="usage__meter">
+          <div class="usage__line">
+            <span class="usage__label">Checks</span>
+            <span class="usage__value"><strong>{{ checksThisMonth() | number }}</strong></span>
+          </div>
+          <span class="usage__note">Allowances could not be loaded.</span>
+        </div>
+      }
+    }
+  </div>
+</section>

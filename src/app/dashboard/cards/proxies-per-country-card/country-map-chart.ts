@@ -51,7 +51,7 @@ export function buildCountryMapProjection(
 /**
  * One-hue sequential ramp in the workspace theme colour (the skin sets the stops).
  * Countries without proxies stay on the empty fill, and any country with proxies starts
- * a visible step above it so a single route still shows on the map.
+ * a visible step above it so a single proxy still shows on the map.
  */
 export function countryMapColor(value: number): string {
   const clamped = Math.min(1, Math.max(0, value));

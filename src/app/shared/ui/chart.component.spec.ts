@@ -1,7 +1,9 @@
 import {Component, signal} from '@angular/core';
 import {ComponentFixture, TestBed} from '@angular/core/testing';
+import {defineChart, lineY} from '@tanstack/charts';
+import {scaleLinear} from '@tanstack/charts/scales/linear';
 import {ChartComponent} from './chart.component';
-import {buildMetricChart} from '../../dashboard/dashboard-charts';
+import type {AppChartDefinition} from './chart.component';
 
 @Component({
   imports: [ChartComponent],
@@ -11,7 +13,14 @@ import {buildMetricChart} from '../../dashboard/dashboard-charts';
 })
 class ScaledChartHost {
   readonly width = signal(600);
-  readonly chart = buildMetricChart([{index: 0, value: 100}, {index: 1, value: 120}], '#60a5fa', String);
+  readonly chart = defineChart({
+    marks: [lineY([{index: 0, value: 100}, {index: 1, value: 120}], {x: 'index', y: 'value', stroke: '#60a5fa'})],
+    scales: {
+      x: {scale: () => scaleLinear().domain([0, 1]), axis: false},
+      y: {scale: () => scaleLinear().domain([90, 130]), axis: false},
+    },
+    margin: 0,
+  }) as AppChartDefinition;
 }
 
 describe('ChartComponent sizing', () => {

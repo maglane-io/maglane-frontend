@@ -1,4 +1,5 @@
 import {FormBuilder} from '@angular/forms';
+import {convertToParamMap} from '@angular/router';
 import {
   activeProxyFilterCount,
   buildBulkProxyFilters,
@@ -7,6 +8,8 @@ import {
   buildFiltersFromFormValue,
   buildProxyListFilterPayload,
   createDefaultProxyFilterValues,
+  createDefaultProxyListAppliedFilters,
+  proxyFiltersFromQuery,
 } from './proxy-filters';
 
 describe('proxy-filters', () => {
@@ -113,5 +116,24 @@ describe('bulk proxy filters', () => {
     expect(form.getRawValue()).toEqual(defaults);
     form.get('countries')!.value!.push('FR');
     expect(defaults.countries).toEqual(['DE']);
+  });
+});
+
+describe('proxyFiltersFromQuery', () => {
+  it('reads repeated and single values and ignores unknown ones', () => {
+    const filters = proxyFiltersFromQuery(convertToParamMap({
+      state: ['paused', 'archived', 'nonsense'], status: 'alive', country: 'Germany', reputation: ['good', 'excellent'],
+      protocol: ['socks5', 'http', 'ftp'],
+    }));
+    expect(filters).toEqual({
+      ...createDefaultProxyListAppliedFilters(),
+      states: ['paused', 'archived'], status: 'alive', countries: ['Germany'], reputationLabels: ['good'],
+      protocols: ['http', 'socks5'],
+    });
+  });
+
+  it('returns null when the address names no filter', () => {
+    expect(proxyFiltersFromQuery(convertToParamMap({}))).toBeNull();
+    expect(proxyFiltersFromQuery(convertToParamMap({page: '2', status: 'all'}))).toBeNull();
   });
 });

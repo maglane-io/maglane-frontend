@@ -1,0 +1,43 @@
+<section class="dashboard-card" aria-labelledby="dashboard-rotators-title">
+  <header class="dashboard-card__header">
+    <h2 id="dashboard-rotators-title" class="dashboard-card__title">Rotating proxies</h2>
+    @if (rotators()?.length) {
+      <a class="dashboard-card__link" routerLink="/rotating">View all</a>
+    }
+  </header>
+
+  @if (rotators() === undefined) {
+    <div class="dashboard-loading" aria-label="Loading rotating proxies">
+      @for (row of [1, 2, 3, 4]; track row) {
+        <hlm-skeleton class="dashboard-bone" />
+      }
+    </div>
+  } @else if (rotators() === null) {
+    <p class="dashboard-note">Rotating proxies could not be loaded.</p>
+  } @else {
+    <ul class="dashboard-list">
+      @for (rotator of visible(); track rotator.id) {
+        <li class="dashboard-list__row">
+          <div class="dashboard-list__main">
+            <span class="dashboard-list__title">{{ rotator.name }}</span>
+            <span class="dashboard-list__meta">
+              <span class="dashboard-list__mono">{{ endpoint(rotator) }}</span>
+              <app-copy-button [value]="endpoint(rotator)" [label]="'address of ' + rotator.name" />
+            </span>
+          </div>
+          <div class="dashboard-list__side">
+            <span [class.dashboard-list__bad]="healthCurrent() && rotator.alive_proxy_count === 0">
+              {{ rotator.alive_proxy_count | number }} alive
+            </span>
+            <span class="dashboard-list__meta">{{ lastUsed(rotator) }}</span>
+          </div>
+        </li>
+      } @empty {
+        <li class="dashboard-note">
+          A rotating proxy is one address that forwards each request to an alive proxy.
+          <a class="dashboard-card__link" routerLink="/rotating">Create one</a>
+        </li>
+      }
+    </ul>
+  }
+</section>

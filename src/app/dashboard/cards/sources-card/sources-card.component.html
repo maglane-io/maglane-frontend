@@ -1,0 +1,38 @@
+<section class="dashboard-card" aria-labelledby="dashboard-sources-title">
+  <header class="dashboard-card__header">
+    <h2 id="dashboard-sources-title" class="dashboard-card__title">Best scrape sources</h2>
+    @if (sources()?.length) {
+      <a class="dashboard-card__link" routerLink="/scraper">View all</a>
+    }
+  </header>
+
+  @if (sources() === undefined) {
+    <div class="dashboard-loading" aria-label="Loading scrape sources">
+      @for (row of [1, 2, 3, 4]; track row) {
+        <hlm-skeleton class="dashboard-bone" />
+      }
+    </div>
+  } @else if (sources() === null) {
+    <p class="dashboard-note">Scrape sources could not be loaded.</p>
+  } @else {
+    <ul class="dashboard-list">
+      @for (source of visible(); track source.id) {
+        <li class="dashboard-list__row">
+          <div class="dashboard-list__main">
+            <a class="dashboard-list__title" [routerLink]="['/scraper', source.id]" [title]="source.url">{{ source.name }}</a>
+            <span class="dashboard-list__meta">{{ source.status }}</span>
+          </div>
+          <div class="dashboard-list__side">
+            <span>{{ source.alive | number }} alive</span>
+            <span class="dashboard-list__meta">of {{ source.total | number }}</span>
+          </div>
+        </li>
+      } @empty {
+        <li class="dashboard-note">
+          Scrape sources are pages that Maglane reads for new proxies.
+          <a class="dashboard-card__link" routerLink="/scraper">Add one</a>
+        </li>
+      }
+    </ul>
+  }
+</section>

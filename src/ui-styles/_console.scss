@@ -181,18 +181,13 @@ html:root:root:root:root[data-ui="console"] {
     letter-spacing: -0.025em;
   }
 
-  .dashboard-card__icon,
   .history-card .card-icon { display: none; }
 
-  .route-card .value,
-  .chart-state,
-  .entry-count {
+  .route-card .value {
     font-family: var(--ui-font);
   }
 
   .check-summary__time { font-family: var(--ui-font-mono); }
-
-  .chart-state > span { display: none; }
 
   // Inline hints and info buttons pick up the accent, so help is easy to spot.
   .info-icon,
@@ -235,7 +230,6 @@ html:root:root:root:root[data-ui="console"] {
   // of them helped a reader find anything, and the green tiles were most of the colour
   // noise on settings pages.
   .card-icon,
-  .metric-card__heading .dashboard-card__icon,
   .protocol-choice__icon,
   .decision-row__icon,
   .decision-icon,
@@ -301,64 +295,6 @@ html:root:root:root:root[data-ui="console"] {
   }
 
   .flow-summary strong { color: var(--ui-accent); }
-
-  // ------------------------------------------------------------------ KPIs
-  .metric-card .dashboard-card__body {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas:
-      "label trend"
-      "value value"
-      "spark spark";
-    row-gap: 8px;
-    padding: 16px 20px 0;
-  }
-
-  .metric-card__topline { display: contents; }
-
-  .metric-card__heading {
-    grid-area: label;
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    color: var(--ui-text-2);
-    font-size: var(--ui-fs);
-    font-weight: 500;
-  }
-
-  .metric-card__trend[hlmBadge] {
-    grid-area: trend;
-    align-self: center;
-    font-weight: 600;
-  }
-
-  .metric-card__value {
-    grid-area: value;
-    margin-top: 0;
-    color: var(--ui-text);
-    font-size: 32px;
-    font-weight: 700;
-    letter-spacing: -0.03em;
-    line-height: 1.1;
-  }
-
-  .metric-card__visual {
-    position: relative;
-    grid-area: spark;
-    inset: auto;
-    height: 30px;
-    margin: 0 -20px;
-    opacity: 0.7;
-    mask-image: none;
-  }
-
-  // -------------------------------------------------------------- history
-  .history-row__route strong,
-  .history-row__latency {
-    font-family: var(--ui-font-mono);
-    font-size: var(--ui-fs-sm);
-    font-weight: 400;
-  }
 
   // ------------------------------------------------------------- inventory
   .toolbar-action--delete [hlmBtn] {

@@ -1,15 +1,24 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import {Component} from '@angular/core';
+import {Component, signal} from '@angular/core';
+import {By} from '@angular/platform-browser';
 import {provideRouter} from '@angular/router';
 import {RouterTestingHarness} from '@angular/router/testing';
-import { of, Subject } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 
 import {
   DASHBOARD_OUTDATED_REREQUEST_WINDOW_MS,
   DASHBOARD_REREQUEST_WINDOW_MS,
   DashboardComponent
 } from './dashboard.component';
+import {PoolCardComponent} from './cards/pool-card/pool-card.component';
+import {AlertsPage} from '../models/Alert';
+import {RotatingProxy} from '../models/RotatingProxy';
+import {ScrapeSourceInfo} from '../models/ScrapeSourceInfo';
+import {Workspace, WorkspaceAllowances} from '../models/Workspace';
+import {AlertsService} from '../services/alerts.service';
 import { DashboardQueryData, GraphqlService } from '../services/graphql.service';
+import {HttpService} from '../services/http.service';
+import {WorkspaceService} from '../services/workspace.service';
 
 @Component({template: '<h1>Other page</h1>'})
 class OtherPageComponent {}
@@ -18,10 +27,38 @@ describe('DashboardComponent', () => {
   let component: DashboardComponent;
   let fixture: ComponentFixture<DashboardComponent>;
   let graphqlService: jasmine.SpyObj<GraphqlService>;
+  let alertsService: jasmine.SpyObj<AlertsService>;
+  let http: jasmine.SpyObj<HttpService>;
   let dashboardData: DashboardQueryData;
+  const canOperate = signal(true);
+
+  /** The text of an element with one space between the texts of its parts. */
+  const text = (selector: string): string => {
+    const element = fixture.nativeElement.querySelector(selector) as HTMLElement | null;
+    if (!element) return '';
+    const nodes = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+    const parts: string[] = [];
+    while (nodes.nextNode()) parts.push(nodes.currentNode.textContent!.replace(/\s+/g, ' ').trim());
+    return parts.filter(Boolean).join(' ');
+  };
+  const status = () => text('.dashboard-context__status');
+  const refresh = () => {
+    component.refresh();
+    fixture.detectChanges();
+  };
 
   beforeEach(async () => {
+    canOperate.set(true);
     graphqlService = jasmine.createSpyObj<GraphqlService>('GraphqlService', ['fetchDashboardData']);
+    alertsService = jasmine.createSpyObj<AlertsService>('AlertsService', ['load']);
+    http = jasmine.createSpyObj<HttpService>('HttpService', ['getRotatingProxies', 'getScrapingSourcePage']);
+    alertsService.load.and.returnValue(of({rules: [{active_incident_id: null}], incidents: []} as unknown as AlertsPage));
+    http.getRotatingProxies.and.returnValue(of([]));
+    http.getScrapingSourcePage.and.returnValue(of([]));
+    const allowances = {
+      used_checks: 0, monthly_checks: 1000, check_interval_seconds: 3600, used_scrapes: 5, monthly_scrapes: 100, scrape_interval_seconds: 0,
+      period_end: '2027-01-01T00:00:00Z',
+    } as WorkspaceAllowances;
     dashboardData = {
       viewer: {
         dashboardView: {
@@ -33,31 +70,36 @@ describe('DashboardComponent', () => {
           computedAt: new Date().toISOString(),
           healthCollectedAt: new Date().toISOString(),
           info: {
-            totalChecks: 0,
-            checksThisMonth: 0,
-            totalScraped: 0,
-            reputationBreakdown: {good: 0, neutral: 0, poor: 0, unknown: 0},
-            countryBreakdown: [],
+            checksThisMonth: 250,
+            reputationBreakdown: {good: 60, neutral: 10, poor: 5, unknown: 5},
+            countryBreakdown: [{country: 'Germany', count: 80}],
             judgeValidProxies: []
           },
           recentProxyChecks: [],
           fastestAliveProxies: [],
-          aliveCount: 0,
-          proxyCount: 0
+          statusBreakdown: {alive: 70, dead: 6, unchecked: 4},
+          aliveByProtocol: {http: 70, https: 35, socks4: 0, socks5: 14},
+          proxyCount: 100
         },
         proxyLimit: null,
         proxyHistory: [],
-        proxySnapshots: {alive: [], scraped: []},
-        scrapeSourceCount: 0
+        recentAliveHistory: [],
+        aliveHistory: []
       }
     };
-    graphqlService.fetchDashboardData.and.returnValue(of(dashboardData));
+    // A fresh copy per request, like a real response.
+    graphqlService.fetchDashboardData.and.callFake(() => of(structuredClone(dashboardData)));
 
     await TestBed.configureTestingModule({
       animationsEnabled: true,
       imports: [DashboardComponent],
       providers: [
         {provide: GraphqlService, useValue: graphqlService},
+        {provide: AlertsService, useValue: alertsService},
+        {provide: HttpService, useValue: http},
+        {provide: WorkspaceService, useValue: {
+          load: () => of([]), current: signal({allowances} as Workspace), canOperate,
+        } satisfies Partial<WorkspaceService>},
         provideRouter([
           {path: 'dashboard', component: DashboardComponent},
           {path: 'other', component: OtherPageComponent},
@@ -71,50 +113,124 @@ describe('DashboardComponent', () => {
     fixture.detectChanges();
   });
 
-  it('should create', () => {
-    expect(component).toBeTruthy();
+  it('shows how much of the pool works', () => {
+    expect(text('.pool-now__value')).toBe('70');
+    expect(text('.pool-now__context')).toBe('87.5% of 80 active');
+    expect([...fixture.nativeElement.querySelectorAll('.pool-facts dd')].map((cell: HTMLElement) => cell.textContent?.trim()))
+      .toEqual(['80', '6', '4', '20']);
+    expect(text('app-protocols-card')).toBe('Protocols Alive proxies HTTP 70 100 % HTTPS 35 50 % SOCKS4 0 0 % SOCKS5 14 20 %'.replaceAll(' %', '%'));
+    expect(text('app-usage-card')).toContain('250 of 1,000');
+    expect(text('app-usage-card')).toContain('Runs every 1 hour');
+    expect(text('app-proxies-per-country-card')).toContain('Germany 80 100%');
   });
 
-  it('shows fallback metric values without inventing trend history', () => {
-    dashboardData.viewer.dashboardView.proxyCount = 400;
-    dashboardData.viewer.dashboardView.aliveCount = 50;
-    dashboardData.viewer.dashboardView.info.totalScraped = 250;
-
-    component.onProxyHistoryRefresh();
-    fixture.detectChanges();
-
-    const cards: NodeListOf<HTMLElement> = fixture.nativeElement.querySelectorAll('app-kpi-card');
-    expect(Array.from(cards, card => card.querySelector('.metric-card__value')?.textContent?.trim())).toEqual(['50', '400', '250']);
-    expect(fixture.nativeElement.querySelectorAll('.metric-card__trend').length).toBe(0);
-    expect(fixture.nativeElement.querySelectorAll('app-kpi-card app-chart').length).toBe(0);
+  it('draws the history only once there are samples, and compares with the day before', () => {
+    expect(fixture.nativeElement.querySelector('app-pool-card app-chart')).toBeNull();
+    const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
+    dashboardData.viewer.recentAliveHistory = [
+      {count: 58, recordedAt: hoursAgo(25)}, {count: 64, recordedAt: hoursAgo(2)}, {count: 70, recordedAt: hoursAgo(0)},
+    ];
+    refresh();
+    expect(fixture.nativeElement.querySelector('app-pool-card app-chart')).not.toBeNull();
+    expect(text('.pool-now__change')).toBe('12 more than 24 h ago');
   });
 
-  it('shows KPI trends only after real prior samples arrive', () => {
-    const previousTime = '2026-10-16T10:00:00Z';
-    const currentTime = '2026-10-16T11:00:00Z';
-    dashboardData.viewer.dashboardView.proxyCount = 40;
-    // The backend appends the snapshot's alive count at its collection time.
-    dashboardData.viewer.dashboardView.aliveCount = 12;
-    dashboardData.viewer.dashboardView.healthCollectedAt = currentTime;
-    dashboardData.viewer.proxySnapshots = {
-      alive: [{count: 12, recordedAt: currentTime}],
-      scraped: [{count: 24, recordedAt: currentTime}]
+  it('draws the longer ranges from the 30-day history', () => {
+    const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
+    dashboardData.viewer.recentAliveHistory = [{count: 64, recordedAt: daysAgo(0.5)}, {count: 70, recordedAt: daysAgo(0)}];
+    dashboardData.viewer.aliveHistory = [
+      {count: 20, recordedAt: daysAgo(28)}, {count: 50, recordedAt: daysAgo(6)}, {count: 70, recordedAt: daysAgo(0)},
+    ];
+    refresh();
+    const summary = () => fixture.debugElement.query(By.directive(PoolCardComponent)).componentInstance.chartSummary() as string;
+    const choose = (label: string) => {
+      const button = [...fixture.nativeElement.querySelectorAll('.pool-ranges button')]
+        .find((candidate: HTMLElement) => candidate.textContent?.trim() === label) as HTMLButtonElement;
+      button.click();
+      fixture.detectChanges();
     };
+    expect(summary()).toContain('From 64 to 70');
+    choose('7 d');
+    expect(summary()).toContain('From 50 to 70');
+    choose('30 d');
+    expect(summary()).toContain('From 20 to 70');
+  });
 
-    component.onProxyHistoryRefresh();
+  it('links counts to the matching proxies', () => {
+    const links = [...fixture.nativeElement.querySelectorAll('a[href^="/proxies?"]')].map((link: HTMLElement) => link.getAttribute('href'));
+    expect(links).toEqual([
+      '/proxies?state=active&status=alive', '/proxies?state=active', '/proxies?state=active&status=dead',
+      '/proxies?state=paused&state=archived',
+      '/proxies?state=active&protocol=http', '/proxies?state=active&protocol=https',
+      '/proxies?state=active&protocol=socks4', '/proxies?state=active&protocol=socks5',
+      '/proxies?state=active&reputation=good', '/proxies?state=active&reputation=neutral',
+      '/proxies?state=active&reputation=poor', '/proxies?state=active&reputation=unknown',
+      '/proxies?state=active&country=Germany',
+    ]);
+  });
+
+  it('gives an empty workspace a way to start', () => {
+    dashboardData.viewer.dashboardView.proxyCount = 0;
+    refresh();
+    expect(text('.dashboard-start')).toContain('Add proxies');
+    expect(fixture.nativeElement.querySelector('app-pool-card, app-fastest-card')).toBeNull();
+    canOperate.set(false);
     fixture.detectChanges();
+    expect(text('.dashboard-start')).toBe('No proxies yet Nobody has added proxies to this workspace.');
+  });
 
-    expect(fixture.nativeElement.querySelectorAll('.metric-card__trend').length).toBe(0);
-    expect(fixture.nativeElement.querySelectorAll('app-kpi-card app-chart').length).toBe(0);
+  it('lists the rotating proxies in use first, with the address the rotating proxies page shows', () => {
+    const rotator = (name: string, port: number, used?: string) => ({
+      id: port, name, listen_port: port, listen_address: `203.0.113.9:${port}`, last_rotation_at: used, alive_proxy_count: 4,
+    }) as RotatingProxy;
+    http.getRotatingProxies.and.returnValue(of([rotator('Unused', 20000), rotator('Crawler', 20001, new Date().toISOString())]));
+    refresh();
+    expect([...fixture.nativeElement.querySelectorAll('app-rotators-card li')].map((row: HTMLElement) => [
+      row.querySelector('.dashboard-list__title')?.textContent, row.querySelector('.dashboard-list__mono')?.textContent,
+    ])).toEqual([['Crawler', '127.0.0.1:20001'], ['Unused', '127.0.0.1:20000']]);
+  });
 
-    dashboardData.viewer.proxySnapshots.alive.unshift({count: 10, recordedAt: previousTime});
-    dashboardData.viewer.proxySnapshots.scraped.unshift({count: 20, recordedAt: previousTime});
-    dashboardData.viewer.proxyHistory = [{count: 30, recordedAt: previousTime}];
-    component.onProxyHistoryRefresh();
-    fixture.detectChanges();
+  describe('needs attention', () => {
+    it('says so when nothing does', () => {
+      expect(text('app-attention-card')).toBe('Needs attention Nothing needs attention');
+    });
 
-    expect(fixture.nativeElement.querySelectorAll('.metric-card__trend').length).toBe(3);
-    expect(fixture.nativeElement.querySelectorAll('app-kpi-card app-chart').length).toBe(3);
+    it('lists the problems of every part', () => {
+      http.getRotatingProxies.and.returnValue(of([{id: 1, name: 'Crawler', alive_proxy_count: 0, listen_port: 20000} as RotatingProxy]));
+      http.getScrapingSourcePage.and.returnValue(of([{id: 3, url: 'https://example.com/a', last_scrape_status: 'error'} as ScrapeSourceInfo]));
+      refresh();
+      expect([...fixture.nativeElement.querySelectorAll('.attention-list strong')].map((title: HTMLElement) => title.textContent))
+        .toEqual(['Problem: Crawler has no alive proxies', 'Warning: 1 scrape source returned no proxies']);
+    });
+
+    it('never claims all clear for a part it could not load', () => {
+      fixture.destroy();
+      alertsService.load.and.returnValue(throwError(() => new Error('down')));
+      http.getRotatingProxies.and.returnValue(throwError(() => new Error('down')));
+      fixture = TestBed.createComponent(DashboardComponent);
+      fixture.detectChanges();
+      expect(text('app-attention-card')).toBe('Needs attention Could not check alerts and rotating proxies.');
+      expect(text('app-rotators-card')).toContain('Rotating proxies could not be loaded.');
+      expect(text('.pool-now__value')).toBe('70');
+    });
+
+    it('keeps loaded parts when a refresh of them fails', () => {
+      http.getRotatingProxies.and.returnValue(of([{id: 1, name: 'Crawler', alive_proxy_count: 4, listen_port: 20000} as RotatingProxy]));
+      refresh();
+      http.getRotatingProxies.and.returnValue(throwError(() => new Error('down')));
+      refresh();
+      expect(text('app-rotators-card')).toContain('Crawler');
+      expect(text('app-attention-card')).toBe('Needs attention Nothing needs attention');
+    });
+
+    it('offers a first alert to people who may create one', () => {
+      alertsService.load.and.returnValue(of({rules: [], incidents: []} as unknown as AlertsPage));
+      refresh();
+      expect(text('app-attention-card')).toContain('Set up an alert');
+      canOperate.set(false);
+      fixture.detectChanges();
+      expect(text('app-attention-card')).not.toContain('Set up an alert');
+    });
   });
 
   it('swaps the skeleton for content when dashboard data arrives', async () => {
@@ -137,7 +253,7 @@ describe('DashboardComponent', () => {
 
     const content: HTMLElement = fixture.nativeElement.querySelector('.loading-stage__content');
     expect(fixture.nativeElement.querySelector('.loading-stage')).toBe(stage);
-    expect(content.querySelector('app-kpi-card')).not.toBeNull();
+    expect(content.querySelector('app-pool-card')).not.toBeNull();
     expect(content.style.transform).toBe('');
     expect(getComputedStyle(skeleton).position).toBe('absolute');
     expect(skeleton.classList).toContain('loading-stage__leave');
@@ -148,7 +264,7 @@ describe('DashboardComponent', () => {
     expect(fixture.nativeElement.querySelector('.dashboard-skeleton')).toBeNull();
   });
 
-  it('keeps the settled content visible during a history refresh', async () => {
+  it('keeps the settled content visible during a refresh', async () => {
     await fixture.whenStable();
     const stage = fixture.nativeElement.querySelector('.loading-stage');
     const content: HTMLElement = fixture.nativeElement.querySelector('.loading-stage__content');
@@ -157,8 +273,8 @@ describe('DashboardComponent', () => {
 
     const request = new Subject<DashboardQueryData>();
     graphqlService.fetchDashboardData.and.returnValue(request);
-    component.onProxyHistoryRefresh();
-    fixture.detectChanges();
+    refresh();
+    expect(fixture.nativeElement.querySelector('.dashboard-context button').disabled).toBeTrue();
     request.next(dashboardData);
     request.complete();
     fixture.detectChanges();
@@ -207,150 +323,103 @@ describe('DashboardComponent', () => {
     expect(fixture.nativeElement.querySelector('[role="alert"]')).toBeNull();
   });
 
-  it('should aggregate duplicate unknown country buckets', () => {
-    (component as any).updateCountryBreakdown([
-      {country: 'Unknown', count: 10},
-      {country: 'N/A', count: 5},
-      {country: 'unk', count: 3},
-      {country: '', count: 2},
-      {country: 'Germany', count: 20}
-    ]);
-
-    expect(component.majorCountries()).toEqual([
-      {name: 'Unknown', value: 20, percentage: '50.0'},
-      {name: 'Germany', value: 20, percentage: '50.0'}
-    ]);
-  });
-
   it('shows absent snapshot parts as a dash, never as zero', () => {
     const view = dashboardData.viewer.dashboardView;
     view.status = 'PENDING';
     view.rebuilding = true;
     view.collectedAt = null;
     view.computedAt = null;
-    view.aliveCount = null;
+    view.statusBreakdown = null;
+    view.aliveByProtocol = null;
     view.proxyCount = null;
     view.recentProxyChecks = null;
     view.fastestAliveProxies = null;
-    view.info = {totalChecks: 1200, checksThisMonth: 34, totalScraped: null, reputationBreakdown: null, countryBreakdown: null, judgeValidProxies: null};
+    view.info = {checksThisMonth: 34, reputationBreakdown: null, countryBreakdown: null, judgeValidProxies: null};
+    refresh();
 
-    component.onProxyHistoryRefresh();
-    fixture.detectChanges();
-
-    const cards: NodeListOf<HTMLElement> = fixture.nativeElement.querySelectorAll('app-kpi-card');
-    expect(Array.from(cards, card => card.querySelector('.metric-card__value')?.textContent?.trim())).toEqual(['—', '—', '—']);
-    const status: HTMLElement = fixture.nativeElement.querySelector('.dashboard-context__status');
-    expect(status.textContent).toContain('Updating');
-    // The live check figures are shown even before a snapshot exists.
-    const checks: HTMLElement = fixture.nativeElement.querySelector('.dashboard-context__checks');
-    expect(checks.textContent).toContain('34');
-    expect(checks.textContent).toContain('1,200');
+    expect(text('.pool-now__value')).toBe('—');
+    expect([...fixture.nativeElement.querySelectorAll('.pool-facts dd')].map((cell: HTMLElement) => cell.textContent?.trim()))
+      .toEqual(['—', '—', '—', '—']);
+    expect(text('app-protocols-card')).toBe('Protocols Not available yet.');
+    expect(text('app-breakdown-card')).toBe('Reputation Not available yet.');
+    expect(text('app-fastest-card')).toContain('Results are not available yet.');
+    expect(status()).toBe('Updating');
+    // The live check count is shown even before a snapshot exists.
+    expect(text('app-usage-card')).toContain('34 of 1,000');
   });
 
-  it('never shows an earlier alive sample before health is built', () => {
+  it('never shows an earlier alive sample as the current count', () => {
     const view = dashboardData.viewer.dashboardView;
     view.checkerSettingsPending = true;
-    view.aliveCount = null;
+    view.statusBreakdown = null;
+    view.aliveByProtocol = null;
     view.healthCollectedAt = null;
-    dashboardData.viewer.proxySnapshots = {
-      alive: [{count: 700, recordedAt: '2026-10-16T10:00:00Z'}, {count: 800, recordedAt: '2026-10-16T11:00:00Z'}],
-      scraped: []
-    };
-
-    component.onProxyHistoryRefresh();
-    fixture.detectChanges();
-
-    const alive: HTMLElement = fixture.nativeElement.querySelector('app-kpi-card .metric-card__value');
-    expect(alive.textContent?.trim()).toBe('—');
+    dashboardData.viewer.recentAliveHistory = [
+      {count: 700, recordedAt: '2026-10-16T10:00:00Z'}, {count: 800, recordedAt: '2026-10-16T11:00:00Z'},
+    ];
+    refresh();
+    expect(text('.pool-now__value')).toBe('—');
   });
 
   describe('while checker settings apply', () => {
-    const status = () => (fixture.nativeElement.querySelector('.dashboard-context__status') as HTMLElement).textContent ?? '';
-    const aliveValue = () => (fixture.nativeElement.querySelector('app-kpi-card .metric-card__value') as HTMLElement).textContent?.trim();
+    const aliveValue = () => text('.pool-now__value');
 
     beforeEach(() => {
       const view = dashboardData.viewer.dashboardView;
       view.checkerSettingsPending = true;
       view.healthOutdated = true;
-      view.aliveCount = 640;
+      view.statusBreakdown = {alive: 640, dead: 0, unchecked: 0};
       view.healthCollectedAt = new Date(Date.now() - 12 * 60_000).toISOString();
-      view.recentProxyChecks = [{id: 1, ip: '192.0.2.1', port: 8080, responseTime: 120, alive: true, latestCheck: new Date().toISOString()}];
-      component.onProxyHistoryRefresh();
-      fixture.detectChanges();
+      refresh();
     });
 
     it('shows the previous results at once, labeled with their age', () => {
       expect(aliveValue()).toBe('640');
-      expect(component.proxyHistory().length).toBe(1);
       expect(status()).toContain('Previous results');
       expect(status()).toContain('from 12 min ago');
       expect(status()).toContain('Applying checker settings');
-      expect(fixture.nativeElement.querySelector('.dashboard-context button')).toBeNull();
     });
 
     it('shows the new results once they are current', () => {
       const view = dashboardData.viewer.dashboardView;
       view.checkerSettingsPending = false;
       view.healthOutdated = false;
-      view.aliveCount = 512;
+      view.statusBreakdown = {alive: 512, dead: 0, unchecked: 0};
       view.healthCollectedAt = new Date().toISOString();
-      component.onProxyHistoryRefresh();
-      fixture.detectChanges();
+      refresh();
       expect(aliveValue()).toBe('512');
       expect(status()).not.toContain('Applying checker settings');
     });
-  });
 
-  it('keeps the trend point the backend appended out of the alive history', () => {
-    const view = dashboardData.viewer.dashboardView;
-    view.aliveCount = 900;
-    view.healthCollectedAt = '2026-10-16T12:00:00Z';
-    dashboardData.viewer.proxySnapshots = {
-      alive: [{count: 700, recordedAt: '2026-10-16T10:00:00Z'}, {count: 900, recordedAt: '2026-10-16T12:00:00Z'}],
-      scraped: []
-    };
-    component.onProxyHistoryRefresh();
-    expect(component.conversionRate().history).toEqual([700]);
-
-    // An older count is not appended after a newer sample; the whole series
-    // is history.
-    view.healthCollectedAt = '2026-10-16T09:00:00Z';
-    component.onProxyHistoryRefresh();
-    expect(component.conversionRate().history).toEqual([700, 900]);
-  });
-
-  it('shows the reputation breakdown as unavailable, not as zeros', () => {
-    dashboardData.viewer.dashboardView.info.reputationBreakdown = null;
-    component.onProxyHistoryRefresh();
-    fixture.detectChanges();
-
-    const card: HTMLElement = fixture.nativeElement.querySelector('app-proxy-reputation-card');
-    expect(card.textContent).toContain('Reputation data is not available yet.');
-    expect(card.querySelectorAll('.reputation-card__legend').length).toBe(0);
+    it('counts the other cards again once the results are current', () => {
+      const view = dashboardData.viewer.dashboardView;
+      view.checkerSettingsPending = false;
+      view.healthOutdated = false;
+      http.getRotatingProxies.calls.reset();
+      refresh();
+      // Once for the refresh itself and once because its results replaced outdated ones.
+      expect(http.getRotatingProxies).toHaveBeenCalledTimes(2);
+    });
   });
 
   it('labels stale and failed snapshots with their age', () => {
     const view = dashboardData.viewer.dashboardView;
     view.status = 'STALE';
     view.collectedAt = new Date(Date.now() - 5 * 60_000).toISOString();
-    component.onProxyHistoryRefresh();
-    fixture.detectChanges();
-    const status = () => (fixture.nativeElement.querySelector('.dashboard-context__status') as HTMLElement).textContent ?? '';
+    refresh();
     expect(status()).toContain('Not current');
     expect(status()).toContain('Updated 5 min ago');
 
     view.status = 'FAILED';
     view.collectedAt = null;
-    component.onProxyHistoryRefresh();
-    fixture.detectChanges();
+    refresh();
     expect(status()).toContain('Update failed');
 
     view.status = 'FRESH';
     view.checkerSettingsPending = true;
     view.collectedAt = new Date().toISOString();
     view.healthCollectedAt = null;
-    component.onProxyHistoryRefresh();
-    fixture.detectChanges();
+    refresh();
     expect(status()).toContain('Updated just now');
     expect(status()).toContain('Applying checker settings');
   });
@@ -364,7 +433,7 @@ describe('DashboardComponent', () => {
 
     it('asks again for a pending snapshot until a build publishes', () => {
       dashboardData.viewer.dashboardView.status = 'PENDING';
-      component.onProxyHistoryRefresh();
+      component.refresh();
       const afterRefresh = graphqlService.fetchDashboardData.calls.count();
 
       jasmine.clock().tick(4_001);
@@ -379,7 +448,7 @@ describe('DashboardComponent', () => {
 
     it('stops after the re-request window', () => {
       dashboardData.viewer.dashboardView.rebuilding = true;
-      component.onProxyHistoryRefresh();
+      component.refresh();
       const afterRefresh = graphqlService.fetchDashboardData.calls.count();
 
       for (let elapsed = 0; elapsed < DASHBOARD_REREQUEST_WINDOW_MS + 5_000; elapsed += 1_000) {
@@ -396,7 +465,7 @@ describe('DashboardComponent', () => {
       const view = dashboardData.viewer.dashboardView;
       view.checkerSettingsPending = true;
       view.healthOutdated = true;
-      component.onProxyHistoryRefresh();
+      component.refresh();
       const afterRefresh = graphqlService.fetchDashboardData.calls.count();
 
       for (let elapsed = 0; elapsed < DASHBOARD_REREQUEST_WINDOW_MS; elapsed += 1_000) {
@@ -426,7 +495,7 @@ describe('DashboardComponent', () => {
     it('stops after the outdated window', () => {
       const view = dashboardData.viewer.dashboardView;
       view.healthOutdated = true;
-      component.onProxyHistoryRefresh();
+      component.refresh();
       for (let elapsed = 0; elapsed < DASHBOARD_OUTDATED_REREQUEST_WINDOW_MS + 20_000; elapsed += 5_000) {
         jasmine.clock().tick(5_000);
       }
