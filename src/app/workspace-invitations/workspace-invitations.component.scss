@@ -1,62 +1,24 @@
 // Workspace invitations: one table of pending invitations with their access and expiry.
 // An invitation accepted on this visit keeps its row and offers Open workspace. Below
-// 820px each row stacks into label/value lines. Colours, radii and type sizes come from
-// the console skin tokens (src/ui-styles), so the page matches Checker settings and Plugins.
+// 820px each row stacks into label/value lines. The frame around it comes from the settings
+// vocabulary (src/ui-styles/_settings.scss).
 
-:host {
-  display: block;
-  color: var(--ui-text, #f5f5f5);
-  font-family: var(--ui-font, "Geist Variable", "Segoe UI", sans-serif);
-}
+:host { display: block; }
 
-.invitation-page {
-  width: 100%;
-  container: invitation-page / inline-size;
-}
+.invitation-page { container: invitation-page / inline-size; }
 
-.invitation-stage {
-  --muted: var(--ui-text-3, #878787);
-  width: min(100%, 1180px);
-  margin: 0 auto;
-}
-
-.invitation-context h1 { margin: 0; }
-
+h1,
 h2,
 h3,
 p { margin: 0; }
 
-h2 {
-  color: var(--ui-text, #f5f5f5);
-  font-family: var(--ui-title-font, inherit);
-  font-size: var(--ui-title-fs, 16px);
-  font-weight: var(--ui-title-weight, 650);
-  letter-spacing: var(--ui-title-tracking, -0.01em);
-}
-
-h3 {
-  color: var(--ui-text, #f5f5f5);
-  font-size: var(--ui-fs, 14px);
-  font-weight: 500;
-}
-
-.invitation-list { overflow: hidden; }
-
-.list-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 16px var(--ui-pad-x, 20px) 12px;
-}
-
-.count-badge[hlmBadge],
 .billing-badge[hlmBadge] {
   height: 20px;
   padding: 0 7px;
-  border-color: var(--ui-line-strong, #313131);
-  border-radius: var(--ui-badge-radius, 4px);
-  color: var(--ui-text-2, #a6a6a6);
-  font-size: var(--ui-fs-xs, 12px);
+  border-color: var(--ui-line-strong);
+  border-radius: var(--ui-badge-radius);
+  color: var(--ui-text-2);
+  font-size: var(--ui-fs-xs);
   font-weight: 500;
 }
 
@@ -68,11 +30,10 @@ h3 {
   table-layout: fixed;
 
   th {
-    padding: var(--ui-th-pad, 11px 14px);
-    border-top: 1px solid var(--ui-line, #262626);
-    border-bottom: 1px solid var(--ui-line, #262626);
-    color: var(--ui-th-color, #a6a6a6);
-    font-size: var(--ui-th-fs, 12.5px);
+    padding: var(--ui-th-pad);
+    border-bottom: 1px solid var(--ui-line);
+    color: var(--ui-th-color);
+    font-size: var(--ui-th-fs);
     font-weight: 500;
     text-align: left;
     white-space: nowrap;
@@ -80,23 +41,23 @@ h3 {
 
   td {
     padding: 12px 14px;
-    border-top: 1px solid var(--ui-line-soft, #202020);
-    color: var(--ui-text-2, #a6a6a6);
-    font-size: var(--ui-fs-sm, 13px);
+    border-top: 1px solid var(--ui-line-soft);
+    color: var(--ui-text-2);
+    font-size: var(--ui-fs-sm);
     vertical-align: middle;
   }
 
   tbody tr:first-child td { border-top: 0; }
 
-  th:first-child, td:first-child { padding-left: var(--ui-pad-x, 20px); }
-  th:last-child, td:last-child { padding-right: var(--ui-pad-x, 20px); }
+  th:first-child, td:first-child { padding-left: var(--ui-pad-x); }
+  th:last-child, td:last-child { padding-right: var(--ui-pad-x); }
 
-  tbody tr:not(.invitation-row--skeleton):hover td { background: var(--ui-row-hover, rgba(255, 255, 255, 0.03)); }
+  tbody tr:not(.invitation-row--skeleton):hover td { background: var(--ui-row-hover); }
 }
 
-.col-workspace { width: 28%; }
+.col-workspace { width: 24%; }
 .col-inviter { width: 24%; }
-.col-access { width: 22%; }
+.col-access { width: 26%; }
 .col-expires { width: 13%; }
 .col-actions { width: 180px; }
 
@@ -132,12 +93,12 @@ h3 {
 .cell-main,
 .cell-sub { display: block; }
 
-.cell-main { color: var(--ui-text, #f5f5f5); }
+.cell-main { color: var(--ui-text); }
 
 .cell-sub {
   margin-top: 2px;
-  color: var(--muted);
-  font-size: var(--ui-fs-xs, 12px);
+  color: var(--ui-text-3);
+  font-size: var(--ui-fs-xs);
 }
 
 .cell-truncate {
@@ -146,7 +107,7 @@ h3 {
   white-space: nowrap;
 }
 
-td[data-label="Invited by"] .cell-main { color: var(--ui-text-2, #a6a6a6); }
+td[data-label="Invited by"] .cell-main { color: var(--ui-text-2); }
 
 td[data-label="Expires"] { white-space: nowrap; }
 
@@ -176,7 +137,7 @@ td[data-label="Expires"] { white-space: nowrap; }
 
 /* ---------- joined row ---------- */
 
-.invitation-row--joined td { background: var(--ui-row-hover, rgba(255, 255, 255, 0.03)); }
+.invitation-row--joined td { background: var(--ui-row-hover); }
 
 .joined-cell h3 { overflow-wrap: anywhere; }
 
@@ -194,8 +155,8 @@ td[data-label="Expires"] { white-space: nowrap; }
   display: flex;
   flex-wrap: wrap;
   margin-top: 3px;
-  color: var(--muted);
-  font-size: var(--ui-fs-sm, 13px);
+  color: var(--ui-text-3);
+  font-size: var(--ui-fs-sm);
 
   > span + span::before {
     content: "·";
@@ -207,15 +168,13 @@ td[data-label="Expires"] { white-space: nowrap; }
 /* ---------- empty, error, footer ---------- */
 
 .list-empty {
-  padding: 40px var(--ui-pad-x, 20px);
-  border-top: 1px solid var(--ui-line, #262626);
+  padding: 32px var(--ui-pad-x);
   text-align: center;
 
   p {
-    max-width: 30rem;
-    margin: 4px auto 0;
-    color: var(--muted);
-    font-size: var(--ui-fs-sm, 13px);
+    margin-top: 4px;
+    color: var(--ui-text-3);
+    font-size: var(--ui-fs-sm);
     line-height: 1.45;
   }
 }
@@ -224,30 +183,29 @@ td[data-label="Expires"] { white-space: nowrap; }
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 14px var(--ui-pad-x, 20px);
-  border-top: 1px solid var(--ui-line, #262626);
+  padding: 14px var(--ui-pad-x);
 
   > div { flex: 1; min-width: 0; }
 
   strong {
     color: var(--status-bad-fg);
-    font-size: var(--ui-fs, 14px);
+    font-size: var(--ui-fs);
     font-weight: 500;
   }
 
   p {
     margin-top: 3px;
-    color: var(--muted);
-    font-size: var(--ui-fs-sm, 13px);
+    color: var(--ui-text-3);
+    font-size: var(--ui-fs-sm);
     overflow-wrap: anywhere;
   }
 }
 
 .list-foot {
-  padding: 12px var(--ui-pad-x, 20px);
-  border-top: 1px solid var(--ui-line, #262626);
-  color: var(--muted);
-  font-size: var(--ui-fs-sm, 13px);
+  padding: 12px var(--ui-pad-x);
+  border-top: 1px solid var(--ui-line);
+  color: var(--ui-text-3);
+  font-size: var(--ui-fs-sm);
 }
 
 .sr-only {
@@ -272,11 +230,11 @@ td[data-label="Expires"] { white-space: nowrap; }
     tr { display: block; }
 
     tr {
-      padding: 14px var(--ui-pad-x, 20px);
-      border-top: 1px solid var(--ui-line-soft, #202020);
+      padding: 14px var(--ui-pad-x);
+      border-top: 1px solid var(--ui-line-soft);
     }
 
-    tbody tr:first-child { border-top: 1px solid var(--ui-line, #262626); }
+    tbody tr:first-child { border-top: 0; }
 
     td,
     td:first-child,
@@ -290,7 +248,7 @@ td[data-label="Expires"] { white-space: nowrap; }
 
   .invitation-table tbody tr:not(.invitation-row--skeleton):hover td { background: none; }
 
-  .invitation-row--joined { background: var(--ui-row-hover, rgba(255, 255, 255, 0.03)); }
+  .invitation-row--joined { background: var(--ui-row-hover); }
 
   .invitation-table .invitation-row:not(.invitation-row--joined) {
     display: grid;
@@ -308,8 +266,8 @@ td[data-label="Expires"] { white-space: nowrap; }
 
       &::before {
         content: attr(data-label);
-        color: var(--muted);
-        font-size: var(--ui-fs-sm, 13px);
+        color: var(--ui-text-3);
+        font-size: var(--ui-fs-sm);
       }
     }
 

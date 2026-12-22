@@ -1,0 +1,129 @@
+:host {
+  --judge-action: 34px;
+  display: block;
+}
+
+// Viewers have no remove button, so its column goes too.
+:host(.is-read-only) {
+  --judge-action: ;
+  padding-bottom: 14px;
+}
+
+.judge-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 150px var(--judge-action);
+  align-items: center;
+  gap: 4px 8px;
+  padding: 0 var(--ui-pad-x);
+
+  &.has-results { grid-template-columns: minmax(0, 1fr) 150px 96px var(--judge-action); }
+}
+
+.judge-head {
+  padding-top: 14px;
+  padding-bottom: 6px;
+  color: var(--ui-text-3);
+  font-size: var(--ui-fs-xs);
+}
+
+.judge-rows {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.judge-url { width: 100%; }
+
+// A field that gets the focus must not end up behind the save bar.
+.judge-item input { scroll-margin-bottom: 9rem; }
+
+.judge-mode {
+  min-width: 0;
+  color: var(--ui-text-2);
+  font-size: var(--ui-fs);
+}
+
+.judge-result {
+  color: var(--ui-text-2);
+  font-size: var(--ui-fs-sm);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+
+  &.is-bad { color: var(--status-bad-text); }
+  .judge-head & { color: inherit; font-size: inherit; }
+}
+
+.judge-result__unit { display: none; }
+
+.judge-result__split {
+  display: block;
+  color: var(--ui-text-3);
+  font-size: var(--ui-fs-xs);
+}
+
+.judge-remove {
+  grid-column: -2;
+  justify-self: end;
+  color: var(--ui-text-3);
+
+  &:hover { color: var(--status-bad-text); }
+}
+
+.judge-line {
+  grid-column: 1 / -2;
+  margin: 0;
+}
+
+.judge-pattern {
+  display: grid;
+  gap: 4px;
+  padding-bottom: 6px;
+
+  input {
+    width: 100%;
+    // The skin gives every field the sans font.
+    font-family: var(--ui-font-mono) !important;
+  }
+
+  p { margin: 0; }
+}
+
+.judge-empty {
+  margin: 0;
+  padding: 20px var(--ui-pad-x) 0;
+  color: var(--ui-text-2);
+  font-size: var(--ui-fs);
+}
+
+.judge-footer { padding: 14px var(--ui-pad-x) 18px; }
+
+@container settings-page (max-width: 640px) {
+  :host { --judge-action: 44px; }
+
+  .judge-head { display: none; }
+
+  .judge-rows { gap: 0; }
+
+  .judge-grid,
+  .judge-grid.has-results {
+    grid-template-columns: minmax(0, 1fr) 76px var(--judge-action);
+    gap: 8px;
+  }
+
+  .judge-item {
+    padding-top: 12px;
+    padding-bottom: 12px;
+
+    & + & { border-top: 1px solid var(--ui-line-soft); }
+  }
+
+  .judge-url { grid-column: 1 / 3; }
+  .judge-remove { grid-row: 1; }
+  .judge-mode { grid-column: 1; order: 1; }
+  .judge-result { grid-column: 2; order: 1; }
+  .judge-result__unit { display: inline; }
+  .judge-line { grid-column: 1 / -1; order: 2; }
+  .judge-line--url { order: 0; }
+}

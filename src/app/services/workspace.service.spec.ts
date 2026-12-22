@@ -134,6 +134,21 @@ describe('WorkspaceService', () => {
     expect(window.localStorage.getItem('maglane-workspace-id')).toBe('2');
   });
 
+  it('reloads the page when the open workspace is gone, because other services still hold its data', () => {
+    const reload = spyOn(service as unknown as {reloadPage(): void}, 'reloadPage');
+    const personal = workspace(1, 'Personal'), team = workspace(2, 'Team', false);
+    window.localStorage.setItem('maglane-workspace-id', '2');
+    getWorkspaces.and.returnValues(of([personal, team]), of([personal, {...team, name: 'Renamed'}]), of([personal]));
+    service.load().subscribe();
+    service.refresh().subscribe();
+    expect(service.current()?.name).toBe('Renamed');
+    expect(reload).not.toHaveBeenCalled();
+
+    service.refresh().subscribe();
+    expect(service.current()?.id).toBe(1);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
   it('does not restore workspace state from an old in-flight request', () => {
     const oldRequest = new Subject<Workspace[]>();
     const secondAccount = workspace(2, 'Second account');

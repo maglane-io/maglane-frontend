@@ -1,0 +1,157 @@
+<app-dialog
+  styleClass="side-sheet"
+  autoFocus="#rotatorName"
+  [header]="draft().source ? 'Duplicate rotating proxy' : 'New rotating proxy'"
+  [visible]="visible()"
+  (visibleChange)="visible.set($event)"
+  [closable]="!submitting()"
+  [error]="error()"
+  (onHide)="hidden()"
+>
+  @if (rendered()) {
+    @let form = draft().form;
+    @let fields = form.controls;
+    <form #formElement id="rotatorCreateForm" class="sheet" [formGroup]="form" (ngSubmit)="submit()" [attr.inert]="submitting() ? '' : null">
+      @if (!instances().length) {
+        <div class="form-alert" role="alert">
+          <i class="icon icon-circle-alert" aria-hidden="true"></i>
+          <span>No port is free for another rotating proxy. Delete one you no longer need, then check again.</span>
+        </div>
+      } @else if (noDefaultProtocols()) {
+        <div class="form-alert" role="status">
+          <i class="icon icon-circle-alert" aria-hidden="true"></i>
+          <span>The default checks have no protocol enabled. You can still create this, but it only works once alive proxies exist for its protocol.</span>
+        </div>
+      }
+
+      @let nameInvalid = fields.name.hasError('taken') || (attempted() && fields.name.invalid);
+      <div class="field">
+        <label class="field-label" for="rotatorName">Name</label>
+        <input hlmInput id="rotatorName" type="text" formControlName="name" autocomplete="off" [maxlength]="maxNameLength"
+          [forceInvalid]="nameInvalid" [aria-describedby]="nameInvalid ? 'rotatorNameError' : null"/>
+        @if (nameInvalid) {
+          <p id="rotatorNameError" class="field-error" role="alert">
+            {{ fields.name.hasError('taken') ? 'This name is already in use. Choose another one.' : 'Enter a name.' }}
+          </p>
+        }
+        @if (resumed()) {
+          <p class="field-hint resumed">Continuing where you left off. <button type="button" class="link" (click)="startOver()">Start over</button></p>
+        }
+      </div>
+
+      <fieldset class="field">
+        <legend class="field-label">Protocol of the proxies</legend>
+        <div class="segments">
+          @for (option of protocols; track option.value) {
+            <label>
+              <input type="radio" name="protocol" formControlName="protocol" [value]="option.value"/>
+              <span>{{ option.label }}</span>
+            </label>
+          }
+        </div>
+      </fieldset>
+
+      <fieldset class="field">
+        <legend class="field-label">Clients connect with</legend>
+        <div class="segments">
+          @for (option of protocols; track option.value) {
+            <label>
+              <input type="radio" name="listenProtocol" formControlName="listenProtocol" [value]="option.value"/>
+              <span>{{ option.label }}</span>
+            </label>
+          }
+        </div>
+        @if (fields.listenProtocol.value === 'https') {
+          <p class="field-hint">Works like HTTP: the address starts with http:// and is not encrypted.</p>
+        }
+      </fieldset>
+
+      <div class="lines">
+        <div class="line line--switch">
+          <span id="rotatorLoginLabel">Require username and password</span>
+          <hlm-switch inputId="rotatorLogin" formControlName="authRequired" aria-labelledby="rotatorLoginLabel"/>
+        </div>
+        @if (fields.authRequired.value) {
+          @let usernameInvalid = attempted() && fields.authUsername.invalid;
+          <div class="line-body">
+            <div class="field">
+              <label class="field-label" for="rotatorUsername">Username</label>
+              <input hlmInput id="rotatorUsername" type="text" formControlName="authUsername" autocomplete="off" maxlength="120"
+                [forceInvalid]="usernameInvalid" [aria-describedby]="usernameInvalid ? 'rotatorUsernameError' : null"/>
+              @if (usernameInvalid) {
+                <p id="rotatorUsernameError" class="field-error" role="alert">Enter a username.</p>
+              }
+            </div>
+            <div class="field">
+              <div class="field-heading">
+                <label class="field-label" for="rotatorPassword">Password</label>
+                <button type="button" class="link" (click)="generate()">Generate</button>
+              </div>
+              @let passwordInvalid = attempted() && fields.authPassword.invalid;
+              <app-password inputId="rotatorPassword" formControlName="authPassword" autocomplete="new-password"
+                [invalid]="passwordInvalid" [describedBy]="passwordInvalid ? 'rotatorPasswordError' : null"/>
+              @if (passwordInvalid) {
+                <p id="rotatorPasswordError" class="field-error" role="alert">{{ fields.authPassword.hasError('maxlength') ? 'Use at most 120 characters.' : 'Enter a password.' }}</p>
+              }
+            </div>
+          </div>
+        }
+
+        <details [open]="limitsOpen()" (toggle)="limitsOpen.set($any($event.target).open)">
+          <summary class="line">
+            <span>Filters</span>
+            <span class="line__value" [class.field-error]="fields.filters.invalid || fields.quality.invalid">{{ limitsSummary() }}</span>
+            <span class="line__action">{{ limitsOpen() ? 'Close' : 'Change' }}</span>
+          </summary>
+          <div class="line-body">
+            <app-rotator-filters [form]="fields.filters" [quality]="fields.quality" [options]="filterOptions()" [saved]="draft().source?.filters"/>
+            @if (limitsSummary() !== 'All proxies') {
+              <button type="button" class="link" (click)="clearLimits()">Clear filters</button>
+            }
+          </div>
+        </details>
+
+        <details [open]="connectionOpen()" (toggle)="connectionOpen.set($any($event.target).open)">
+          <summary class="line">
+            <span>Connection</span>
+            <span class="line__value">{{ connectionSummary() }}</span>
+            <span class="line__action">{{ connectionOpen() ? 'Close' : 'Change' }}</span>
+          </summary>
+          <div class="line-body">
+            <div class="field">
+              <span class="field-heading">
+                <label class="field-label" for="listenTransportProtocol">Client transport</label>
+                <app-tooltip [text]="transportHelp"/>
+              </span>
+              <app-select inputId="listenTransportProtocol" formControlName="listenTransportProtocol" [options]="transports" optionValue="value"/>
+              @if (fields.listenTransportProtocol.disabled) {
+                <p class="field-hint">SOCKS clients always use TCP.</p>
+              } @else if (fields.listenTransportProtocol.value !== 'tcp') {
+                <p class="field-hint">Clients must support this transport. Most tools only work with TCP.</p>
+              }
+            </div>
+            @if (showInstance() && instances().length) {
+              <div class="field">
+                <label class="field-label" for="rotatorInstance">Instance</label>
+                <app-select inputId="rotatorInstance" formControlName="instanceId" [options]="instanceChoices()" optionValue="value">
+                  <ng-template #optionTemplate let-option><span class="truncate" [title]="option.name">{{ option.label }}</span></ng-template>
+                </app-select>
+              </div>
+            }
+          </div>
+        </details>
+      </div>
+    </form>
+  }
+
+  <ng-template #dialogFooter>
+    <button hlmBtn type="button" variant="outline" [disabled]="submitting()" (click)="visible.set(false)">Cancel</button>
+    @if (instances().length) {
+      <button hlmBtn type="submit" form="rotatorCreateForm" class="create-button" [disabled]="submitting()" [attr.aria-busy]="submitting()">
+        {{ submitting() ? 'Creating…' : 'Create' }}
+      </button>
+    } @else {
+      <button hlmBtn type="button" variant="outline" (click)="recheckInstances.emit()">Check again</button>
+    }
+  </ng-template>
+</app-dialog>

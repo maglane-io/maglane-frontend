@@ -1,175 +1,50 @@
-<div class="checker-judges-page">
-  <form class="settings-stage" [formGroup]="form" (ngSubmit)="onSubmit()">
-    <header class="checker-context">
-      <span class="context-icon"
-        ><i class="icon icon-contact-round" aria-hidden="true"></i
-      ></span>
+<section class="settings-stage">
+  <header class="settings-context">
+    <div>
       <h1>Judges</h1>
-      @if (workspaces.canOperate() && loaded) {
-        <button type="button" hlmBtn variant="outline" class="add-button" (click)="addJudge()">
-          Add judge
-        </button>
-      }
-    </header>
+      <p>The pages a check loads through a proxy to see if it works and what it reveals.</p>
+    </div>
+  </header>
 
-    <dl class="coverage" aria-label="Judges per proxy protocol">
-      @for (cell of coverage; track cell.protocol) {
-        <div class="coverage__cell" [attr.data-state]="cell.state">
-          <dt>{{ cell.label }}</dt>
-          <dd>{{ cell.text }}</dd>
-        </div>
-      }
-    </dl>
+  @if (viewOnly()) {
+    <p class="settings-readonly">Viewer access: you can look at the judges but not change them.</p>
+  }
 
-    <div class="judge-table">
-      @if (judgeControls.length) {
-        <div class="judge-table__head" aria-hidden="true">
-          <span>Judge</span><span>Check</span><span>Alive proxies</span><span></span>
-        </div>
-      }
-
-      @if (!loaded) {
-        <p class="judge-table__empty">Loading judges…</p>
-      } @else {
-        @for (judge of judgeControls; track judge; let i = $index) {
-          @let open = openIndex() === i;
-          @let check = checkSummary(judge);
-          @let counts = result(judge);
-          <div class="judge-item" [class.is-open]="open" [formGroup]="judge">
-            <button
-              type="button"
-              class="judge-line"
-              [attr.aria-expanded]="open"
-              [attr.aria-controls]="'judge-form-' + i"
-              (click)="toggle(i)"
-            >
-              <span class="judge-name">
-                <strong>{{ hostname(judge) }}</strong>
-                @if (path(judge); as rest) {
-                  <small>{{ rest }}</small>
-                }
-              </span>
-              <span class="judge-check" [class.is-bad]="check.bad">{{ check.text }}</span>
-              <span class="judge-result">
-                @if (counts.unknown) {
-                  <span class="judge-result__none">–</span>
-                } @else if (counts.total === 0) {
-                  <span class="judge-result__count" [class.is-bad]="counts.suspect">
-                    {{ counts.suspect ? "0, check the URL" : "0" }}
-                  </span>
-                } @else {
-                  <span class="judge-result__count">{{ counts.total | number }}</span>
-                  <span class="judge-result__bar" aria-hidden="true">
-                    @for (segment of counts.segments; track segment.key) {
-                      <i [attr.data-level]="segment.key" [style.width.%]="segment.percent"></i>
-                    }
-                  </span>
-                }
-              </span>
-              <span class="judge-edit">{{ open ? "Close" : workspaces.canOperate() ? "Edit" : "View" }}</span>
-            </button>
-
-            @if (open) {
-              <div class="judge-form" [id]="'judge-form-' + i">
-                <div class="judge-form__row">
-                  <div class="field">
-                    <label class="field-label" [for]="'judge-url-' + i">URL</label>
-                    <input
-                      [id]="'judge-url-' + i"
-                      formControlName="url"
-                      type="url"
-                      hlmInput
-                      placeholder="https://example.com/judge"
-                      [style.border-color]="urlError(judge) ? 'color-mix(in srgb, var(--status-bad) 65%, transparent)' : null"
-                      [readOnly]="!workspaces.canOperate()"
-                    />
-                  </div>
-                  <div class="field">
-                    <label class="field-label" [for]="'judge-mode-' + i">Check</label>
-                    <app-select
-                      [inputId]="'judge-mode-' + i"
-                      formControlName="mode"
-                      [options]="checkModes"
-                      optionLabel="label"
-                      optionValue="value"
-                    ></app-select>
-                  </div>
-                </div>
-                @if (urlError(judge); as error) {
-                  <p class="field-error">{{ error }}</p>
-                }
-
-                @if (usesRegex(judge)) {
-                  <div class="field">
-                    <label class="field-label" [for]="'judge-regex-' + i">Pattern</label>
-                    <input
-                      [id]="'judge-regex-' + i"
-                      formControlName="regex"
-                      type="text"
-                      hlmInput
-                      style="font-family: var(--ui-font-mono); font-size: var(--ui-fs-sm)"
-                      spellcheck="false"
-                      placeholder='"origin":\s*"[\d.]+"'
-                      [style.border-color]="regexError(judge) ? 'color-mix(in srgb, var(--status-bad) 65%, transparent)' : null"
-                      [readOnly]="!workspaces.canOperate()"
-                    />
-                    @if (regexError(judge); as error) {
-                      <p class="field-error">{{ error }}</p>
-                    } @else {
-                      <p class="field-hint">The proxy passes when the response body matches this pattern.</p>
-                    }
-                  </div>
-                } @else {
-                  <p class="field-hint">
-                    Passes when the response lists the request headers the checker sent (User-Agent, Host, Accept and
-                    Accept-Encoding by default).
-                  </p>
-                }
-
-                <div class="judge-form__actions">
-                  @if (workspaces.canOperate()) {
-                    <button type="button" class="remove-button" (click)="removeJudge(i)">Remove judge</button>
-                  }
-                  <button type="button" hlmBtn variant="outline" size="sm" (click)="openIndex.set(-1)">Done</button>
-                </div>
-              </div>
-            }
-          </div>
-        } @empty {
-          <div class="judge-table__empty">
-            <p>No judges. The checker skips every proxy until you add one.</p>
-            @if (workspaces.canOperate()) {
-              <button type="button" hlmBtn (click)="addJudge()">Add judge</button>
-            }
-          </div>
+  <form [formGroup]="form" (ngSubmit)="onSubmit()">
+    @if (!loaded) {
+      <p class="judges-loading" role="status">Loading judges…</p>
+    } @else {
+      @if (judgesForm.length) {
+        @for (gap of gaps; track gap.scheme) {
+          <p class="judge-gap"><i class="icon icon-triangle-alert" aria-hidden="true"></i>{{ gap.text }}</p>
         }
       }
-    </div>
 
-    @if (hasResultBars) {
-      <div class="judge-legend" aria-hidden="true">
-        <span><i data-level="elite"></i>Elite</span>
-        <span><i data-level="anonymous"></i>Anonymous</span>
-        <span><i data-level="transparent"></i>Transparent</span>
-      </div>
+      <fieldset [disabled]="saving()">
+        <section class="settings-card settings-list" aria-label="Judges">
+          <app-judge-list
+            [judges]="judgesForm"
+            [readOnly]="!workspaces.canOperate()"
+            [resultFor]="resultFor"
+            emptyText="No judges. Proxies are not checked until you add one."
+          />
+          @if (judgesForm.length) {
+            <p class="settings-summary">
+              <strong>Header check</strong> passes when the page lists the request headers it received.
+              <strong>Regex</strong> passes when the page matches your pattern.
+            </p>
+          }
+        </section>
+      </fieldset>
     }
 
-    <app-admin-settings-save-dock
-      [dirty]="judgesForm.dirty"
-      [invalid]="judgesForm.invalid"
-      dirtyTitle="Unsaved judge changes"
-      dirtyDescription="Save when the judge list looks right."
-      pristineTitle="Judges are up to date"
-      pristineDescription="Changes will appear here before you save."
-      saveLabel="Save judges"
-      [readOnly]="!workspaces.canOperate()"
-      readOnlyDescription="You can inspect these judges, but you cannot change them."
-    >
-      @if (workspaces.canOperate()) {
-        <button settings-save-action type="button" hlmBtn variant="outline" [disabled]="!judgesForm.dirty" (click)="discard()">
-          Discard
-        </button>
-      }
-    </app-admin-settings-save-dock>
+    @if (workspaces.canOperate()) {
+      <app-save-bar
+        [dirty]="hasUnsavedChanges()"
+        [invalid]="hasErrors"
+        [saving]="saving()"
+        (discard)="discard()"
+      />
+    }
   </form>
-</div>
+</section>

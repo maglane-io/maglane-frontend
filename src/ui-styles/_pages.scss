@@ -3,18 +3,18 @@
 // scoped styles, so one global rule per name restyles every page that uses it.
 // Everything reads the --ui-* tokens that _console.scss defines.
 
-$stages: '.settings-stage, .workspace-stage, .invitation-stage, .rotating-stage, .notifications-stage, .account-stage, .alerts-stage';
+$stages: '.settings-stage, .rotating-stage, .notifications-stage, .alerts-stage';
 
-$contexts: '.account-context, .admin-context, .checker-context, .alerts-context, .rotating-context, .notifications-context, .invitation-context, .workspace-context';
+$contexts: '.alerts-context, .notifications-context';
 
 // Top-level panels.
-$cards: '.settings-card, .account-card, .alert-panel, .workspace-card, .notification-card, .invitation-card, .accepted-notice, .detail-card, .read-only-card, .policy-card, .route-stage, .fleet-section, .summary-dock, .page-load-error, .page-error, .export-card, .delete-card';
+$cards: '.settings-card, .alert-panel, .notification-card, .invitation-card, .accepted-notice, .detail-card, .page-load-error, .export-card, .delete-card';
 
 // Boxes nested inside panels.
-$inner: '.theme-choice, .password-feedback, .entry-row, .protocol-choice, .decision-row, .judge-row, .scrape-site-row, .performance-summary, .cadence-summary, .limit-summary, .cleanup-threshold, .empty-state, .state-card, .release-card, .invitation-row, .meta-card, .destination-choice, .destination-row, .master-toggle, .policy-note, .guide-note, .inline-notice, .error-note, .form-alert, .filter-panel, .column-picker__section, .bulk-scope-option, .dialog-section, .plan-accordions details, .list-empty--bordered, .quota-visual, .age-policy, .credential-state, .security-policy, .fetch-mode, .source-auto-tags, .incident-content, .dialog-warning, .connection-panel, .rotator-card, .rule-card, .bulk-dialog-intro, .country-hover-card, .destination-hover-card';
+$inner: '.entry-row, .protocol-choice, .decision-row, .judge-row, .scrape-site-row, .performance-summary, .cadence-summary, .limit-summary, .cleanup-threshold, .empty-state, .state-card, .release-card, .invitation-row, .meta-card, .destination-choice, .destination-row, .master-toggle, .guide-note, .inline-notice, .error-note, .form-alert, .filter-panel, .column-picker__section, .bulk-scope-option, .dialog-section, .plan-accordions details, .list-empty--bordered, .quota-visual, .age-policy, .credential-state, .security-policy, .fetch-mode, .source-auto-tags, .bulk-dialog-intro, .country-hover-card';
 
 // Decorative icon tiles.
-$icon-tiles: '.protocol-choice__icon, .decision-row__icon, .decision-icon, .section-icon, .meta-icon, .metric-icon, .channel-icon, .dialog-icon, .error-icon, .age-policy__icon, .credential-state__icon, .fetch-mode__icon, .source-auto-tags__icon, .rotator-icon, .accepted-icon, .page-load-error__icon, .bulk-dialog-heading__icon, .bulk-dialog-intro__icon, .state-icon, .stage-icon, .empty-inventory__icon, .judge-index, .entry-index';
+$icon-tiles: '.protocol-choice__icon, .decision-row__icon, .decision-icon, .section-icon, .meta-icon, .age-policy__icon, .credential-state__icon, .fetch-mode__icon, .source-auto-tags__icon, .accepted-icon, .page-load-error__icon, .bulk-dialog-heading__icon, .bulk-dialog-intro__icon, .state-icon, .empty-inventory__icon, .judge-index, .entry-index';
 
 // Text inputs and select triggers. Wrappers that frame a bare input are listed too.
 $fields: '[hlmInput], input[type="number"], textarea, [data-slot="select-trigger"], [data-slot="native-select"], .number-with-unit, .input-with-unit, .country-search';
@@ -29,17 +29,11 @@ $fields: '[hlmInput], input[type="number"], textarea, [data-slot="select-trigger
     overflow: visible;
   }
 
-  app-admin-settings-shell,
-  .account-page,
   .alerts-page,
-  .workspace-page,
   .rotating-proxies-page,
   .notifications-page,
   .invitation-page,
-  .source-detail-page,
-  .checker-settings-page,
-  .checker-judges-page,
-  .admin-scraper-page {
+  .source-detail-page {
     padding: 0;
   }
 
@@ -68,16 +62,7 @@ $fields: '[hlmInput], input[type="number"], textarea, [data-slot="select-trigger
     font-size: var(--ui-fs-sm);
   }
 
-  .context-eyebrow {
-    color: var(--ui-text-3);
-    font-size: var(--ui-fs-xs);
-    font-weight: 500;
-    letter-spacing: var(--ui-label-tracking);
-    text-transform: var(--ui-label-case);
-  }
-
-  .plugin-mark,
-  .workspace-mark {
+  .plugin-mark {
     width: 32px;
     height: 32px;
     border-radius: var(--ui-radius-sm);
@@ -93,11 +78,8 @@ $fields: '[hlmInput], input[type="number"], textarea, [data-slot="select-trigger
   }
 
   .settings-grid,
-  .account-grid,
   .invitation-grid,
-  .policy-grid,
   .alerts-grid,
-  .workspace-grid,
   .notifications-grid {
     gap: var(--ui-gap);
   }
@@ -121,8 +103,6 @@ $fields: '[hlmInput], input[type="number"], textarea, [data-slot="select-trigger
   }
 
   // Panels whose rows or cells run edge to edge and pad themselves.
-  .workspace-card.workspace-strip,
-  .workspace-card.people-card,
   .settings-card.settings-list {
     padding: 0;
   }
@@ -152,13 +132,7 @@ $fields: '[hlmInput], input[type="number"], textarea, [data-slot="select-trigger
   }
 
   .card-heading h2,
-  .card-heading__copy h2,
-  .stage-heading h2,
-  .stage-heading h3,
-  .policy-heading h2,
-  .policy-heading h3,
-  .detail-card__heading h2,
-  .detail-card__heading h3 {
+  .card-heading__copy h2 {
     margin: 0;
     color: var(--ui-text);
     font-family: var(--ui-title-font, var(--ui-font-heading));
@@ -169,20 +143,11 @@ $fields: '[hlmInput], input[type="number"], textarea, [data-slot="select-trigger
   }
 
   .card-heading p,
-  .card-heading__copy p,
-  .stage-heading p,
-  .policy-heading p {
+  .card-heading__copy p {
     margin-top: 3px;
     color: var(--ui-text-3);
     font-size: var(--ui-fs-sm);
     line-height: 1.45;
-  }
-
-  .stage-heading .stage-icon,
-  .policy-heading .stage-icon,
-  .policy-heading .card-icon,
-  .detail-card__heading .card-icon {
-    display: none;
   }
 
   // Scrape source detail: the overview card pads its own columns.
@@ -195,29 +160,6 @@ $fields: '[hlmInput], input[type="number"], textarea, [data-slot="select-trigger
   }
 
   .source-insights { border-left-color: var(--ui-line); }
-
-  // Sticky save bar under settings forms.
-  .save-dock {
-    padding: 10px 12px 10px 16px;
-    border: 1px solid var(--ui-line-strong);
-    border-radius: var(--ui-radius);
-    background: var(--ui-dock-bg, var(--ui-panel));
-    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.42);
-    backdrop-filter: none;
-  }
-
-  .save-state strong {
-    color: var(--ui-text);
-    font-size: var(--ui-fs);
-    font-weight: 500;
-  }
-
-  .save-state p {
-    color: var(--ui-text-3);
-    font-size: var(--ui-fs-xs);
-  }
-
-  .save-state__dot { box-shadow: none; }
 
   // Release history on the releases page.
   .archive-intro .card-icon { display: none; }
@@ -272,8 +214,7 @@ $fields: '[hlmInput], input[type="number"], textarea, [data-slot="select-trigger
 
   // ------------------------------------------------------------- form fields
   .field-label,
-  .field-group > label,
-  .form-field > label {
+  .field-group > label {
     color: var(--ui-text-2);
     font-size: var(--ui-fs-sm);
     font-weight: 500;
@@ -315,6 +256,13 @@ $fields: '[hlmInput], input[type="number"], textarea, [data-slot="select-trigger
       border-color: var(--theme-primary-400);
       box-shadow: 0 0 0 1px var(--theme-primary-400);
       outline: 0;
+    }
+
+    // Wrong once left, or by a rule the field itself does not know, such as a duplicate.
+    :is(#{$fields}):is([data-matches-spartan-invalid="true"], :has(> [data-matches-spartan-invalid="true"])):not(:is(.number-with-unit, .input-with-unit) > *) {
+      border-color: var(--status-bad);
+
+      &:is(:focus, :focus-within) { box-shadow: 0 0 0 1px var(--status-bad); }
     }
 
     [data-slot="select-trigger"] > span {
@@ -492,13 +440,9 @@ $fields: '[hlmInput], input[type="number"], textarea, [data-slot="select-trigger
 
   .button,
   .action-button,
-  .add-button,
   .create-button[hlmBtn],
-  .refresh-button,
   .retry-button,
-  .requeue-button[hlmBtn],
   .save-button[hlmBtn],
-  .save-settings-button,
   .dialog-button[hlmBtn],
   .source-button[hlmBtn],
   .ui-button-outlined,
@@ -549,7 +493,7 @@ $fields: '[hlmInput], input[type="number"], textarea, [data-slot="select-trigger
   }
 
   .button--quiet,
-  // The import and delete dialogs follow the alert dialogs, whose Cancel has no frame.
+  // Cancel in the import and delete dialogs has no frame.
   :is(.proxy-add-dialog, .scrape-source-add-dialog, .delete-proxies-dialog, .delete-sources-dialog) .dialog-button--quiet[hlmBtn] {
     border-color: transparent;
     background: transparent;
@@ -567,7 +511,6 @@ $fields: '[hlmInput], input[type="number"], textarea, [data-slot="select-trigger
   .button--primary,
   :is(.proxy-add-dialog, .scrape-source-add-dialog) .dialog-button--primary[hlmBtn],
   .save-button[hlmBtn],
-  .save-settings-button,
   .create-button[hlmBtn],
   .ui-button-success,
   .auth-shell [hlmBtn] {
@@ -587,8 +530,7 @@ $fields: '[hlmInput], input[type="number"], textarea, [data-slot="select-trigger
   }
 
   .button--danger,
-  :is(.delete-proxies-dialog, .delete-sources-dialog) .dialog-button--danger[hlmBtn],
-  .requeue-button[hlmBtn] {
+  :is(.delete-proxies-dialog, .delete-sources-dialog) .dialog-button--danger[hlmBtn] {
     border-color: color-mix(in srgb, var(--status-bad) 30%, transparent);
     background: var(--ui-danger-bg);
     color: var(--ui-danger-fg);
@@ -601,14 +543,12 @@ $fields: '[hlmInput], input[type="number"], textarea, [data-slot="select-trigger
   }
 
   .icon-button,
-  .icon-action,
   .search-clear {
     border-radius: var(--ui-radius-sm);
     transform: none;
   }
 
-  .icon-button,
-  .icon-action {
+  .icon-button {
     border-color: var(--ui-line);
     background: var(--ui-inset);
   }
@@ -616,10 +556,8 @@ $fields: '[hlmInput], input[type="number"], textarea, [data-slot="select-trigger
   // Badges and pills.
   .cadence-badge,
   .entry-count,
-  .count-badge,
   .tab-count,
-  .status-pill,
-  .rotator-status {
+  .status-pill {
     border-radius: var(--ui-badge-radius);
     font-size: var(--ui-fs-xs);
   }
@@ -647,9 +585,21 @@ $fields: '[hlmInput], input[type="number"], textarea, [data-slot="select-trigger
     font-size: 15px;
     font-weight: 600;
     letter-spacing: 0;
+    line-height: 22px;
   }
 
   .app-dialog-panel .app-dialog-body { padding: 18px; background: transparent; }
+
+  .app-dialog-error {
+    flex-shrink: 0;
+    padding: 10px 18px;
+    border-top: 1px solid var(--status-bad-line);
+    background: var(--status-bad-soft);
+    color: var(--status-bad-fg);
+    font-size: var(--ui-fs-sm);
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+  }
 
   .app-dialog-panel .app-dialog-footer {
     padding: 12px 18px;
@@ -657,8 +607,11 @@ $fields: '[hlmInput], input[type="number"], textarea, [data-slot="select-trigger
     background: transparent;
   }
 
+  // Centred on the first title line (14px padding + half of 22px), whatever the button's size.
   .app-dialog-panel [data-slot="dialog-close"] {
+    top: 25px;
     border-radius: var(--ui-radius-sm);
+    translate: 0 -50%;
   }
 
   [data-slot="popover-content"],

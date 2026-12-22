@@ -97,7 +97,7 @@
   width: 100%;
 }
 
-.nav-section--workspace {
+.nav-section--settings {
   margin-top: 1.15rem;
 }
 
@@ -112,8 +112,7 @@
   text-transform: uppercase;
 }
 
-.navbar-item,
-.nav-cluster > summary {
+.navbar-item {
   position: relative;
   display: flex;
   min-height: 2.62rem;
@@ -150,8 +149,7 @@
   transition: opacity 0.22s ease, transform 0.22s ease;
 }
 
-.navbar-item:hover,
-.nav-cluster > summary:hover {
+.navbar-item:hover {
   border-color: rgba(255, 255, 255, 0.07);
   background: rgba(255, 255, 255, 0.045);
   color: rgba(255, 255, 255, 0.92);
@@ -186,60 +184,9 @@
   transition: color 0.22s ease, transform 0.22s ease;
 }
 
-.navbar-item:hover .navbar-item__icon,
-.nav-cluster > summary:hover .navbar-item__icon {
+.navbar-item:hover .navbar-item__icon {
   color: var(--theme-primary-200);
   transform: scale(1.04);
-}
-
-.nav-cluster {
-  margin-top: 0.9rem;
-
-  > summary {
-    justify-content: space-between;
-    list-style: none;
-
-    &::-webkit-details-marker {
-      display: none;
-    }
-  }
-}
-
-.nav-cluster__identity {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: 0.7rem;
-}
-
-.nav-cluster__chevron {
-  margin-right: 0.2rem;
-  color: rgba(255, 255, 255, 0.29);
-  font-size: 0.54rem;
-  transition: color 0.22s ease, transform 0.3s ease;
-}
-
-.nav-cluster[open] .nav-cluster__chevron {
-  color: var(--theme-primary-200);
-  transform: rotate(180deg);
-}
-
-.nav-cluster__items {
-  position: relative;
-  margin: 0.2rem 0 0 0.86rem;
-  padding-left: 0.58rem;
-  border-left: 1px solid rgba(255, 255, 255, 0.075);
-}
-
-.navbar-item--nested {
-  min-height: 2.35rem;
-  font-size: 0.75rem;
-
-  .navbar-item__icon {
-    width: 1.55rem;
-    height: 1.55rem;
-    font-size: 0.61rem;
-  }
 }
 
 .account-section {
@@ -403,7 +350,6 @@
 
 .navbar-brand:focus-visible,
 .navbar-item:focus-visible,
-.nav-cluster > summary:focus-visible,
 .account-trigger:focus-visible,
 .account-menu__item:focus-visible {
   outline: 2px solid var(--theme-primary-300);
@@ -414,8 +360,6 @@
   .navbar-item,
   .navbar-item::after,
   .navbar-item__icon,
-  .nav-cluster > summary,
-  .nav-cluster__chevron,
   .account-trigger,
   .account-menu__item {
     transition: none;

@@ -8,12 +8,9 @@
 @import "@fontsource-variable/geist-mono";
 @import "@fontsource-variable/outfit";
 @import "./app/checker/settings/checker-settings.visuals.css";
-@import "./app/workspace/workspace.visuals.css";
 @import "./app/shared/settings-section-tabs.css";
 @import "./app/notifications/notifications.visuals.css";
-@import "./app/rotating-proxies/rotating-proxies.visuals.css";
 @import "./app/alerts/alerts.visuals.css";
-@import "./app/account/account.visuals.css";
 @import "./app/dashboard/dashboard.visuals.css";
 
 @import "@spartan-ng/brain/hlm-tailwind-preset.css";
@@ -592,12 +589,9 @@ app-select [data-slot="select-trigger"] > ng-icon { flex-shrink: 0; }
   .inventory-summary__clear { min-height: 2.75rem !important; }
   .proxy-actions-trigger,
   .source-actions-trigger { min-width: 2.75rem !important; min-height: 2.75rem !important; }
-  .navbar-item,
-  .nav-cluster > summary { min-height: 2.75rem; }
-  .rotator-actions :is(.icon-action, .text-action),
+  .navbar-item { min-height: 2.75rem; }
   .button--compact,
   .icon-button { min-width: 2.75rem !important; min-height: 2.75rem !important; }
-  .rotator-actions { gap: 0.5rem !important; }
 
   /* Every control in page content, overlays, and dialogs is at least 44px tall. */
   :is(main, .cdk-overlay-container) :is(

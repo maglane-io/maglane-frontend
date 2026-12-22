@@ -111,47 +111,19 @@ describe('NavbarComponent', () => {
     expect(overlay.getContainerElement().querySelector('[role="menu"]')).toBeNull();
   });
 
-  describe('navigation groups', () => {
-    let router: Router;
+  it('marks Settings as the current page on every settings page and nowhere else', async () => {
+    const router = TestBed.inject(Router);
+    router.resetConfig([{path: '**', children: []}]);
+    const settings: HTMLAnchorElement = fixture.nativeElement.querySelector('.navbar-item[href="/settings"]');
 
-    function cluster(label: string): HTMLDetailsElement {
-      const clusters = Array.from(fixture.nativeElement.querySelectorAll('details.nav-cluster')) as HTMLDetailsElement[];
-      return clusters.find(element => element.querySelector('summary')!.textContent!.includes(label))!;
-    }
-
-    async function navigate(url: string): Promise<void> {
-      await router.navigateByUrl(url);
+    for (const [path, active] of [
+      ['/checker/judges', true], ['/workspace/members', true], ['/plugins/geolite', true], ['/account', true],
+      ['/proxies', false], ['/rotating', false],
+    ] as const) {
+      await router.navigateByUrl(path);
       await fixture.whenStable();
+      expect(settings.classList.contains('active')).withContext(path).toBe(active);
+      expect(settings.getAttribute('aria-current')).withContext(path).toBe(active ? 'page' : null);
     }
-
-    beforeEach(async () => {
-      spyOn(UserService, 'isAdmin').and.returnValue(true);
-      router = TestBed.inject(Router);
-      router.resetConfig([{path: '**', children: []}]);
-      fixture = TestBed.createComponent(NavbarComponent);
-      fixture.detectChanges();
-      await fixture.whenStable();
-    });
-
-    it('keeps the admin group open after leaving an admin page', async () => {
-      expect(cluster('Admin').open).toBeFalse();
-
-      await navigate('/global/checker');
-      expect(cluster('Admin').open).toBeTrue();
-
-      await navigate('/proxies');
-      expect(cluster('Admin').open).toBeTrue();
-    });
-
-    it('keeps a group the user closed closed on unrelated navigation', async () => {
-      const checker = cluster('Checker');
-      expect(checker.open).toBeTrue();
-
-      checker.open = false;
-      checker.dispatchEvent(new Event('toggle'));
-      await navigate('/proxies');
-
-      expect(cluster('Checker').open).toBeFalse();
-    });
   });
 });

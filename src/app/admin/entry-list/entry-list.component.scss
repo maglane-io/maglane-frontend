@@ -1,0 +1,97 @@
+.problem-count { margin: 10px var(--ui-pad-x) 0; }
+
+.entries {
+  margin: 0;
+  padding: 10px 0 0;
+  list-style: none;
+}
+
+.entry {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 8px;
+  // The field's own padding and border line its text up with the card's other content.
+  padding: 2px calc(var(--ui-pad-x) - 8px) 2px calc(var(--ui-pad-x) - 9px);
+
+  &:hover { background: var(--ui-row-hover); }
+
+  .entry-error {
+    grid-column: 1;
+    padding: 0 9px 6px;
+  }
+}
+
+// An entry reads as text until it is hovered or focused, then it shows its field frame.
+.entry-input {
+  width: 100%;
+  min-width: 0;
+  height: 32px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: var(--ui-radius-sm);
+  outline: 0;
+  background: transparent;
+  color: var(--ui-text);
+  font-family: var(--ui-font-mono);
+  font-size: var(--ui-fs-sm);
+  text-overflow: ellipsis;
+
+  &:hover { border-color: var(--ui-line-strong); }
+
+  &:focus {
+    border-color: var(--theme-primary-400);
+    background: var(--ui-inset);
+  }
+
+  .has-error & { border-color: var(--status-bad-line); }
+
+  // Also visible around the red frame of an entry that needs fixing.
+  &:focus-visible {
+    outline: 2px solid var(--theme-primary-300);
+    outline-offset: 1px;
+  }
+}
+
+.remove-entry {
+  display: inline-flex;
+  width: 30px;
+  height: 30px;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--ui-radius-sm);
+  color: var(--ui-text-3);
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    background: var(--status-bad-soft);
+    color: var(--status-bad-fg);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--theme-primary-300);
+    outline-offset: -2px;
+  }
+}
+
+.entries-empty {
+  margin: 0;
+  padding: 10px var(--ui-pad-x) 0;
+  color: var(--ui-text-2);
+  font-size: var(--ui-fs-sm);
+}
+
+.add-entry {
+  display: flex;
+  gap: 8px;
+  padding: 12px var(--ui-pad-x) 16px;
+
+  input {
+    flex: 1;
+    min-width: 0;
+    max-width: 480px;
+    padding: 0 12px;
+  }
+
+  button { flex-shrink: 0; }
+}

@@ -1,5 +1,6 @@
 @use 'base';
 @use 'pages';
+@use 'settings';
 
 // Console: a traditional dark dashboard. Near-black surfaces with flat graphite panels,
 // sentence-case sans headings, a theme-coloured accent for navigation state and hints,
@@ -96,6 +97,7 @@ html:root:root:root:root[data-ui="console"] {
 
   @include base.skin-base;
   @include pages.skin-pages;
+  @include settings.skin-settings;
 
   // ---------------------------------------------------------------- shell
   .navbar-brand {
@@ -118,8 +120,7 @@ html:root:root:root:root[data-ui="console"] {
 
   .nav-scroll { padding: 12px 10px 16px; }
 
-  .navbar-item,
-  .nav-cluster > summary {
+  .navbar-item {
     min-height: 36px;
     padding: 0 10px;
     gap: 12px;
@@ -134,13 +135,6 @@ html:root:root:root:root[data-ui="console"] {
     color: var(--ui-text-2);
     font-size: 15px;
   }
-
-  .navbar-item--nested {
-    min-height: 32px;
-    font-size: var(--ui-fs-sm);
-  }
-
-  .nav-cluster__items { margin-left: 18px; }
 
   // The current page sits on the accent highlight.
   .navbar-item.active {
@@ -181,7 +175,7 @@ html:root:root:root:root[data-ui="console"] {
   // --------------------------------------------------------------- headings
   .dashboard-context__copy h1,
   .inventory-context__copy h1,
-  :is(.account-context, .admin-context, .checker-context, .alerts-context, .rotating-context, .notifications-context, .invitation-context, .workspace-context) h1 {
+  :is(.alerts-context, .notifications-context) h1 {
     font-size: var(--ui-h1);
     font-weight: 700;
     letter-spacing: -0.025em;
@@ -241,21 +235,14 @@ html:root:root:root:root[data-ui="console"] {
   // of them helped a reader find anything, and the green tiles were most of the colour
   // noise on settings pages.
   .card-icon,
-  .stage-icon,
   .metric-card__heading .dashboard-card__icon,
   .protocol-choice__icon,
   .decision-row__icon,
   .decision-icon,
   .age-policy__icon,
   .meta-icon,
-  .rotator-icon,
   .cleanup-threshold__topline > .icon,
-  .appearance-note > .icon,
-  .consequence-list .icon,
   .failure-path,
-  .danger-boundary,
-  .access-visual,
-  .route-arrow,
   [data-slot="tabs-trigger"] > i.icon,
   summary > span:first-child > i.icon:first-child {
     display: none;
@@ -264,15 +251,12 @@ html:root:root:root:root[data-ui="console"] {
   // Space the icons used to hold closes up: protocol cards shrink to their label and
   // state, and the deletion consequences read as plain lines below the description.
   .protocol-choice { min-height: 0; }
-  .consequence-list { margin-top: 16px; }
-  .consequence-list li { display: block; }
 
   // Selected protocols, enabled options, and chosen cards take a tinted frame.
-  :is(.protocol-choice, .decision-row, .limit-summary, .theme-choice).is-active,
+  :is(.protocol-choice, .decision-row, .limit-summary).is-active,
   .choice-card--selected,
   .destination-choice--selected,
-  .bulk-scope-option--active,
-  .rule-card--active {
+  .bulk-scope-option--active {
     border-color: rgba(var(--theme-primary-500-rgb), 0.5);
     background: rgba(var(--theme-primary-500-rgb), 0.08);
   }

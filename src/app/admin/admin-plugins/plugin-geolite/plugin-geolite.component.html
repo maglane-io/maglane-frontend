@@ -1,145 +1,82 @@
-<div class="plugin-page">
-  <form [formGroup]="form" (ngSubmit)="onSubmit()" class="settings-stage">
-    <a routerLink="/plugins" class="plugin-back"
-      ><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M7.5 2.5 4 6l3.5 3.5" /></svg>Plugins</a
-    >
-    <header class="admin-context plugin-context">
-      <div class="plugin-identity">
-        <span class="plugin-logo"
-          ><img src="https://www.google.com/s2/favicons?domain=maxmind.com&amp;sz=64" alt=""
-        /></span>
-        <div class="plugin-title">
-          <h1>GeoLite</h1>
-          @if (saved()) {
-            <span class="state-pill" [class.is-bad]="state().tone === 'bad'">
-              <span class="state-dot" [class.is-good]="state().tone === 'good'" [class.is-bad]="state().tone === 'bad'" aria-hidden="true"></span>
-              {{ state().label }}
-            </span>
-          }
-        </div>
-      </div>
-      <label class="enabled-toggle" for="geolite-enabled">
-        {{ enabled ? "Enabled" : "Disabled" }}
-        <hlm-switch inputId="geolite-enabled" formControlName="enabled" aria-label="Enable GeoLite" />
-      </label>
-    </header>
+<div class="settings-stage">
+  <app-plugin-header plugin="geolite" />
 
-    <section class="settings-card settings-list" aria-label="GeoLite status">
-      <dl class="status-strip">
-        <div class="status-cell status-cell--lead">
-          <dt>Last update</dt>
-          <dd>{{ lastUpdatedLabel() }}</dd>
+  <form [formGroup]="form" (ngSubmit)="onSubmit()">
+    <fieldset class="min-w-0" [disabled]="!saved() || saving()">
+      <section class="settings-card settings-list" aria-labelledby="access-heading">
+        <h2 id="access-heading" class="sr-only">Access</h2>
+        <div class="setting-row setting-row--switch">
+          <div class="setting-row__label">
+            <h3 id="geolite-enabled-label">Use GeoLite</h3>
+            @if (!form.value.enabled) {
+              <p class="row-desc">While off, no databases are downloaded. Proxies keep their last known location.</p>
+            }
+          </div>
+          <hlm-switch inputId="geolite-enabled" formControlName="enabled" aria-labelledby="geolite-enabled-label" />
         </div>
-        <div class="status-cell">
-          <dt>Next update</dt>
-          <dd>{{ nextUpdateLabel() }}</dd>
-        </div>
-        <div class="status-cell">
-          <dt>Interval</dt>
-          <dd>{{ intervalLabel() }}</dd>
-        </div>
-      </dl>
-      @if (saved() && !saved()!.enabled) {
-        <p class="strip-note">No databases are downloaded. Proxies keep their last known location.</p>
-      } @else if (staleDays(); as days) {
-        <p class="strip-note is-bad" role="alert">
-          <strong>The database is {{ days }} days old.</strong>
-          {{ saved()?.auto_update ? "Recent downloads have not succeeded. Check the license key." : "Automatic updates are off. Turn them on to download a new one." }}
-        </p>
-      }
-    </section>
 
-    <section class="settings-card settings-list" aria-label="GeoLite settings">
-      <div class="form-section">
-        <header>
-          <h2>Access</h2>
-          <p class="section-desc">Your MaxMind account.</p>
-        </header>
-        <div class="form-fields">
-          <div class="form-field is-wide" [class.is-invalid]="missingKey">
-            <label for="geolite-api-key">MaxMind license key</label>
+        <div class="setting-row">
+          <div class="setting-row__label">
+            <h3><label for="geolite-api-key">MaxMind license key</label></h3>
+            @if (missingKey) {
+              <p class="plugin-warning">No database is downloaded until you add a key.</p>
+            }
+          </div>
+          <div class="setting-row__control">
             <app-password
               inputId="geolite-api-key"
               formControlName="api_key"
               autocomplete="off"
-              placeholder="Enter your license key"
               showLabel="Show MaxMind license key"
               hideLabel="Hide MaxMind license key"
             />
-            @if (missingKey) {
-              <p class="field-hint is-bad">Required while GeoLite is on.</p>
-            } @else {
-              <p class="field-hint">Only sent to MaxMind when a database is downloaded.</p>
+          </div>
+        </div>
+      </section>
+
+      @if (form.value.enabled) {
+        <section class="settings-card settings-list" aria-labelledby="updates-heading">
+          <div class="group-heading">
+            <h2 id="updates-heading">Database</h2>
+            @if (saved()?.enabled) {
+              <p class="row-desc">{{ databaseStatus() }}</p>
             }
           </div>
-        </div>
-      </div>
 
-      <div class="form-section">
-        <header>
-          <h2>Updates</h2>
-          <p class="section-desc">When Maglane downloads a new database.</p>
-        </header>
-        <div class="form-fields">
-          <label class="check-row" for="geolite-auto-update">
-            <span>
-              <strong>Automatic updates</strong>
-              <span class="check-row__desc">Download a fresh database on a schedule.</span>
-            </span>
-            <hlm-switch inputId="geolite-auto-update" formControlName="auto_update" aria-label="Automatic updates" />
-          </label>
-
-          <div
-            class="form-field is-wide"
-            formGroupName="update_timer"
-            role="group"
-            aria-labelledby="geolite-interval-label"
-            [class.is-muted]="!autoUpdate"
-          >
-            <label id="geolite-interval-label" [attr.for]="intervalFields[0].id">Update every</label>
-            <div class="interval-fields">
-              @for (field of intervalFields; track field.control) {
-                <div class="input-with-unit" [class.is-invalid]="form.get(['update_timer', field.control])?.invalid">
-                  <input
-                    hlmInput
-                    type="number"
-                    inputmode="numeric"
-                    min="0"
-                    [max]="field.max"
-                    step="1"
-                    [id]="field.id"
-                    [formControlName]="field.control"
-                    [attr.aria-label]="field.label"
-                  />
-                  <span>{{ field.unit }}</span>
-                </div>
-              }
+          <div class="setting-row setting-row--switch">
+            <div class="setting-row__label">
+              <h3 id="geolite-auto-update-label">Update automatically</h3>
+              <p class="row-desc">MaxMind publishes a new database at most once a day.</p>
             </div>
-            <p class="field-hint" [class.is-bad]="autoUpdate && timerInvalid">
-              {{ autoUpdate && timerInvalid ? "Use up to 30 days, 23 hours, 59 minutes and 59 seconds." : "MaxMind publishes new databases at most once a day." }}
-            </p>
+            <hlm-switch inputId="geolite-auto-update" formControlName="auto_update" aria-labelledby="geolite-auto-update-label" />
           </div>
-        </div>
-      </div>
-    </section>
 
-    <footer class="save-dock">
-      <div class="save-state" aria-live="polite">
-        <span class="save-state__dot" [class.is-dirty]="form.dirty" aria-hidden="true"></span>
-        <p>{{ form.dirty ? unsavedSummary : "All changes saved" }}</p>
-      </div>
-      <div class="save-dock__actions">
-        @if (form.dirty) {
-          <button type="button" hlmBtn variant="ghost" (click)="discardChanges()">Discard</button>
-        }
-        <button
-          type="submit"
-          hlmBtn
-          variant="default"
-          class="save-settings-button"
-          [disabled]="!form.dirty || form.invalid || saving()"
-        >Save GeoLite settings</button>
-      </div>
-    </footer>
+          @if (form.value.auto_update) {
+            <div class="setting-row">
+              <div class="setting-row__label">
+                <h3 id="geolite-interval-label"><label for="geolite-interval">Update every</label></h3>
+              </div>
+              <div class="setting-row__control">
+                <app-duration-input
+                  inputId="geolite-interval"
+                  labelledBy="geolite-interval-label"
+                  [minSeconds]="3600"
+                  formControlName="update_timer"
+                />
+              </div>
+            </div>
+          }
+
+          @if (staleDays(); as days) {
+            <p class="plugin-alert" role="alert">
+              The database is {{ days }} days old.
+              {{ saved()?.auto_update ? 'Recent downloads have not succeeded. Check the license key.' : 'Turn on automatic updates to download a new one.' }}
+            </p>
+          }
+        </section>
+      }
+    </fieldset>
+
+    <app-save-bar [dirty]="form.dirty" [saving]="saving()" (discard)="discardChanges()" />
   </form>
 </div>

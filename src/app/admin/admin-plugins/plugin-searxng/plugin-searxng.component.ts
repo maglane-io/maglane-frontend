@@ -1,26 +1,28 @@
-import {DecimalPipe, formatDate} from '@angular/common';
-import {ChangeDetectorRef, Component, computed, inject, LOCALE_ID, OnDestroy, OnInit, signal} from '@angular/core';
+import {DatePipe, DecimalPipe, NgTemplateOutlet} from '@angular/common';
+import {ChangeDetectorRef, Component, computed, OnDestroy, OnInit, signal} from '@angular/core';
 import {AbstractControl, FormBuilder, ReactiveFormsModule, ValidationErrors, Validators} from '@angular/forms';
-import {RouterLink} from '@angular/router';
 import {HlmButton} from '@spartan-ng/helm/button';
 import {HlmInput} from '@spartan-ng/helm/input';
 import {HlmSwitch} from '@spartan-ng/helm/switch';
 import {interval, Subject, Subscription} from 'rxjs';
 import {takeUntil} from 'rxjs/operators';
-import {SettingsService} from '../../../services/settings.service';
-import {HttpService} from '../../../services/http.service';
-import {NotificationService} from '../../../services/notification-service.service';
 import {
   SearXNGPluginSettings,
   SearXNGStatus,
   SearXNGTimeRange,
   SearXNGWorkspace
 } from '../../../models/GlobalSettings';
+import {HttpService} from '../../../services/http.service';
+import {NotificationService} from '../../../services/notification-service.service';
+import {SettingsService} from '../../../services/settings.service';
+import {HasUnsavedChanges} from '../../../settings/unsaved-changes/unsaved-changes.service';
+import {SaveBarComponent} from '../../../shared/save-bar/save-bar.component';
+import {formatTimeAgo} from '../../../shared/time-ago';
 import {PasswordComponent} from '../../../shared/ui/password.component';
 import {SelectComponent} from '../../../shared/ui/select.component';
-import {TIMESTAMP_FORMAT} from '../../../shared/date-formats';
-import {formatTimeAgo} from '../../../shared/time-ago';
-import {PluginState, unsavedSummary, usedPercent} from '../plugin-detail';
+import {inLargerUnits} from '../../duration-label';
+import {PluginHeaderComponent} from '../plugin-header/plugin-header.component';
+import {PluginUsageComponent} from '../plugin-usage.component';
 
 export const SEARXNG_DEFAULTS: SearXNGPluginSettings = {
   enabled: false,
@@ -64,7 +66,41 @@ interface WorkspaceOption {
   label: string;
 }
 
-function whole(min: number, max: number) {
+interface NumberField {
+  control: 'interval_minutes' | 'pages_per_query' | 'max_active_sources' | 'max_new_sources_per_run' | 'prune_empty_failures'
+    | 'prune_after_hours' | 'cooldown_hours' | 'request_timeout_seconds';
+  label: string;
+  hint?: string;
+  unit: string;
+  min: number;
+  max: number;
+}
+
+/** The whole-number settings, with the ranges the backend accepts. */
+const NUMBER_FIELDS = {
+  interval: {control: 'interval_minutes', label: 'Run every', unit: 'minutes', min: 15, max: 10080},
+  pages: {control: 'pages_per_query', label: 'Result pages', unit: 'per query', min: 1, max: 5},
+  sourceLimit: {
+    control: 'max_active_sources', label: 'Source limit', hint: 'Searches pause while this many sources are active.',
+    unit: 'sources', min: 1, max: 1000
+  },
+  newPerRun: {control: 'max_new_sources_per_run', label: 'New sources per run', unit: 'at most', min: 1, max: 200},
+  failures: {
+    control: 'prune_empty_failures', label: 'Failed scrapes', hint: 'Empty scrapes count as failed.',
+    unit: 'in a row', min: 1, max: 50
+  },
+  grace: {
+    control: 'prune_after_hours', label: 'Grace period', hint: 'After this long, a source is removed once all its proxies are dead.',
+    unit: 'hours', min: 1, max: 720
+  },
+  cooldown: {
+    control: 'cooldown_hours', label: 'Cooldown', hint: 'A removed source is not added again for this long.',
+    unit: 'hours', min: 1, max: 2160
+  },
+  timeout: {control: 'request_timeout_seconds', label: 'Request timeout', unit: 'seconds', min: 1, max: 60},
+} as const satisfies Record<string, NumberField>;
+
+function whole({min, max}: NumberField) {
   return [Validators.required, Validators.min(min), Validators.max(max), Validators.pattern(/^\d+$/)];
 }
 
@@ -130,14 +166,18 @@ function githubTokenValidator(control: AbstractControl): ValidationErrors | null
 @Component({
   selector: 'app-plugin-searxng',
   standalone: true,
-  imports: [DecimalPipe, ReactiveFormsModule, RouterLink, HlmButton, HlmInput, HlmSwitch, PasswordComponent, SelectComponent],
+  imports: [
+    DatePipe, DecimalPipe, HlmButton, HlmInput, HlmSwitch, NgTemplateOutlet, PasswordComponent, PluginHeaderComponent,
+    PluginUsageComponent, ReactiveFormsModule, SaveBarComponent, SelectComponent,
+  ],
   templateUrl: './plugin-searxng.component.html',
   styleUrls: ['../plugin-detail.scss', './plugin-searxng.component.scss']
 })
-export class PluginSearXNGComponent implements OnInit, OnDestroy {
-  private readonly locale = inject(LOCALE_ID);
+export class PluginSearXNGComponent implements OnInit, OnDestroy, HasUnsavedChanges {
   private destroy$ = new Subject<void>();
   private runPoll?: Subscription;
+
+  protected readonly fields = NUMBER_FIELDS;
 
   readonly timeRanges: readonly {label: string; value: SearXNGTimeRange}[] = [
     {label: 'Any time', value: ''},
@@ -182,70 +222,28 @@ export class PluginSearXNGComponent implements OnInit, OnDestroy {
     return !!id && !!list && !list.some(workspace => workspace.id === id);
   });
 
-  sourcesUsedPercent = computed(() => {
-    const info = this.status();
-    return info ? usedPercent(info.active_discovered_sources, info.max_active_sources) : 0;
-  });
-
-  state = computed<PluginState>(() => {
-    const saved = this.saved();
-    if (!saved?.enabled) {
-      return {tone: 'off', label: 'Off'};
-    }
-    switch (this.status()?.last_status) {
-      case 'error':
-        return {tone: 'bad', label: 'Last run failed'};
-      case 'partial':
-        return {tone: 'bad', label: 'Some searches failed'};
-      case 'capped':
-        return {tone: 'good', label: 'At source limit'};
-      default:
-        return {tone: 'good', label: 'Running'};
-    }
-  });
-
-  form;
-
-  private readonly changeLabels = {
-    enabled: 'enabled',
-    base_url: 'instance URL',
-    request_timeout_seconds: 'request timeout',
-    github_token: 'GitHub token',
-    target_workspace_id: 'target workspace',
-    auto_tag_ids: 'tags',
-    queries: 'search queries',
-    engines: 'engines',
-    time_range: 'time range',
-    pages_per_query: 'result pages',
-    respect_robots_txt: 'robots.txt check',
-    interval_minutes: 'run interval',
-    max_active_sources: 'source limit',
-    max_new_sources_per_run: 'new sources per run',
-    prune_empty_failures: 'empty scrape limit',
-    prune_after_hours: 'dead proxy grace period',
-    cooldown_hours: 'cooldown'
-  };
+  readonly form;
 
   constructor(private fb: FormBuilder, private settings: SettingsService, private http: HttpService,
               private notification: NotificationService, private cdr: ChangeDetectorRef) {
     this.form = this.fb.nonNullable.group({
       enabled: false,
       base_url: ['', [baseURLValidator]],
-      request_timeout_seconds: [15, whole(1, 60)],
+      request_timeout_seconds: [15, whole(NUMBER_FIELDS.timeout)],
       github_token: ['', [githubTokenValidator]],
       target_workspace_id: [0],
       auto_tag_ids: [[] as number[]],
       queries: ['', [queriesValidator]],
       engines: ['', [enginesValidator]],
       time_range: ['' as SearXNGTimeRange],
-      pages_per_query: [2, whole(1, 5)],
+      pages_per_query: [2, whole(NUMBER_FIELDS.pages)],
       respect_robots_txt: true,
-      interval_minutes: [360, whole(15, 10080)],
-      max_active_sources: [100, whole(1, 1000)],
-      max_new_sources_per_run: [20, whole(1, 200)],
-      prune_empty_failures: [3, whole(1, 50)],
-      prune_after_hours: [48, whole(1, 720)],
-      cooldown_hours: [168, whole(1, 2160)]
+      interval_minutes: [360, whole(NUMBER_FIELDS.interval)],
+      max_active_sources: [100, whole(NUMBER_FIELDS.sourceLimit)],
+      max_new_sources_per_run: [20, whole(NUMBER_FIELDS.newPerRun)],
+      prune_empty_failures: [3, whole(NUMBER_FIELDS.failures)],
+      prune_after_hours: [48, whole(NUMBER_FIELDS.grace)],
+      cooldown_hours: [168, whole(NUMBER_FIELDS.cooldown)]
     });
   }
 
@@ -281,6 +279,16 @@ export class PluginSearXNGComponent implements OnInit, OnDestroy {
     this.runPoll?.unsubscribe();
     this.destroy$.next();
     this.destroy$.complete();
+  }
+
+  hasUnsavedChanges(): boolean {
+    return this.form.dirty;
+  }
+
+  /** Hidden while the plugin is off, unless a value in there keeps the form from being saved. */
+  get showOptions(): boolean {
+    const {base_url, ...options} = this.form.controls;
+    return options.enabled.value || this.tooManyTags || Object.values(options).some(control => control.invalid);
   }
 
   get missingBaseURL(): boolean {
@@ -336,7 +344,17 @@ export class PluginSearXNGComponent implements OnInit, OnDestroy {
     return parseQueries(this.form.controls.queries.value).length;
   }
 
-  /** Why the form cannot be saved, in the words the save dock shows. Empty when it can. */
+  /** A long interval in larger units, such as 360 minutes as "6 hours". */
+  inWords({control, unit}: NumberField): string {
+    return unit === 'minutes' || unit === 'hours' ? inLargerUnits(this.form.controls[control].value, unit) : '';
+  }
+
+  get advancedInvalid(): boolean {
+    const {base_url, queries, interval_minutes, ...advanced} = this.form.controls;
+    return Object.values(advanced).some(control => control.invalid);
+  }
+
+  /** Why the form cannot be saved, in the words the save bar shows. Empty when it can. */
   get blockedReason(): string {
     if (!this.loaded()) { return ''; }
     if (this.missingBaseURL) { return 'Add the SearXNG URL or turn the plugin off to save.'; }
@@ -349,10 +367,6 @@ export class PluginSearXNGComponent implements OnInit, OnDestroy {
     if (this.tooManyTags) { return `Choose at most ${MAX_AUTO_TAGS} tags.`; }
     if (this.form.invalid) { return 'Enter whole numbers within the allowed ranges.'; }
     return '';
-  }
-
-  get unsavedSummary(): string {
-    return unsavedSummary(this.form, this.changeLabels);
   }
 
   invalid(): boolean {
@@ -450,10 +464,6 @@ export class PluginSearXNGComponent implements OnInit, OnDestroy {
         this.workspacesError.set('Workspaces could not be loaded. Reload the page to try again.');
       }
     });
-  }
-
-  timestamp(value?: string | null): string {
-    return value ? formatDate(value, TIMESTAMP_FORMAT, this.locale) : 'Never';
   }
 
   timeAgo(value?: string | null): string {

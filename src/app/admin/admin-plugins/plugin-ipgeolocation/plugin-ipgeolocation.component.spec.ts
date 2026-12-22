@@ -81,4 +81,63 @@ describe('PluginIPGeolocationComponent', () => {
     status.and.returnValue(throwError(() => ({status: 503}))); component.refreshStatus();
     expect(component.statusError()).toContain('Status is unavailable');
   });
+
+  describe('page', () => {
+    const element = () => fixture.nativeElement as HTMLElement;
+    const load = async (ipgeolocation: object) => {
+      settings$.next({plugins: {ipgeolocation}} as GlobalSettings);
+      await fixture.whenStable();
+    };
+    const type = async (selector: string, value: string) => {
+      const input = element().querySelector<HTMLInputElement>(selector)!;
+      input.value = value;
+      input.dispatchEvent(new Event('input'));
+      await fixture.whenStable();
+    };
+    const click = async (selector: string) => {
+      element().querySelector<HTMLElement>(selector)!.click();
+      await fixture.whenStable();
+    };
+
+    it('hides the options while off but still saves them', async () => {
+      await load({enabled: false, api_key: '', include_security: true, daily_credit_limit: 50, cache_hours: 24});
+      expect(element().querySelector('#ipgeo-budget')).toBeNull();
+      await type('#ipgeo-key', 'made-up');
+      await click('button[type="submit"]');
+      expect(save).toHaveBeenCalledOnceWith({plugins: {ipgeolocation: {
+        enabled: false, api_key: 'made-up', include_security: true, daily_credit_limit: 50, cache_hours: 24
+      }}});
+    });
+
+    it('takes the user to the missing key, then to a problem in the collapsed section', async () => {
+      await click('#ipgeo-enabled');
+      await click('button[type="submit"]');
+      expect(document.activeElement?.id).toBe('ipgeo-key');
+      expect(element().textContent).toContain('Needed to turn the plugin on.');
+
+      await type('#ipgeo-key', 'made-up');
+      await type('#ipgeo-cache', '0');
+      await click('button[type="submit"]');
+      expect(element().querySelector('details')?.open).toBeTrue();
+      expect(document.activeElement?.id).toBe('ipgeo-cache');
+      expect(save).not.toHaveBeenCalled();
+    });
+
+    it('points to the budget when security signals need more', async () => {
+      await load({enabled: true, api_key: 'made-up', include_security: true});
+      await type('#ipgeo-budget', '2');
+      await click('button[type="submit"]');
+      expect(document.activeElement?.id).toBe('ipgeo-budget');
+      expect(element().textContent).toContain('Security signals need at least 3 credits.');
+    });
+
+    it('discards edits', async () => {
+      await load({enabled: true, api_key: 'made-up'});
+      await type('#ipgeo-budget', '2');
+      expect(component.hasUnsavedChanges()).toBeTrue();
+      await click('app-save-bar button[type="button"]');
+      expect(component.hasUnsavedChanges()).toBeFalse();
+      expect(element().querySelector<HTMLInputElement>('#ipgeo-budget')?.value).toBe('300');
+    });
+  });
 });

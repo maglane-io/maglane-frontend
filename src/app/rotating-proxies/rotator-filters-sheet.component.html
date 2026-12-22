@@ -1,0 +1,40 @@
+<app-dialog
+  styleClass="side-sheet"
+  autoFocus="#edit-countries"
+  [visible]="visible()"
+  (visibleChange)="visible.set($event)"
+  [closable]="!saving()"
+  [error]="error()"
+  (onHide)="hidden()"
+>
+  <ng-template #dialogHeader>
+    <span class="title">Edit filters</span>
+    <span class="subtitle">{{ draft()?.rotator?.name }}</span>
+  </ng-template>
+
+  @if (rendered() && draft(); as draft) {
+    <form #formElement id="rotatorFiltersForm" class="sheet" novalidate (submit)="$event.preventDefault(); save()" [attr.inert]="saving() ? '' : null">
+      @if (resumed()) {
+        <p class="note">Your unsaved changes are still here. <button type="button" class="link" (click)="reset(draft.rotator)">Discard them</button></p>
+      }
+      <app-rotator-filters idPrefix="edit-" [form]="draft.form" [options]="filterOptions()" [saved]="draft.rotator.filters"/>
+      @if (hasFilters()) {
+        <button type="button" class="link" (click)="clear()">Clear filters</button>
+      }
+      <div class="other-settings">
+        @if (fixedLimits()) { <p class="note">Also required: <strong>{{ fixedLimits() }}</strong></p> }
+        <p class="note">
+          To change the uptime, reputation, name, protocol or login,
+          <button type="button" class="link" (click)="openDuplicate()">duplicate it</button>.
+        </p>
+      </div>
+    </form>
+  }
+
+  <ng-template #dialogFooter>
+    <button hlmBtn type="button" variant="outline" [disabled]="saving()" (click)="visible.set(false)">Cancel</button>
+    <button hlmBtn type="submit" form="rotatorFiltersForm" class="save-button" [disabled]="saving()" [attr.aria-busy]="saving()">
+      {{ saving() ? 'Saving…' : 'Save filters' }}
+    </button>
+  </ng-template>
+</app-dialog>

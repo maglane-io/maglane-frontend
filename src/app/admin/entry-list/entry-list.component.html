@@ -1,0 +1,49 @@
+@if (problemCount()) {
+  <p class="problem-count entry-error">{{ problemCount() }} {{ problemCount() === 1 ? 'problem' : 'problems' }}</p>
+}
+
+@if (entries().length) {
+  <ul class="entries" [appVisibleRows]="9.5">
+    @for (entry of entries().controls; track entry; let i = $index) {
+      <li class="entry" [class.has-error]="problems()[i]">
+        <input
+          class="entry-input"
+          [id]="idPrefix() + '-' + i"
+          [type]="type()"
+          [formControl]="entry"
+          spellcheck="false"
+          autocomplete="off"
+          [attr.aria-label]="noun() + ' ' + (i + 1)"
+          [attr.aria-invalid]="!!problems()[i]"
+          [attr.aria-describedby]="problems()[i] ? idPrefix() + '-error-' + i : null"
+        />
+        <button type="button" class="remove-entry" (click)="remove(i)" [attr.aria-label]="'Remove ' + (entry.value || noun() + ' ' + (i + 1))">
+          <i class="icon icon-x" aria-hidden="true"></i>
+        </button>
+        @if (problems()[i]; as problem) {
+          <span class="entry-error" [id]="idPrefix() + '-error-' + i">{{ problem }}</span>
+        }
+      </li>
+    }
+  </ul>
+} @else if (emptyText()) {
+  <p class="entries-empty">{{ emptyText() }}</p>
+}
+
+<div class="add-entry">
+  <input
+    #field
+    hlmInput
+    [id]="idPrefix() + '-new'"
+    [type]="type()"
+    [formControl]="draft"
+    [placeholder]="placeholder()"
+    spellcheck="false"
+    autocomplete="off"
+    [attr.aria-label]="'New ' + noun()"
+    (input)="typed()"
+    (blur)="left()"
+    (keydown.enter)="$event.preventDefault(); add()"
+  />
+  <button type="button" hlmBtn variant="outline" (click)="add()">Add {{ noun() }}</button>
+</div>

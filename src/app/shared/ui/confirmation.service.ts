@@ -3,6 +3,8 @@ export interface ConfirmationRequest {
   header: string;
   message: string;
   acceptLabel?: string;
+  /** False for actions that lose nothing, so their button is not red. */
+  destructive?: boolean;
   accept: () => void;
 }
 @Injectable()

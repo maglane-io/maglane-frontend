@@ -1,6 +1,14 @@
 import {AbstractControl, FormArray, FormControl, FormGroup, Validators} from '@angular/forms';
-import {RotatorFilters, RotatorLocation} from '../models/RotatingProxy';
+import {CreateRotatingProxy, RotatingProxy, RotatorFilters, RotatorLocation} from '../models/RotatingProxy';
 import {ProxyFilterOptions} from '../models/ProxyFilterOptions';
+
+export const anonymityChoices = ['Elite', 'Anonymous', 'Transparent'];
+
+export const reputationChoices = [
+  {label: 'Good', value: 'good'},
+  {label: 'Neutral', value: 'neutral'},
+  {label: 'Poor', value: 'poor'},
+];
 
 function list(text: string): string[] {
   return text.trim() ? text.split(',').map(value => value.trim()) : [];
@@ -89,59 +97,115 @@ export function readFilters(form: FilterForm): RotatorFilters {
   return filters;
 }
 
-export function filterSummary(f: RotatorFilters = {}, options?: ProxyFilterOptions) {
-  const rows: {label: string; value: string}[] = [];
+/** What narrows the proxies of a rotating proxy: the filter object plus the two limits stored beside it. */
+export type ProxyLimits = Pick<RotatingProxy, 'filters' | 'uptime_filter_type' | 'uptime_percentage' | 'reputation_labels'>;
+
+/** Short, self-explanatory phrases such as "Germany" or "Uptime ≥ 90%". Lists stop after `limit` values. */
+export function describeLimits(limits: ProxyLimits, options?: ProxyFilterOptions, limit = Infinity): string[] {
+  const f = limits.filters ?? {};
+  const parts: string[] = [];
   const display = (name: string, values?: string[]) =>
     values?.find(item => item.toLowerCase() === name.toLowerCase()) ?? name;
-  if (f.locations?.length) rows.push({label: 'Locations', value: f.locations.map(location =>
-    [location.city, location.region, display(location.country, options?.countries)].filter(Boolean).join(', ')).join(' or ')});
-  if (f.isps?.length) rows.push({label: 'ISP contains', value: f.isps.join(' or ')});
-  if (f.tag_ids?.length) rows.push({label: 'Required tags', value: f.tag_ids.map(id =>
-    options?.tags?.find(tag => tag.id === id)?.name ?? 'Tag #' + id).join(' + ')});
-  if (f.types?.length) rows.push({label: 'Proxy type', value: f.types.map(type => display(type, options?.types)).join(', ')});
-  if (f.anonymity_levels?.length) rows.push({label: 'Anonymity', value: f.anonymity_levels.join(', ')});
-  if (f.ports?.length) rows.push({label: 'Upstream ports', value: f.ports.join(', ')});
-  if (f.has_auth != null) rows.push({label: 'Upstream credentials', value: f.has_auth ? 'Required' : 'None'});
-  if (f.max_response_time_ms != null) rows.push({label: 'Response time', value: '≤ ' + f.max_response_time_ms + ' ms'});
-  if (f.max_check_age_minutes != null) rows.push({label: 'Check age', value: '≤ ' + f.max_check_age_minutes + ' min'});
-  if (f.min_reputation_score != null) rows.push({label: 'Reputation score', value: '≥ ' + f.min_reputation_score});
-  return rows;
+  const some = (values: (string | number)[], separator = ', ') =>
+    values.slice(0, limit).join(separator) + (values.length > limit ? ` +${values.length - limit}` : '');
+  // The API stores place names in lower case.
+  const place = (name?: string) => name?.replace(/(^|[\s-])\p{L}/gu, start => start.toUpperCase());
+  const number = (value: number) => value.toLocaleString('de-DE');
+  if (f.locations?.length) parts.push(some(f.locations.map(location =>
+    [place(location.city), place(location.region), display(location.country, options?.countries)].filter(Boolean).join(', ')), ' or '));
+  if (f.types?.length) parts.push(some(f.types.map(type => display(type, options?.types)), ' or '));
+  if (f.isps?.length) parts.push('ISP ' + some(f.isps, ' or '));
+  if (f.tag_ids?.length) parts.push('Tagged ' + some(f.tag_ids.map(id =>
+    options?.tags?.find(tag => tag.id === id)?.name ?? 'Tag #' + id), ' + '));
+  if (f.anonymity_levels?.length) parts.push(some(f.anonymity_levels.map(level => display(level, anonymityChoices)), ' or '));
+  if (f.ports?.length) parts.push((f.ports.length === 1 ? 'Port ' : 'Ports ') + some(f.ports));
+  if (f.has_auth != null) parts.push(f.has_auth ? 'With login' : 'Without login');
+  if (limits.uptime_percentage != null) {
+    parts.push(`Uptime ${limits.uptime_filter_type === 'max' ? '≤' : '≥'} ${number(limits.uptime_percentage)}%`);
+  }
+  const reputations = reputationChoices.filter(choice => limits.reputation_labels?.includes(choice.value));
+  if (reputations.length && reputations.length < reputationChoices.length) {
+    parts.push(reputations.map(choice => choice.label).join(' or ') + ' reputation');
+  }
+  if (f.min_reputation_score != null) parts.push('Score ≥ ' + f.min_reputation_score);
+  if (f.max_response_time_ms != null) parts.push(`≤ ${number(f.max_response_time_ms)} ms`);
+  if (f.max_check_age_minutes != null) parts.push(`Checked ≤ ${number(f.max_check_age_minutes)} min ago`);
+  return parts;
 }
 
-// Keep saved options selectable even if the matching inventory is now empty.
-export function editFilters(f: RotatorFilters = {}, options?: ProxyFilterOptions) {
+/** Uptime and reputation: part of the same choice for users, separate fields for the API. */
+export function createQualityForm(limits: ProxyLimits = {reputation_labels: reputationChoices.map(choice => choice.value)}) {
+  return new FormGroup({
+    uptimeFilterType: new FormControl<'min' | 'max'>(limits.uptime_filter_type === 'max' ? 'max' : 'min', {nonNullable: true}),
+    uptimePercentage: new FormControl<number | null>(limits.uptime_percentage ?? null, [Validators.min(0), Validators.max(100)]),
+    reputationLabels: new FormControl<string[]>(limits.reputation_labels ?? [], {nonNullable: true}),
+  });
+}
+
+export type QualityForm = ReturnType<typeof createQualityForm>;
+
+export function readQuality(form: QualityForm): Pick<CreateRotatingProxy, 'uptime_filter_type' | 'uptime_percentage' | 'reputation_labels'> {
+  const {uptimeFilterType, uptimePercentage, reputationLabels} = form.getRawValue();
+  return {
+    ...(uptimePercentage !== null && {
+      uptime_filter_type: uptimeFilterType,
+      uptime_percentage: Math.round(uptimePercentage * 10) / 10,
+    }),
+    ...(reputationLabels.length && {
+      reputation_labels: reputationChoices.map(choice => choice.value).filter(value => reputationLabels.includes(value)),
+    }),
+  };
+}
+
+/** Adds the saved values that the inventory no longer offers, so that they stay selectable. */
+export function withSavedValues(options?: ProxyFilterOptions, saved?: RotatorFilters | null) {
+  const add = (choices: string[] = [], values: string[] = []) =>
+    [...choices, ...values.filter(value => !choices.some(choice => sameName(choice, value)))];
+  const tags = options?.tags ?? [];
+  return {
+    countries: add(options?.countries, saved?.locations?.filter(isCountry).map(location => location.country)),
+    types: add(options?.types, saved?.types),
+    anonymityLevels: add(anonymityChoices, saved?.anonymity_levels),
+    tags: [
+      ...tags,
+      ...(saved?.tag_ids ?? []).filter(id => !tags.some(tag => tag.id === id)).map(id => ({id, name: 'Tag #' + id, color: '#64748B'})),
+    ],
+  };
+}
+
+/** The API stores names in lower case, but a select only recognises them spelled like its options. */
+export function matchSpelling(form: FilterForm, options: ReturnType<typeof withSavedValues>): void {
+  const match = (control: FormControl<string[]>, choices: string[]) =>
+    control.setValue(control.value.map(value => choices.find(choice => sameName(choice, value)) ?? value));
+  match(form.controls.countries, options.countries);
+  match(form.controls.types, options.types);
+  match(form.controls.anonymity, options.anonymityLevels);
+}
+
+export function editFilters(f: RotatorFilters = {}): FilterForm {
   const form = createFilterForm();
-  const countries: string[] = [];
-  for (const location of f.locations ?? []) {
-    if (location.city || location.region) {
-      const row = locationRow();
-      row.patchValue(location);
-      form.controls.areas.push(row);
-    } else {
-      countries.push(location.country);
-    }
-  }
-  const match = (values: string[], choices: string[] = []) => values.map(value =>
-    choices.find(choice => choice.toLowerCase() === value.toLowerCase()) ?? value);
-  const types = match(f.types ?? [], options?.types);
-  const whole = match(countries, options?.countries);
-  const tags = [...(options?.tags ?? [])];
-  for (const id of f.tag_ids ?? []) {
-    if (!tags.some(tag => tag.id === id)) tags.push({id, name: 'Tag #' + id, color: '#64748B'});
+  const locations = f.locations ?? [];
+  for (const location of locations.filter(location => !isCountry(location))) {
+    const row = locationRow();
+    row.patchValue(location);
+    form.controls.areas.push(row);
   }
   form.patchValue({
-    countries: whole, types, tagIDs: f.tag_ids ?? [], ports: f.ports?.join(', ') ?? '',
+    countries: locations.filter(isCountry).map(location => location.country),
+    types: f.types ?? [], tagIDs: f.tag_ids ?? [], ports: f.ports?.join(', ') ?? '',
     isps: f.isps?.map(isp => isp.replace(/[\\,]/g, '\\$&')).join(', ') ?? '',
-    anonymity: match(f.anonymity_levels ?? [], anonymityChoices),
+    anonymity: f.anonymity_levels ?? [],
     auth: f.has_auth == null ? 'any' : f.has_auth ? 'required' : 'none',
     maxResponse: f.max_response_time_ms ?? null, maxAge: f.max_check_age_minutes ?? null,
     minScore: f.min_reputation_score ?? null,
   });
-  return {form, options: {
-    tags, countries: [...new Set([...(options?.countries ?? []), ...whole])],
-    types: [...new Set([...(options?.types ?? []), ...types])],
-    anonymityLevels: [...new Set([...anonymityChoices, ...form.controls.anonymity.value])],
-  }};
+  return form;
 }
 
-export const anonymityChoices = ['Elite', 'Anonymous', 'Transparent'];
+function isCountry(location: RotatorLocation): boolean {
+  return !location.city && !location.region;
+}
+
+function sameName(a: string, b: string): boolean {
+  return a.toLowerCase() === b.toLowerCase();
+}

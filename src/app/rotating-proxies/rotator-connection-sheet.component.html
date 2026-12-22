@@ -1,0 +1,136 @@
+<app-dialog
+  styleClass="side-sheet"
+  [visible]="visible()"
+  (visibleChange)="visible.set($event)"
+  (onHide)="hidden()"
+>
+  <ng-template #dialogHeader>
+    <span class="title">{{ justCreated() ? (rotator()?.alive_proxy_count ? 'Rotating proxy ready' : 'Rotating proxy created') : 'Connect' }}</span>
+    <span class="subtitle">{{ rotator()?.name }}</span>
+  </ng-template>
+
+  @if (rendered() && rotator(); as rotator) {
+    @if (details(); as details) {
+      <div class="sheet">
+        @if (rotator.alive_proxy_count === 0) {
+          <div class="form-alert" role="status">
+            <i class="icon icon-triangle-alert" aria-hidden="true"></i>
+            <span>
+              No alive proxy matches, so requests fail for now.
+              @if (details.canEditFilters) {
+                <button type="button" class="link" (click)="openFilters()">Edit filters</button>
+              }
+            </span>
+          </div>
+        }
+
+        @if (details.url) {
+          <section class="snippet" aria-labelledby="connectionUrlLabel">
+            <h3 id="connectionUrlLabel">Connection URL</h3>
+            <div class="code">
+              <code>{{ details.shownUrl }}</code>
+              <button hlmBtn type="button" class="create-button" (click)="copy('url', details.url)">
+                <i class="icon" [class.icon-check]="copied() === 'url'" [class.icon-copy]="copied() !== 'url'" aria-hidden="true"></i>
+                {{ copied() === 'url' ? 'Copied' : 'Copy URL' }}
+              </button>
+            </div>
+          </section>
+          <section class="snippet" aria-labelledby="connectionCurlLabel">
+            <h3 id="connectionCurlLabel">Test it in a terminal</h3>
+            <div class="code">
+              <code>{{ details.shownCurl }}</code>
+              <button hlmBtn type="button" variant="outline" (click)="copy('curl', details.curl)">
+                <i class="icon" [class.icon-check]="copied() === 'curl'" [class.icon-copy]="copied() !== 'curl'" aria-hidden="true"></i>
+                {{ copied() === 'curl' ? 'Copied' : 'Copy command' }}
+              </button>
+            </div>
+          </section>
+        } @else {
+          <p class="note">Clients must speak {{ details.transport }}, which most tools do not.</p>
+        }
+
+        <dl class="rows">
+          @if (details.transport) {
+            <div><dt>Protocol</dt><dd>{{ details.clients }}</dd></div>
+          }
+          <div>
+            <dt>Host</dt>
+            <dd>
+              @if (hostText() !== null) {
+                <form class="host" (submit)="$event.preventDefault(); submitHost()">
+                  <input #hostInput hlmInput type="text" [value]="hostText()" (input)="hostText.set(hostInput.value)" (blur)="keepHost()"
+                    (keydown.escape)="$event.stopPropagation(); closeHost()" autocomplete="off" spellcheck="false"
+                    aria-label="Host" [forceInvalid]="hostInvalid()" [aria-describedby]="hostInvalid() ? 'connectionHostError' : null"/>
+                  <button type="submit" class="link">Done</button>
+                </form>
+              } @else {
+                <code>{{ host() }}</code>
+                <button #hostButton type="button" class="link" aria-label="Change host" (click)="openHost()">Change</button>
+              }
+              @if (hostInvalid()) {
+                <small id="connectionHostError" class="field-error" role="alert">Enter only a name or an IP address.</small>
+              } @else if (host() === defaultHost) {
+                <small>Works only on the Maglane machine.</small>
+              }
+            </dd>
+            <button type="button" class="copy" aria-label="Copy host" (click)="copy('host', host())">
+              <i class="icon" [class.icon-check]="copied() === 'host'" [class.icon-copy]="copied() !== 'host'" aria-hidden="true"></i>
+            </button>
+          </div>
+          <div>
+            <dt>Port</dt>
+            <dd><code>{{ rotator.listen_port }}</code></dd>
+            <button type="button" class="copy" aria-label="Copy port" (click)="copy('port', rotator.listen_port)">
+              <i class="icon" [class.icon-check]="copied() === 'port'" [class.icon-copy]="copied() !== 'port'" aria-hidden="true"></i>
+            </button>
+          </div>
+          @if (rotator.auth_required) {
+            @if (!details.userId) {
+              <div>
+                <dt>Username</dt>
+                @if (rotator.auth_username) {
+                  <dd><code>{{ rotator.auth_username }}</code></dd>
+                  <button type="button" class="copy" aria-label="Copy username" (click)="copy('username', rotator.auth_username)">
+                    <i class="icon" [class.icon-check]="copied() === 'username'" [class.icon-copy]="copied() !== 'username'" aria-hidden="true"></i>
+                  </button>
+                } @else {
+                  <dd>Required, but not available here</dd>
+                }
+              </div>
+            }
+            <div>
+              <dt>{{ details.userId ? 'User ID' : 'Password' }}</dt>
+              @if (details.password) {
+                <dd>
+                  <code>{{ details.shownPassword }}</code>
+                  <button type="button" class="link" [attr.aria-label]="passwordShown() ? 'Hide password' : 'Show password'" (click)="passwordShown.set(!passwordShown())">
+                    {{ passwordShown() ? 'Hide' : 'Show' }}
+                  </button>
+                </dd>
+                <button type="button" class="copy" [attr.aria-label]="details.userId ? 'Copy user ID' : 'Copy password'" (click)="copy('password', details.password)">
+                  <i class="icon" [class.icon-check]="copied() === 'password'" [class.icon-copy]="copied() !== 'password'" aria-hidden="true"></i>
+                </button>
+              } @else {
+                <dd>Required, but not available here</dd>
+              }
+            </div>
+          } @else {
+            <div><dt>Login</dt><dd>Not required</dd></div>
+          }
+          @if (details.instance) {
+            <div><dt>Instance</dt><dd [title]="rotator.instance_name">{{ details.instance }}</dd></div>
+          }
+          <div><dt>Proxies</dt><dd>{{ details.proxies }}</dd></div>
+          @if (details.limits) {
+            <div><dt>Filters</dt><dd>{{ details.limits }}</dd></div>
+          }
+          @if (rotator.last_served_proxy) {
+            <div><dt>Last proxy</dt><dd><code>{{ rotator.last_served_proxy }}</code></dd></div>
+          }
+        </dl>
+
+        <span class="sr-only" role="status">{{ copied() ? 'Copied' : '' }}</span>
+      </div>
+    }
+  }
+</app-dialog>

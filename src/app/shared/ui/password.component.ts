@@ -21,8 +21,9 @@ import { HlmButton } from '@spartan-ng/helm/button';
       [id]="inputId()"
       [value]="value()"
       [autocomplete]="autocomplete()"
-      [placeholder]="placeholder()"
       [disabled]="disabled()"
+      [forceInvalid]="invalid()"
+      [aria-describedby]="describedBy()"
       (input)="update($any($event.target).value)"
       (blur)="onTouched()"
     />
@@ -48,7 +49,9 @@ import { HlmButton } from '@spartan-ng/helm/button';
 export class PasswordComponent implements ControlValueAccessor {
   readonly inputId = input('password');
   readonly autocomplete = input('current-password');
-  readonly placeholder = input('');
+  readonly invalid = input(false);
+  /** Id of the element with the error message. */
+  readonly describedBy = input<string | null>(null);
   readonly showLabel = input('Show password');
   readonly hideLabel = input('Hide password');
   readonly revealed = signal(false);

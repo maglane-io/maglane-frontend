@@ -12,6 +12,7 @@ import {AlertsService} from '../../services/alerts.service';
 import {ReleaseFeed, ReleaseNote, UpdateNotificationService} from '../../services/update-notification.service';
 import {AlertIncident, AlertsPage} from '../../models/Alert';
 import {Workspace, WorkspaceInvitation} from '../../models/Workspace';
+import {UnsavedChangesService} from '../../settings/unsaved-changes/unsaved-changes.service';
 import {NotificationReadService} from '../../services/notification-read.service';
 
 describe('TopbarComponent', () => {
@@ -130,15 +131,29 @@ describe('TopbarComponent', () => {
       expect(switcher(reloaded).value).toBe('4');
     });
 
-    it('goes back to the active workspace when switching fails', () => {
+    async function pick(id: string): Promise<HTMLSelectElement> {
       workspaceList.set([lab, qa]);
       current.set(lab);
       fixture.detectChanges();
-      switchTo.and.returnValue(throwError(() => new Error('denied')));
-
       const select = switcher();
-      select.value = '5';
+      select.value = id;
       select.dispatchEvent(new Event('change'));
+      await fixture.whenStable();
+      return select;
+    }
+
+    it('stays on the active workspace while the user keeps unsaved changes', async () => {
+      const confirmLeave = spyOn(TestBed.inject(UnsavedChangesService), 'confirmLeave').and.resolveTo(false);
+      const select = await pick('5');
+
+      expect(confirmLeave).toHaveBeenCalledWith({reloads: true});
+      expect(switchTo).not.toHaveBeenCalled();
+      expect(select.value).toBe('4');
+    });
+
+    it('goes back to the active workspace when switching fails', async () => {
+      switchTo.and.returnValue(throwError(() => new Error('denied')));
+      const select = await pick('5');
 
       expect(switchTo).toHaveBeenCalledWith(5);
       expect(select.value).toBe('4');
@@ -290,18 +305,18 @@ describe('TopbarComponent', () => {
     ]);
   });
 
-  it('uses sidebar names and never links to group labels', () => {
+  it('uses the settings navigation names below a Settings link', () => {
     expect(buildTopbarBreadcrumbs('/plugins/geolite')).toEqual([
-      {label: 'Admin'},
+      {label: 'Settings', routerLink: '/settings'},
       {label: 'Plugins', routerLink: '/plugins'},
       {label: 'GeoLite'},
     ]);
     expect(buildTopbarBreadcrumbs('/global/blacklist')).toEqual([
-      {label: 'Admin'},
+      {label: 'Settings', routerLink: '/settings'},
       {label: 'Global blacklist'},
     ]);
     expect(buildTopbarBreadcrumbs('/checker/judges')).toEqual([
-      {label: 'Checker'},
+      {label: 'Settings', routerLink: '/settings'},
       {label: 'Judges'},
     ]);
     expect(buildTopbarBreadcrumbs('/notifications')).toEqual([{label: 'Releases'}]);

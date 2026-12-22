@@ -1,16 +1,23 @@
 import {ComponentFixture, TestBed} from '@angular/core/testing';
-import {ApplicationRef, signal} from '@angular/core';
-import {of, throwError} from 'rxjs';
+import {ApplicationRef, Provider, signal} from '@angular/core';
+import {provideRouter, Router} from '@angular/router';
+import {RouterTestingHarness} from '@angular/router/testing';
+import {of, Subject, throwError} from 'rxjs';
+import {workspaceSection} from '../app.routes';
 import {
   Workspace,
+  WorkspaceInvitation,
   WorkspaceInvitationResponse,
   WorkspaceMember,
+  WorkspaceRole,
 } from '../models/Workspace';
 import {HttpService} from '../services/http.service';
 import {NotificationService} from '../services/notification-service.service';
 import {WorkspaceService} from '../services/workspace.service';
 import {UserService} from '../services/authorization/user.service';
-import {WORKSPACE_USAGE_MAX_AGE_MS, WorkspaceComponent} from './workspace.component';
+import {unsavedChangesGuard} from '../settings/unsaved-changes/unsaved-changes.guard';
+import {UnsavedChangesService} from '../settings/unsaved-changes/unsaved-changes.service';
+import {WORKSPACE_USAGE_MAX_AGE_MS, WorkspaceComponent, WorkspaceSection} from './workspace.component';
 
 describe('WorkspaceComponent', () => {
   let component: WorkspaceComponent;
@@ -19,6 +26,9 @@ describe('WorkspaceComponent', () => {
   let notification: jasmine.SpyObj<NotificationService>;
   let canAdminister: ReturnType<typeof signal<boolean>>;
   let isOwner: ReturnType<typeof signal<boolean>>;
+  let canOperate: ReturnType<typeof signal<boolean>>;
+  let current: ReturnType<typeof signal<Workspace | null>>;
+  let providers: Provider[];
 
   const workspace: Workspace = {
     id: 17,
@@ -94,11 +104,29 @@ describe('WorkspaceComponent', () => {
     joined_at: '2026-08-02T00:00:00Z',
   };
 
+  const pending: WorkspaceInvitation = {
+    id: 5,
+    workspace_id: workspace.id,
+    workspace_name: workspace.name,
+    invitee_user_id: 9,
+    invitee_email: 'pending@example.test',
+    inviter_user_id: owner.user_id,
+    inviter_email: owner.email,
+    role: 'viewer',
+    billing_admin: false,
+    notification_status: 'failed',
+    expires_at: '2026-11-20T00:00:00Z',
+    created_at: '2026-11-13T00:00:00Z',
+    updated_at: '2026-11-13T00:00:00Z',
+  };
+
   beforeEach(async () => {
     // Render with the console skin that index.html enables, so layout checks see the real styles.
     document.documentElement.setAttribute('data-ui', 'console');
     canAdminister = signal(true);
     isOwner = signal(true);
+    canOperate = signal(true);
+    current = signal<Workspace | null>(workspace);
     http = jasmine.createSpyObj<HttpService>('HttpService', [
       'getWorkspaceMembers',
       'getWorkspaceInvitations',
@@ -110,6 +138,7 @@ describe('WorkspaceComponent', () => {
       'renameWorkspace',
       'createWorkspace',
       'updateWorkspaceCadence',
+      'updateWorkspaceAllowances',
     ]);
     http.getWorkspaceMembers.and.returnValue(of([owner, operator]));
     http.getWorkspaceInvitations.and.returnValue(of([]));
@@ -123,27 +152,25 @@ describe('WorkspaceComponent', () => {
       'showWarn',
     ]);
 
-    await TestBed.configureTestingModule({
-      imports: [WorkspaceComponent],
-      providers: [
-        {
-          provide: WorkspaceService,
-          useValue: {
-            workspaces: signal([workspace]),
-            current: signal(workspace),
-            loading: signal(false),
-            canAdminister,
-            canOperate: signal(true),
-            isOwner,
-            load: () => of([workspace]),
-            refresh: () => of([workspace]),
-            switchTo: () => of(undefined),
-          },
+    providers = [
+      {
+        provide: WorkspaceService,
+        useValue: {
+          workspaces: signal([workspace]),
+          current,
+          loading: signal(false),
+          canAdminister,
+          canOperate,
+          isOwner,
+          load: () => of([workspace]),
+          refresh: () => of([workspace]),
+          switchTo: () => of(undefined),
         },
-        {provide: HttpService, useValue: http},
-        {provide: NotificationService, useValue: notification},
-      ],
-    }).compileComponents();
+      },
+      {provide: HttpService, useValue: http},
+      {provide: NotificationService, useValue: notification},
+    ];
+    await TestBed.configureTestingModule({imports: [WorkspaceComponent], providers}).compileComponents();
 
     fixture = TestBed.createComponent(WorkspaceComponent);
     component = fixture.componentInstance;
@@ -157,7 +184,7 @@ describe('WorkspaceComponent', () => {
   });
 
   it('edits member access in the side panel and saves it', async () => {
-    showMembers();
+    show('members');
     const row = fixture.nativeElement.querySelector('button[aria-label="Change access for operator@example.test"]') as HTMLButtonElement;
     row.click();
     await settle();
@@ -189,7 +216,7 @@ describe('WorkspaceComponent', () => {
   });
 
   it('drops unsaved access changes when the panel closes', () => {
-    showMembers();
+    show('members');
     component.openMemberPanel(operator);
     component.setMemberRole(operator, 'viewer');
     expect(component.isMemberDirty(operator)).toBeTrue();
@@ -198,42 +225,52 @@ describe('WorkspaceComponent', () => {
     expect(component.memberEdits[operator.user_id].role).toBe('operator');
   });
 
-  it('asks before an ownership change and restores the picker when cancelled', () => {
+  it('asks before an ownership change, and returns to the unchanged picker when cancelled', async () => {
+    show('members');
     component.openMemberPanel(operator);
-    component.setMemberRole(operator, 'owner');
-    expect(component.ownershipChange()).toEqual({member: operator, role: 'owner'});
-    const revision = component.rolePickerRevision();
-    component.cancelOwnershipChange();
-    expect(component.ownershipChange()).toBeNull();
-    expect(component.rolePickerRevision()).toBe(revision + 1);
-    expect(component.memberEdits[operator.user_id].role).toBe('operator');
-  });
-  it('keeps the sole owner removal disabled and says why', async () => {
-    showMembers();
-    expect(component.canRemoveMember(owner)).toBeFalse();
-    expect(component.memberRemovalReason(owner)).toBe('Transfer ownership first');
-
-    component.openMemberPanel(owner);
     await settle();
-    const button = document.querySelector('.workspace-access-sheet button[aria-label="Remove owner@example.test"]') as HTMLButtonElement;
-    expect(button).not.toBeNull();
-    expect(button.disabled).toBeTrue();
-    expect(document.querySelector('.workspace-access-sheet .access-danger')?.textContent).toContain('Transfer ownership first');
+    const option = (role: WorkspaceRole) =>
+      document.querySelector(`.workspace-access-sheet input[name="member-role"][value="${role}"]`) as HTMLInputElement;
+    const ask = async () => {
+      option('owner').focus();
+      option('owner').click();
+      await settle();
+      expect(component.ownershipChange()).toEqual({member: operator, role: 'owner'});
+      // Confirm and Cancel belong to the last dialog.
+      return Array.from(document.querySelectorAll<HTMLButtonElement>('.cdk-overlay-container button'));
+    };
+
+    (await ask()).filter(button => button.textContent?.trim() === 'Cancel').at(-1)!.click();
+    await settle();
+    await waitUntil(() => document.activeElement === option('owner'));
+    expect(option('operator').checked).toBeTrue();
+    expect(component.isMemberDirty(operator)).toBeFalse();
+
+    (await ask()).find(button => button.textContent?.trim() === 'Make owner')!.click();
+    expect(http.updateWorkspaceMember).toHaveBeenCalledOnceWith(workspace.id, operator.user_id, {role: 'owner', billing_admin: true});
+  });
+  it('does not open the only owner, who has nothing to change', () => {
+    show('members');
+    const names = () => Array.from(fixture.nativeElement.querySelectorAll('button.people-row strong'), (name: any) => name.textContent.split(' ')[0]);
+    expect(names()).not.toContain(owner.email);
+    component.members.update(members => members.map(member => ({...member, role: 'owner' as const})));
+    fixture.detectChanges();
+    expect(names()).toContain(owner.email);
   });
   it('renders members as plain rows for a read-only workspace role', () => {
-    showMembers();
+    show('members');
     isOwner.set(false);
     canAdminister.set(false);
     fixture.detectChanges();
 
-    expect(fixture.nativeElement.querySelector('.workspace-members .people-row--action')).toBeNull();
-    expect(fixture.nativeElement.querySelector('.workspace-members .group-hint')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.member-card .people-row--action')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.member-card .icon-chevron-right')).toBeNull();
     expect(fixture.nativeElement.textContent).toContain('Operator');
     component.openMemberPanel(operator);
     expect(component.accessPanel()).toBeNull();
   });
   it('creates a pending invitation and surfaces an unknown-account error inline', async () => {
-    showMembers();
+    show('members');
     const response: WorkspaceInvitationResponse = {
       invitation: {
         id: 8,
@@ -275,21 +312,23 @@ describe('WorkspaceComponent', () => {
 
     expect(component.inviteError()).toBe('No Maglane account exists for that email address');
     expect(component.accessPanel()).toEqual({kind: 'invite'});
-    expect(document.querySelector('.workspace-access-sheet .form-error')?.textContent).toContain('No Maglane account');
+    expect(document.querySelector('.workspace-access-sheet .field-error')?.textContent).toContain('No Maglane account');
+    expect(document.activeElement?.id).toBe('workspace-invite-email');
+    expect(notification.showError).not.toHaveBeenCalled();
   });
 
   it('always shows search and filters members and invitations by email', () => {
-    showMembers();
-    expect(fixture.nativeElement.querySelector('.workspace-members .search-field input')).not.toBeNull();
+    show('members');
+    expect(fixture.nativeElement.querySelector('.members-actions .search-field input')).not.toBeNull();
     component.memberSearch.set('OPERATOR@');
     expect(component.filteredMembers()).toEqual([operator]);
     expect(component.filteredInvitations()).toEqual([]);
   });
 
   it('runs member row dividers from card edge to card edge', () => {
-    showMembers();
-    expect(getComputedStyle(fixture.nativeElement.querySelector('.workspace-members .people-card')).paddingLeft).toBe('0px');
-    const card = fixture.nativeElement.querySelector('.workspace-members .people-card') as HTMLElement;
+    show('members');
+    expect(getComputedStyle(fixture.nativeElement.querySelector('.member-card')).paddingLeft).toBe('0px');
+    const card = fixture.nativeElement.querySelector('.member-card') as HTMLElement;
     const row = card.querySelector('.people-row') as HTMLElement;
     const cardBounds = card.getBoundingClientRect();
     const rowBounds = row.getBoundingClientRect();
@@ -303,51 +342,136 @@ describe('WorkspaceComponent', () => {
     expect(component.isCurrentUser(operator)).toBeFalse();
   });
   it('starts with capacity and keeps administration in separate sections', () => {
-    expect(panel('overview').hidden).toBeFalse();
-    expect(panel('members').hidden).toBeTrue();
-    expect(panel('settings').hidden).toBeTrue();
-    expect(panel('members').querySelector('.people-card')).not.toBeNull();
-    const overview = panel('overview');
-    expect(overview.querySelector('.workspace-strip')).not.toBeNull();
-    expect(overview.querySelector('.forecast-card app-allowance-forecast-chart')).not.toBeNull();
-    expect(overview.querySelector('.plan-card')).not.toBeNull();
-    expect(overview.querySelector('.routes-card .route-bar')).not.toBeNull();
-    // Interval editing lives in the schedule panel, not on the overview.
-    expect(overview.querySelector('.cadence-editor')).toBeNull();
+    expect(component.section()).toBe('usage');
+    expect(page().querySelector('h1')?.textContent).toBe('Usage');
+    expect(page().querySelector('.settings-context p')?.textContent).toContain('Production');
+    expect(page().querySelectorAll('.allowance-card .meter').length).toBe(3);
+    expect(page().querySelector('.forecast-card app-allowance-forecast-chart')).not.toBeNull();
+    expect(page().querySelector('.plan-card')).not.toBeNull();
+    expect(page().querySelector('.meter--routes .meter__bar')).not.toBeNull();
+    // Interval editing lives in the schedule panel, which has one way in.
+    expect(page().querySelector('.schedule-block')).toBeNull();
+    expect(buttonLabels()).toEqual(['Adjust schedule']);
+    expect(page().querySelector('.people-card')).toBeNull();
+    expect(page().querySelector('#workspace-name')).toBeNull();
+
+    show('members');
+    expect(page().querySelector('h1')?.textContent).toBe('Members');
+    expect(page().querySelector('.settings-context p')?.textContent).toContain('2 members');
+    expect(page().querySelector('.member-card')).not.toBeNull();
+    expect(page().querySelector('.allowance-card')).toBeNull();
+    expect(page().querySelector('#workspace-name')).toBeNull();
+
+    show('general');
+    expect(page().querySelector('h1')?.textContent).toBe('General');
+    expect(page().querySelector('#workspace-name')).not.toBeNull();
+    expect(page().querySelector('.allowance-card')).toBeNull();
+    expect(page().querySelector('.people-card')).toBeNull();
   });
 
-  it('describes the plan, workspace type and role in the header without pills', () => {
-    const meta = fixture.nativeElement.querySelector('.workspace-meta') as HTMLElement;
-    expect(meta.textContent).toContain('Self-hosted plan');
-    expect(meta.textContent).toContain('Shared');
-    expect(meta.textContent).toContain('Owner');
-    expect(meta.querySelector('.icon-users')).not.toBeNull();
+  it('describes the plan on Usage, and the workspace type and role on General, without pills', () => {
+    const plan = page().querySelector('.plan-card') as HTMLElement;
+    expect(plan.querySelector('h2')?.textContent).toBe('Self-hosted plan');
+    expect(facts(plan)).toEqual({
+      'Status': 'Active',
+      'Included proxies': '1,000',
+      'Overage policy': 'Disabled',
+      'Included operators': '3',
+      'Statistics kept for': '30 days',
+      'Shortest check interval': '1 minute',
+    });
+
+    show('general');
+    const summary = page().querySelector('.identity-card .settings-summary')?.textContent;
+    expect(summary).toContain('Shared workspace, created Aug 1, 2026');
+    expect(summary).toContain('Your role: Owner');
+    expect(page().querySelector('[data-slot="badge"], .status-chip')).toBeNull();
   });
 
-  it('opens the invitation panel on Members from the header', async () => {
-    const invite = Array.from(fixture.nativeElement.querySelectorAll('.workspace-context__actions button') as NodeListOf<HTMLButtonElement>)
-      .find(button => button.textContent?.includes('Invite member'))!;
-    invite.click();
+  it('names the shortest interval that applies to the workspace, not the one of the plan', () => {
+    current.set({...workspace, allowances: {...workspace.allowances, minimum_check_interval_seconds: 600}});
+    fixture.detectChanges();
+    expect(facts(page().querySelector('.plan-card') as HTMLElement)['Shortest check interval']).toBe('10 minutes');
+  });
+
+  it('says what happens at the end of the billing period', () => {
+    const subscription = {
+      ...workspace.subscription, plan_code: 'team', current_period_start: '2026-11-06T12:00:00Z', current_period_end: '2026-12-05T12:00:00Z',
+    };
+    expect(component.billingPeriod()).toBeNull();
+    current.set({...workspace, subscription: {...subscription, plan_code: 'self-hosted'}});
+    expect(component.billingPeriod()).withContext('nothing is billed on a self-hosted instance').toBeNull();
+    current.set({...workspace, subscription});
+    expect(component.billingPeriod()).toBe('Nov 6, 2026 – Dec 5, 2026, then renews');
+    current.set({...workspace, subscription: {...subscription, cancel_at_period_end: true}});
+    expect(component.billingPeriod()).toBe('Nov 6, 2026 – Dec 5, 2026, then ends');
+    fixture.detectChanges();
+    expect(facts(page().querySelector('.plan-card') as HTMLElement)['Billing period']).toContain('then ends');
+  });
+
+  it('opens the invitation panel from Members, and from another section without a route', async () => {
+    show('members');
+    buttonNamed('Invite member').click();
     await settle();
-    expect(panel('members').hidden).toBeFalse();
     expect(component.accessPanel()).toEqual({kind: 'invite'});
     expect(document.querySelector('.workspace-access-sheet #workspace-invite-email')).not.toBeNull();
+    component.closeAccessPanel();
+
+    show('usage');
+    await component.startInvite();
+    expect(component.section()).toBe('members');
+    expect(component.accessPanel()).toEqual({kind: 'invite'});
   });
+
+  it('asks for an email address instead of sending an empty invitation', async () => {
+    show('members');
+    await component.startInvite();
+    await settle();
+    component.inviteEmail = '   ';
+    (document.querySelector('#workspace-invite-form') as HTMLFormElement).requestSubmit();
+    await settle();
+    expect(http.createWorkspaceInvitation).not.toHaveBeenCalled();
+    expect(document.querySelector('.workspace-access-sheet .field-error')?.textContent).toContain('Enter an email address.');
+    expect(document.querySelector('#workspace-invite-email')?.getAttribute('aria-invalid')).toBe('true');
+  });
+
   it('shows active, available and paused routes against the activation limit', () => {
-    const bar = component.routeBar()!;
-    expect(bar.active).toBe(750);
-    expect(bar.available).toBe(250);
-    expect(bar.paused).toBe(150);
-    expect(bar.limitAt).toBeCloseTo((1000 / 1150) * 100, 5);
-    expect(panel('overview').querySelector('.routes-card .status-chip')?.textContent).toContain('75% of limit');
+    expect(component.routeUse()).toEqual({active: 750, limit: 1000, paused: 150, available: 250, percent: 75});
+    const routes = page().querySelector('.meter--routes') as HTMLElement;
+    expect(routes.textContent).toContain('75%');
+    expect(routes.textContent).toContain('250 available');
+    expect(routes.textContent).toContain('150 paused or archived, not counted');
+    expect(routes.querySelector('[role="progressbar"]')?.getAttribute('aria-valuenow')).toBe('75');
+    expect(page().querySelector('.card-warning')).toBeNull();
+  });
+
+  it('warns close to the route limit and at it, and shows no bar without a limit', () => {
+    current.set({...workspace, capacity: {...workspace.capacity, active_routes: 800}});
+    fixture.detectChanges();
+    expect(page().querySelector('.card-warning')?.textContent).toContain('Close to the limit.');
+    current.set({...workspace, capacity: {...workspace.capacity, active_routes: 1000, stored_routes: 1000}});
+    fixture.detectChanges();
+    expect(page().querySelector('.card-warning')?.textContent).toContain('Limit reached.');
+    expect(page().querySelector('.meter--routes')?.textContent).not.toContain('paused');
+    current.set({...workspace, capacity: {...workspace.capacity, activation_limit: null}});
+    fixture.detectChanges();
+    expect(page().querySelector('.card-warning')).toBeNull();
+    expect(page().querySelector('.meter--routes')?.textContent).toContain('no limit');
+    expect(page().querySelector('.meter--routes [role="progressbar"]')).toBeNull();
+  });
+
+  it('treats a limit of zero as reached', () => {
+    current.set({...workspace, capacity: {...workspace.capacity, active_routes: 0, activation_limit: 0}});
+    fixture.detectChanges();
+    expect(page().querySelector('.card-warning')?.textContent).toContain('Limit reached.');
+    expect(page().querySelector('.meter--routes [role="progressbar"]')?.getAttribute('aria-valuenow')).toBe('100');
   });
 
   it('projects allowance use from the stored cadence without recomputing it', () => {
     jasmine.clock().install();
     try {
       jasmine.clock().mockDate(new Date('2026-11-16T00:00:00Z'));
-      const service = TestBed.inject(WorkspaceService);
-      (service.current as ReturnType<typeof signal<Workspace | null>>).set({...workspace});
+      current.set({...workspace});
       const forecast = component.forecast()!;
       const [checks, scrapes] = forecast.series;
       expect(checks.used[1].percent).toBe(25);
@@ -362,7 +486,7 @@ describe('WorkspaceComponent', () => {
     }
   });
 
-  it('shows allowance usage and the derived cadence on the overview', () => {
+  it('shows allowance usage and the derived cadence on Usage', () => {
     const [checks, scrapes] = component.allowanceMeters();
     expect(checks.percent).toBe(25);
     expect(checks.cadence).toBe('Each proxy is checked every 1.5 hours.');
@@ -371,26 +495,119 @@ describe('WorkspaceComponent', () => {
     expect(checks.schedule).toBe('Automatic · every 1.5 hours');
     expect(checks.outlook).toBe('Lasts the month');
     expect(scrapes.outlook).toContain('Used up · resumes');
-    const strip = panel('overview').querySelector('.workspace-strip') as HTMLElement;
-    expect(strip.querySelectorAll('.strip-bar[role="progressbar"]').length).toBe(3);
-    expect(strip.textContent).toContain('375K');
+    const card = page().querySelector('.allowance-card') as HTMLElement;
+    expect(card.querySelectorAll('.meter__bar[role="progressbar"]').length).toBe(3);
+    const value = card.querySelector('.meter__value') as HTMLElement;
+    expect(value.textContent).toContain('375K');
+    expect(value.textContent).toContain('of 1.5M');
+    // The short form never hides the exact count.
+    expect(value.title).toBe('375,000 of 1,500,000');
+    expect(card.querySelector('.meter__bar')?.getAttribute('aria-valuetext')).toBe('375,000 of 1,500,000');
     expect(component.forecast()?.series.length).toBe(2);
   });
 
-  it('edits intervals in the schedule panel and keeps allowances for instance admins', async () => {
-    component.openSchedule();
+  it('shortens large numbers and names intervals in their largest exact unit', () => {
+    expect([0, 3000, 99_999, 375_000, 1_820_000, 2_500_000_000].map(value => component.compactNumber(value)))
+      .toEqual(['0', '3,000', '99,999', '375K', '1.82M', '2.5B']);
+    expect([45, 60, 300, 5400, 7200, 86_400].map(value => component.formatInterval(value)))
+      .toEqual(['45 seconds', '1 minute', '5 minutes', '90 minutes', '2 hours', '1 day']);
+  });
+
+  it('says that the interval is not known yet before the first calculation', () => {
+    current.set({
+      ...workspace,
+      allowances: {...workspace.allowances, computed_at: undefined, checks_per_cycle: 0, used_checks: 0, used_scrapes: 0, scrapes_exhausted: false, scrapes_per_cycle: 0},
+    });
     fixture.detectChanges();
-    await fixture.whenStable();
-    const sheet = document.querySelector('.workspace-schedule-sheet') as HTMLElement;
-    expect(sheet).not.toBeNull();
+    const [checks] = component.allowanceMeters();
+    expect(checks.schedule).toBe('Automatic · interval not calculated yet');
+    // Nothing runs yet, so there is nothing to promise or to draw.
+    expect(checks.outlook).toBe('');
+    expect(page().querySelector('app-allowance-forecast-chart')).toBeNull();
+    expect(page().querySelector('.forecast-card')?.textContent).toContain('Appears here once checks or scrapes use the allowance.');
+  });
+
+  it('marks the days both allowances run out without overlapping labels', () => {
+    jasmine.clock().install();
+    try {
+      jasmine.clock().mockDate(new Date('2026-11-16T00:00:00Z'));
+      current.set({
+        ...workspace,
+        allowances: {
+          ...workspace.allowances,
+          scrapes_exhausted: false,
+          used_scrapes: 2500,
+          checks_run_out_at: '2026-11-22T12:00:00Z',
+          scrapes_run_out_at: '2026-11-21T12:00:00Z',
+        },
+      });
+      fixture.detectChanges();
+      const labels = Array.from(page().querySelectorAll<SVGTextElement>('.forecast-run-out-label'));
+      expect(labels.map(label => label.textContent)).toEqual(['11/21', '11/22']);
+      expect(labels[0].getBoundingClientRect().right).toBeLessThan(labels[1].getBoundingClientRect().left);
+      expect(page().querySelector('.allowance-card')?.textContent).toContain('Runs out Nov 22, 2026');
+    } finally {
+      jasmine.clock().uninstall();
+    }
+  });
+
+  it('counts the days to the reset in calendar days', () => {
+    jasmine.clock().install();
+    try {
+      const end = new Date(workspace.allowances.period_end);
+      const at = (day: number, hour: number) => new Date(end.getFullYear(), end.getMonth(), end.getDate() + day, hour);
+      jasmine.clock().mockDate(at(-1, 0));
+      current.set({...workspace});
+      expect(component.periodDaysLeft()).toBe(1);
+      jasmine.clock().mockDate(at(0, 0));
+      current.set({...workspace});
+      expect(component.periodDaysLeft()).toBe(0);
+    } finally {
+      jasmine.clock().uninstall();
+    }
+  });
+
+  it('edits intervals in the schedule panel and keeps allowances for instance admins', async () => {
+    const sheet = await openSheet();
     expect(sheet.querySelectorAll('.schedule-block').length).toBe(2);
     // Only instance administrators may change a workspace's allowances.
     expect(sheet.querySelector('.allowance-admin')).toBeNull();
+    expect(footerButton().textContent?.trim()).toBe('Close');
 
     component.cadenceDrafts.checks = {mode: 'fixed', value: 10, unit: 'minutes'};
-    component.closeSchedule();
+    component.allowanceChecks = 5;
+    component.scheduleOpen.set(true);
+    fixture.componentRef.changeDetectorRef.markForCheck();
+    await settle();
+    expect(footerButton().textContent?.trim()).toBe('Cancel');
+    footerButton().click();
+    await settle();
+    expect(document.body.textContent).toContain('Discard your changes?');
+    Array.from(document.querySelectorAll<HTMLButtonElement>('.app-dialog-panel button')).find(button => button.textContent!.trim() === 'Discard')!.click();
     expect(component.scheduleOpen()).toBeFalse();
-    expect(component.cadenceDrafts.checks.mode).toBe('automatic');
+
+    component.openSchedule();
+    expect(component.cadenceChanged()).toBeFalse();
+    expect(component.allowancesChanged()).toBeFalse();
+  });
+
+  it('describes the automatic schedule only while it applies', async () => {
+    const sheet = await openSheet();
+    const block = sheet.querySelector('.schedule-block') as HTMLElement;
+    expect(block.textContent).toContain('Each proxy is checked every 1.5 hours.');
+    modeButton(block, 'Fixed').click();
+    await settle();
+    expect(block.textContent).not.toContain('Each proxy is checked every 1.5 hours.');
+  });
+
+  it('accepts parts of an hour, but only whole minutes', () => {
+    component.cadenceDrafts.checks = {mode: 'fixed', value: 1.5, unit: 'hours'};
+    expect(component.cadenceDraftSeconds('checks')).toBe(5400);
+    expect(component.cadenceError('checks')).toBeNull();
+    component.cadenceDrafts.checks = {mode: 'fixed', value: 10.5, unit: 'minutes'};
+    expect(component.cadenceError('checks')).not.toBeNull();
+    component.saveCadence();
+    expect(http.updateWorkspaceCadence).not.toHaveBeenCalled();
   });
 
   it('only allows saving allowances after they change', () => {
@@ -422,18 +639,17 @@ describe('WorkspaceComponent', () => {
     await fixture.whenStable();
     // Drive the panel like a user: choose Fixed, then every 5 minutes for scrapes.
     const scrapes = document.querySelectorAll('.workspace-schedule-sheet .schedule-block')[1] as HTMLElement;
-    (Array.from(scrapes.querySelectorAll('.segmented button')) as HTMLButtonElement[])
-      .find(button => button.textContent?.includes('Fixed'))!.click();
+    modeButton(scrapes, 'Fixed').click();
     await settle();
     const value = scrapes.querySelector('input[type="number"]') as HTMLInputElement;
     value.value = '5';
     value.dispatchEvent(new Event('input'));
-    const unit = scrapes.querySelector('select') as HTMLSelectElement;
-    unit.value = 'minutes';
-    unit.dispatchEvent(new Event('change'));
+    (scrapes.querySelector('app-select button') as HTMLButtonElement).click();
+    await settle();
+    Array.from(document.querySelectorAll<HTMLElement>('hlm-select-item')).find(unit => unit.textContent?.trim() === 'minutes')!.click();
     await settle();
     expect(component.cadenceError('scrapes')).toContain('15 minutes');
-    expect(scrapes.querySelector('.inline-error')?.textContent).toContain('15 minutes');
+    expect(scrapes.querySelector('.field-error')?.textContent).toContain('15 minutes');
     expect(document.querySelector('.workspace-schedule-sheet .cadence-save')?.hasAttribute('disabled')).toBeTrue();
   });
 
@@ -451,9 +667,41 @@ describe('WorkspaceComponent', () => {
     expect(component.scheduleOpen()).toBeFalse();
   });
 
+  it('keeps unsaved allowances when the intervals are saved', () => {
+    http.updateWorkspaceCadence.and.callFake(() => {
+      current.set({...workspace, allowances: {...workspace.allowances, requested_check_interval_seconds: 7200}});
+      return of({check_interval_seconds: 7200, scrape_interval_seconds: 0, warnings: []});
+    });
+    component.openSchedule();
+    component.cadenceDrafts.checks = {mode: 'fixed', value: 2, unit: 'hours'};
+    component.allowanceChecks = 2_000_000;
+    component.saveCadence();
+    expect(component.scheduleOpen()).toBeTrue();
+    expect(component.cadenceChanged()).toBeFalse();
+    expect(component.allowanceChecks).toBe(2_000_000);
+  });
+
+  it('keeps unsaved intervals when the allowances are saved, and adapts the others to the allowance', () => {
+    http.updateWorkspaceAllowances.and.callFake((_, request) => {
+      current.set({
+        ...workspace,
+        subscription: {...workspace.subscription, unlimited_scrapes: true},
+        allowances: {...workspace.allowances, unlimited_scrapes: true},
+      });
+      return of({...request, workspace_id: workspace.id});
+    });
+    component.openSchedule();
+    component.cadenceDrafts.checks = {mode: 'fixed', value: 2, unit: 'hours'};
+    component.allowanceUnlimitedScrapes = true;
+    component.saveAllowances();
+    expect(component.allowancesChanged()).toBeFalse();
+    expect(component.cadenceDrafts.checks).toEqual({mode: 'fixed', value: 2, unit: 'hours'});
+    // Without a limit there is no automatic interval.
+    expect(component.cadenceDrafts.scrapes).toEqual({mode: 'fixed', value: 1, unit: 'hours'});
+  });
+
   it('requires a fixed interval for a workspace without a monthly limit', async () => {
-    const service = TestBed.inject(WorkspaceService);
-    (service.current as ReturnType<typeof signal<Workspace | null>>).set({
+    current.set({
       ...workspace,
       subscription: {...workspace.subscription, unlimited_checks: true},
       allowances: {
@@ -465,7 +713,7 @@ describe('WorkspaceComponent', () => {
         check_interval_seconds: 3600,
       },
     });
-    component.syncCurrentWorkspace();
+    component.openSchedule();
     fixture.detectChanges();
 
     const [checks] = component.allowanceMeters();
@@ -475,25 +723,21 @@ describe('WorkspaceComponent', () => {
     // The editor starts on the hourly interval and offers to save it.
     expect(component.cadenceDrafts.checks).toEqual({mode: 'fixed', value: 1, unit: 'hours'});
     expect(component.cadenceChanged()).toBeTrue();
-    const cell = panel('overview').querySelector('.strip-cell') as HTMLElement;
-    expect(cell.querySelector('.strip-bar')).toBeNull();
+    const meter = page().querySelector('.meter') as HTMLElement;
+    expect(meter.textContent).toContain('no limit');
+    expect(meter.querySelector('.meter__bar')).toBeNull();
     // Only metrics with a monthly limit are forecast.
     expect(component.forecast()?.series.map(series => series.id)).toEqual(['scrapes']);
-    expect(panel('overview').querySelector('.forecast-card .allowance-warning')?.textContent).toContain('Until you choose an interval');
-    component.openSchedule();
-    fixture.detectChanges();
+    expect(page().querySelector('.allowance-card .card-warning')?.textContent).toContain('Until you choose an interval');
     await fixture.whenStable();
     const block = document.querySelector('.workspace-schedule-sheet .schedule-block') as HTMLElement;
     expect(block.querySelector('.allowance-tag--unlimited')?.textContent).toContain('No limit');
-    const automatic = Array.from(block.querySelectorAll('.segmented button') as NodeListOf<HTMLButtonElement>)
-      .find(button => button.textContent?.includes('Automatic'))!;
-    expect(automatic.disabled).toBeTrue();
+    expect(modeButton(block, 'Automatic').disabled).toBeTrue();
     // No allowance, so no over-allowance warning even at the fastest interval.
     component.cadenceDrafts.checks = {mode: 'fixed', value: 1, unit: 'minutes'};
     expect(component.cadenceWarning('checks')).toBeNull();
     component.cadenceDrafts.checks = {mode: 'automatic', value: 1, unit: 'hours'};
     expect(component.cadenceError('checks')).toContain('choose a fixed interval');
-
   });
 
   it('reloads usage in the background without discarding interval drafts', () => {
@@ -518,44 +762,15 @@ describe('WorkspaceComponent', () => {
     }
   });
 
-  it('keeps the workspace tab strip at the compact global-tab height', () => {
-    const list = fixture.nativeElement.querySelector('[role="tablist"]') as HTMLElement;
-    const rootFontSize = parseFloat(getComputedStyle(document.documentElement).fontSize);
-    expect(list.getBoundingClientRect().height).toBeGreaterThan(0);
-    // Phone and touch layouts raise every trigger to a 44px target; the list adds 3px padding and a border.
-    const touch = matchMedia('(pointer: coarse), (max-width: 48rem)').matches;
-    const limit = touch ? 2.75 * rootFontSize + 8 : 2.25 * rootFontSize;
-    expect(list.getBoundingClientRect().height).toBeLessThanOrEqual(limit + 0.5);
-  });
-
-  it('supports keyboard selection and links each tab to its panel', async () => {
-    const overview = fixture.nativeElement.querySelector('#brn-tabs-label-workspace-overview') as HTMLButtonElement;
-    overview.focus();
-    overview.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowRight', keyCode: 39, bubbles: true}));
-    await fixture.whenStable();
-    fixture.detectChanges();
-    const members = fixture.nativeElement.querySelector('#brn-tabs-label-workspace-members') as HTMLButtonElement;
-    expect(members.getAttribute('aria-selected')).toBe('true');
-    expect(members.getAttribute('aria-controls')).toBe(panel('members').id);
-    expect(panel('members').hidden).toBeFalse();
-    expect(panel('overview').hidden).toBeTrue();
-  });
-
   it('lists pending invitations and opens them in the panel', async () => {
-    const invitation = {
-      id: 5, workspace_id: workspace.id, workspace_name: workspace.name, invitee_user_id: 9,
-      invitee_email: 'pending@example.test', inviter_user_id: owner.user_id, inviter_email: owner.email,
-      role: 'viewer' as const, billing_admin: false, notification_status: 'failed' as const,
-      expires_at: '2026-11-20T00:00:00Z', created_at: '2026-11-13T00:00:00Z', updated_at: '2026-11-13T00:00:00Z',
-    };
-    component.invitations.set([invitation]);
-    component.invitationEdits[invitation.id] = {role: 'viewer', billing_admin: false};
-    showMembers();
+    component.invitations.set([pending]);
+    component.invitationEdits[pending.id] = {role: 'viewer', billing_admin: false};
+    show('members');
     const row = fixture.nativeElement.querySelector('button[aria-label="Change invitation for pending@example.test"]') as HTMLButtonElement;
     expect(row.textContent).toContain('Email not sent');
     row.click();
     await settle();
-    expect(component.panelInvitation()).toEqual(invitation);
+    expect(component.panelInvitation()).toEqual(pending);
     expect(document.querySelector('.workspace-access-sheet button[aria-label="Revoke invitation for pending@example.test"]')).not.toBeNull();
   });
   it('keeps an invitation draft when the panel is closed and reopened', () => {
@@ -567,14 +782,232 @@ describe('WorkspaceComponent', () => {
     expect(http.createWorkspaceInvitation).not.toHaveBeenCalled();
     expect(component.inviteEmail).toBe('draft@example.test');
   });
-  it('keeps rename and creation available in Settings for administrators', () => {
-    fixture.nativeElement.querySelector('#brn-tabs-label-workspace-settings').click();
-    fixture.detectChanges();
-    expect(panel('settings').hidden).toBeFalse();
-    expect(fixture.nativeElement.querySelector('#workspace-name')).not.toBeNull();
-    fixture.nativeElement.querySelector('.create-card .disclosure').click();
-    fixture.detectChanges();
-    expect(fixture.nativeElement.querySelector('#new-workspace-name')).not.toBeNull();
+  it('renames the workspace from the save bar and only offers it after a change', async () => {
+    show('general');
+    expect(page().querySelector('.save-bar')).toBeNull();
+    await type('#workspace-name', '  Staging ');
+    expect(component.hasUnsavedChanges()).toBeTrue();
+    buttonNamed('Discard').click();
+    await settle();
+    expect(component.hasUnsavedChanges()).toBeFalse();
+    expect((page().querySelector('#workspace-name') as HTMLInputElement).value).toBe('Production');
+
+    await type('#workspace-name', '   ');
+    expect(page().querySelector('.save-bar')?.textContent).toContain('Enter a name to save.');
+    buttonNamed('Save changes').click();
+    expect(http.renameWorkspace).not.toHaveBeenCalled();
+
+    await type('#workspace-name', '  Staging ');
+    buttonNamed('Save changes').click();
+    await settle();
+    expect(http.renameWorkspace).toHaveBeenCalledOnceWith(workspace.id, 'Staging');
+    expect(notification.showSuccess).toHaveBeenCalledWith('Workspace renamed');
+    expect(page().querySelector('.save-bar')).toBeNull();
+  });
+
+  it('creates another workspace from a dialog and switches to it', async () => {
+    const service = TestBed.inject(WorkspaceService);
+    const switchTo = spyOn(service, 'switchTo').and.returnValue(of(undefined));
+    const created = new Subject<Workspace>();
+    http.createWorkspace.and.returnValue(created);
+    show('general');
+    buttonNamed('New workspace').click();
+    await settle();
+    const form = document.querySelector('#create-workspace-form') as HTMLFormElement;
+    form.requestSubmit();
+    await settle();
+    expect(document.querySelector('#new-workspace-error')?.textContent).toContain('Enter a name.');
+    expect(http.createWorkspace).not.toHaveBeenCalled();
+
+    component.newWorkspaceName = ' Research ';
+    form.requestSubmit();
+    await settle();
+    expect(http.createWorkspace).toHaveBeenCalledOnceWith('Research');
+    component.closeCreate();
+    expect(component.createOpen()).withContext('stays open while creating').toBeTrue();
+    created.next({...workspace, id: 18, name: 'Research'});
+    created.complete();
+    expect(switchTo).toHaveBeenCalledOnceWith(18);
+  });
+
+  describe('for each role', () => {
+    beforeEach(() => {
+      http.getWorkspaceMembers.and.returnValue(of([owner, {...operator, user_id: 3, email: 'admin@example.test', role: 'admin'}, operator]));
+      http.getWorkspaceInvitations.and.returnValue(of([pending, {...pending, id: 6, invitee_email: 'billing@example.test', billing_admin: true}]));
+      http.getWorkspaceInvitations.calls.reset();
+    });
+
+    it('lets a viewer look at every section without offering changes', async () => {
+      signInAs('viewer');
+      expect(buttonLabels()).toEqual([]);
+
+      show('members');
+      expect(rowLabels()).toEqual([]);
+      expect(page().querySelectorAll('.member-card .people-row').length).toBe(3);
+      expect(buttonLabels()).toEqual([]);
+      expect(page().querySelector('.pending-card')).toBeNull();
+      expect(http.getWorkspaceInvitations).not.toHaveBeenCalled();
+      await component.startInvite();
+      expect(component.accessPanel()).toBeNull();
+
+      show('general');
+      expect(page().querySelector('#workspace-name')).toBeNull();
+      expect(page().querySelector('.identity-card')?.textContent).toContain('Production');
+      expect(buttonLabels()).toEqual(['New workspace']);
+      component.nameDraft = 'Renamed';
+      expect(component.hasUnsavedChanges()).toBeFalse();
+      component.renameWorkspace();
+      expect(http.renameWorkspace).not.toHaveBeenCalled();
+    });
+
+    it('lets an operator change the schedule only', () => {
+      signInAs('operator');
+      expect(buttonLabels()).toEqual(['Adjust schedule']);
+      show('members');
+      expect(rowLabels()).toEqual([]);
+      expect(page().querySelector('.pending-card')).toBeNull();
+      show('general');
+      expect(page().querySelector('#workspace-name')).toBeNull();
+    });
+
+    it('lets an admin manage operators, viewers and the name, but not billing', async () => {
+      signInAs('admin');
+      expect(buttonLabels()).toEqual(['Adjust schedule']);
+
+      show('members');
+      expect(rowLabels()).toEqual(['Change access for operator@example.test', 'Change invitation for pending@example.test']);
+      buttonNamed('Invite member').click();
+      await settle();
+      expect(rolesOffered()).toEqual(['Operator', 'Viewer']);
+      expect(document.querySelector('.workspace-access-sheet hlm-switch')).toBeNull();
+      component.closeAccessPanel();
+
+      show('general');
+      expect(page().querySelector('#workspace-name')).not.toBeNull();
+    });
+
+    it('lets an owner manage everybody and billing access', async () => {
+      signInAs('owner');
+      expect(buttonLabels()).toEqual(['Adjust schedule']);
+
+      show('members');
+      expect(rowLabels()).toEqual([
+        'Change access for admin@example.test',
+        'Change access for operator@example.test',
+        'Change invitation for billing@example.test',
+        'Change invitation for pending@example.test',
+      ]);
+      buttonNamed('Invite member').click();
+      await settle();
+      expect(rolesOffered()).toEqual(['Admin', 'Operator', 'Viewer']);
+      expect(document.querySelector('.workspace-access-sheet hlm-switch')).not.toBeNull();
+      component.closeAccessPanel();
+
+      show('general');
+      expect(page().querySelector('#workspace-name')).not.toBeNull();
+    });
+  });
+
+  describe('on its routes', () => {
+    let harness: RouterTestingHarness;
+
+    beforeEach(async () => {
+      TestBed.resetTestingModule();
+      await TestBed.configureTestingModule({
+        providers: [
+          ...providers,
+          provideRouter([{matcher: workspaceSection, component: WorkspaceComponent, canDeactivate: [unsavedChangesGuard]}]),
+        ],
+      }).compileComponents();
+      http.getWorkspaceMembers.calls.reset();
+      harness = await RouterTestingHarness.create();
+    });
+
+    it('takes the section from the URL and keeps the loaded workspace between sections', async () => {
+      component = await harness.navigateByUrl('/workspace', WorkspaceComponent);
+      expect(component.section()).toBe('usage');
+      for (const [url, title] of [['/workspace/members', 'Members'], ['/workspace/settings', 'General'], ['/workspace', 'Usage']]) {
+        expect(await harness.navigateByUrl(url, WorkspaceComponent)).withContext(url).toBe(component);
+        expect(harness.routeNativeElement?.querySelector('h1')?.textContent).withContext(url).toBe(title);
+      }
+      expect(http.getWorkspaceMembers).toHaveBeenCalledTimes(1);
+    });
+
+    it('opens a section directly from its URL', async () => {
+      component = await harness.navigateByUrl('/workspace/settings', WorkspaceComponent);
+      expect(component.section()).toBe('general');
+      expect(harness.routeNativeElement?.querySelector('#workspace-name')).not.toBeNull();
+    });
+
+    it('opens the schedule for ?schedule once, and removes it from the URL', async () => {
+      const router = TestBed.inject(Router);
+      component = await harness.navigateByUrl('/workspace?schedule', WorkspaceComponent);
+      await waitUntil(() => router.url === '/workspace');
+      expect(component.scheduleOpen()).toBeTrue();
+
+      component.closeSchedule();
+      await harness.navigateByUrl('/workspace?schedule', WorkspaceComponent);
+      await waitUntil(() => router.url === '/workspace');
+      expect(component.scheduleOpen()).withContext('from the page itself').toBeTrue();
+    });
+
+    it('waits for the workspace before it opens the schedule for ?schedule', async () => {
+      current.set(null);
+      component = await harness.navigateByUrl('/workspace?schedule', WorkspaceComponent);
+      expect(component.scheduleOpen()).toBeFalse();
+      current.set({...workspace, allowances: {...workspace.allowances, requested_check_interval_seconds: 600}});
+      TestBed.inject(ApplicationRef).tick();
+      expect(component.scheduleOpen()).toBeTrue();
+      expect(component.cadenceDrafts.checks).toEqual({mode: 'fixed', value: 10, unit: 'minutes'});
+    });
+
+    it('does not open the schedule for a viewer', async () => {
+      canOperate.set(false);
+      component = await harness.navigateByUrl('/workspace?schedule', WorkspaceComponent);
+      await waitUntil(() => TestBed.inject(Router).url === '/workspace');
+      expect(component.scheduleOpen()).toBeFalse();
+    });
+
+    it('opens the invitation panel after navigating to Members', async () => {
+      component = await harness.navigateByUrl('/workspace', WorkspaceComponent);
+      await component.startInvite();
+      expect(TestBed.inject(Router).url).toBe('/workspace/members');
+      expect(component.section()).toBe('members');
+      expect(component.accessPanel()).toEqual({kind: 'invite'});
+      TestBed.inject(ApplicationRef).tick();
+      expect(document.querySelector('.workspace-access-sheet #workspace-invite-email')).not.toBeNull();
+
+      component.memberSearch.set('operator');
+      await harness.navigateByUrl('/workspace/settings', WorkspaceComponent);
+      expect(component.memberSearch()).toBe('');
+    });
+
+    it('asks before a changed name is lost and stays on General when the user keeps it', async () => {
+      const unsaved = TestBed.inject(UnsavedChangesService);
+      component = await harness.navigateByUrl('/workspace/settings', WorkspaceComponent);
+      const loggedIn = UserService.isLoggedIn();
+      UserService.setLoggedIn(true);
+      try {
+        component.nameDraft = 'Staging';
+        const kept = component.startInvite();
+        await waitUntil(() => unsaved.asking());
+        unsaved.resolve(false);
+        await kept;
+        expect(component.section()).toBe('general');
+        expect(component.accessPanel()).toBeNull();
+        expect(component.nameDraft).toBe('Staging');
+
+        const discarded = component.startInvite();
+        await waitUntil(() => unsaved.asking());
+        unsaved.resolve(true);
+        await discarded;
+        expect(component.section()).toBe('members');
+        expect(component.accessPanel()).toEqual({kind: 'invite'});
+        expect(component.nameDraft).toBeNull();
+      } finally {
+        UserService.setLoggedIn(loggedIn);
+      }
+    });
   });
 
   /** Runs change detection for the fixture and the overlay views attached to the application. */
@@ -583,13 +1016,78 @@ describe('WorkspaceComponent', () => {
     await fixture.whenStable();
   }
 
-  function panel(section: string): HTMLElement {
-    return fixture.nativeElement.querySelector('#brn-tabs-content-workspace-' + section);
+  function page(): HTMLElement {
+    return fixture.nativeElement;
   }
 
-  function showMembers(): void {
-    fixture.nativeElement.querySelector('#brn-tabs-label-workspace-members').click();
+  function show(section: WorkspaceSection): void {
+    component.section.set(section);
     fixture.detectChanges();
   }
 
+  async function openSheet(): Promise<HTMLElement> {
+    component.openSchedule();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    return document.querySelector('.workspace-schedule-sheet') as HTMLElement;
+  }
+
+  function modeButton(block: HTMLElement, name: 'Automatic' | 'Fixed'): HTMLButtonElement {
+    return Array.from(block.querySelectorAll<HTMLButtonElement>('.mode-switch button')).find(button => button.textContent?.trim() === name)!;
+  }
+
+  /** The button that closes the schedule panel. */
+  function footerButton(): HTMLButtonElement {
+    return Array.from(document.querySelectorAll<HTMLButtonElement>('.workspace-schedule-sheet button'))
+      .find(button => ['Cancel', 'Close'].includes(button.textContent!.trim()))!;
+  }
+
+  /** Renders the page again for a member with this role. */
+  function signInAs(role: WorkspaceRole): void {
+    isOwner.set(role === 'owner');
+    canAdminister.set(role === 'owner' || role === 'admin');
+    canOperate.set(role !== 'viewer');
+    current.set({...workspace, role});
+    fixture = TestBed.createComponent(WorkspaceComponent);
+    component = fixture.componentInstance;
+    fixture.detectChanges();
+  }
+
+  /** The page's buttons, without the member and invitation rows. */
+  function buttonLabels(): string[] {
+    return Array.from(page().querySelectorAll('button:not(.people-row)')).map(button => button.textContent!.trim());
+  }
+
+  function rowLabels(): string[] {
+    return Array.from(page().querySelectorAll('button.people-row')).map(row => row.getAttribute('aria-label')!);
+  }
+
+  function rolesOffered(): string[] {
+    return Array.from(document.querySelectorAll('.workspace-access-sheet .role-option strong')).map(role => role.textContent!);
+  }
+
+  function buttonNamed(name: string): HTMLButtonElement {
+    return Array.from(page().querySelectorAll('button')).find(button => button.textContent!.trim() === name)!;
+  }
+
+  function facts(card: HTMLElement): Record<string, string> {
+    return Object.fromEntries(Array.from(card.querySelectorAll('.plan-facts > div'))
+      .map(row => [row.querySelector('dt')!.textContent!.trim(), row.querySelector('dd')!.textContent!.trim()]));
+  }
+
+  async function type(selector: string, value: string): Promise<void> {
+    // The form registers a new field asynchronously.
+    await settle();
+    const input = page().querySelector(selector) as HTMLInputElement;
+    input.value = value;
+    input.dispatchEvent(new Event('input'));
+    await settle();
+  }
+
+  async function waitUntil(condition: () => boolean): Promise<void> {
+    for (let attempt = 0; attempt < 50 && !condition(); attempt++) {
+      await new Promise(resolve => setTimeout(resolve));
+    }
+    expect(condition()).toBeTrue();
+  }
 });

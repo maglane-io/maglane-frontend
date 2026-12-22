@@ -1,317 +1,159 @@
-<main class="account-page">
-  <section class="account-stage">
-    <header class="account-context">
-      <div class="account-context__copy">
-        <span class="context-icon"
-          ><i class="icon icon-user" aria-hidden="true"></i
-        ></span>
-        <h1>Account</h1>
+<section class="settings-stage">
+  <header class="settings-context"><h1>Account</h1></header>
+
+  <h2 class="sr-only">Sign-in and appearance</h2>
+  <section class="settings-card settings-list">
+    <div class="setting-row setting-row--switch">
+      <div class="setting-row__label"><h3>Email</h3></div>
+      <div class="setting-row__control"><span class="account-email">{{ email() }}</span></div>
+    </div>
+    <div class="setting-row setting-row--switch">
+      <div class="setting-row__label"><h3>Password</h3></div>
+      <div class="setting-row__control">
+        <button hlmBtn type="button" variant="outline" class="change-password" (click)="passwordDialogVisible.set(true)">
+          Change password
+        </button>
       </div>
-    </header>
-
-    <div class="account-grid">
-      <section
-        class="account-card password-card"
-        aria-labelledby="password-title"
-      >
-        <div class="card-heading">
-          <span class="card-icon"
-            ><i class="icon icon-key" aria-hidden="true"></i
-          ></span>
-          <div class="card-heading__copy">
-            <h2 id="password-title">Change your password</h2>
-          </div>
-        </div>
-
-        <form
-          [formGroup]="passwordForm"
-          (ngSubmit)="onSubmit()"
-          class="password-form"
-        >
-          <div class="field field--current">
-            <label for="oldPassword">Current password</label>
-            <app-password
-              inputId="oldPassword"
-              formControlName="oldPassword"
-              autocomplete="current-password"
-              placeholder="Enter current password"
-              class="password-input"
-            />
-            @if (
-              passwordForm.get("oldPassword")?.hasError("required") &&
-              passwordForm.get("oldPassword")?.touched
-            ) {
-              <small class="field-error">Current password is required.</small>
-            }
-          </div>
-
-          <div class="new-password-fields">
-            <div class="field">
-              <label for="newPassword">New password</label>
-              <app-password
-                inputId="newPassword"
-                formControlName="newPassword"
-                autocomplete="new-password"
-                placeholder="Choose a new password"
-                class="password-input"
-              />
-              @if (
-                passwordForm.get("newPassword")?.hasError("required") &&
-                passwordForm.get("newPassword")?.touched
-              ) {
-                <small class="field-error">New password is required.</small>
-              }
-            </div>
-
-            <div class="field">
-              <label for="newPasswordCheck">Repeat new password</label>
-              <app-password
-                inputId="newPasswordCheck"
-                formControlName="newPasswordCheck"
-                autocomplete="new-password"
-                placeholder="Repeat the new password"
-                class="password-input"
-              />
-              @if (
-                passwordForm.hasError("passwordsMismatch") &&
-                passwordForm.get("newPasswordCheck")?.touched
-              ) {
-                <small class="field-error">Passwords do not match.</small>
-              }
-            </div>
-          </div>
-
-          <div class="password-feedback" aria-live="polite">
-            <div class="password-feedback__heading">
-              <span>New password checklist</span>
-              <strong
-                >{{ metPasswordRequirementCount }} of
-                {{ passwordRequirements.length }}</strong
-              >
-            </div>
-            <div class="requirement-rail">
-              @for (
-                requirement of passwordRequirements;
-                track requirement;
-                let index = $index
-              ) {
-                <span
-                  class="requirement"
-                  [class.is-met]="passwordRequirementMet(index)"
-                >
-                  <i
-                    [class]="
-                      passwordRequirementMet(index)
-                        ? 'icon icon-check'
-                        : 'icon icon-circle'
-                    "
-                    aria-hidden="true"
-                  ></i>
-                  {{ requirement }}
-                </span>
-              }
-            </div>
-          </div>
-
-          <div class="form-action">
-            <div class="form-state">
-              <span
-                [class.is-ready]="passwordForm.valid"
-                aria-hidden="true"
-              ></span>
-              <p>
-                {{
-                  passwordForm.valid
-                    ? "Ready to save"
-                    : "Complete every field to continue"
-                }}
-              </p>
-            </div>
-            <button
-              type="submit"
-              class="button button--primary"
-              [disabled]="passwordForm.invalid"
-            >
-              <i class="icon icon-check" aria-hidden="true"></i>
-              Save password
-            </button>
-          </div>
-        </form>
-      </section>
-
-      <section
-        class="account-card appearance-card"
-        aria-labelledby="appearance-title"
-      >
-        <div class="card-heading">
-          <span class="card-icon"
-            ><i class="icon icon-palette" aria-hidden="true"></i
-          ></span>
-          <div class="card-heading__copy">
-            <h2 id="appearance-title">Accent color</h2>
-            <p>
-              The accent follows you across settings, controls, charts, and
-              status highlights.
-            </p>
-          </div>
-        </div>
-
-        <div class="theme-accordion" role="group" aria-label="Interface color">
-          @for (theme of themes; track theme) {
-            <button
-              type="button"
-              class="theme-choice"
-              [class.is-active]="currentTheme() === theme"
-              (click)="setTheme(theme)"
-              [attr.aria-pressed]="currentTheme() === theme"
-            >
-              <span
-                class="theme-choice__swatch"
-                [style.--swatch-color]="colorFor(theme)"
-              ></span>
-              <span class="theme-choice__copy">
-                <strong>{{ labelFor(theme) }}</strong>
-                <small>{{
-                  currentTheme() === theme ? "In use" : "Preview"
-                }}</small>
-              </span>
-              <i class="icon icon-check" aria-hidden="true"></i>
-            </button>
-          }
-        </div>
-
-        <div class="appearance-note">
-          <i class="icon icon-monitor" aria-hidden="true"></i>
-          <span
-            >Your choice is saved in this browser and takes effect
-            immediately.</span
-          >
-        </div>
-      </section>
-
-      <section class="account-card danger-card" aria-labelledby="danger-title">
-        <div class="card-heading">
-          <span class="card-icon card-icon--danger"
-            ><i class="icon icon-trash" aria-hidden="true"></i
-          ></span>
-          <div class="card-heading__copy">
-            <h2 id="danger-title">Delete your account</h2>
-            <p>
-              Permanently remove your login and personal account data from this
-              Maglane instance.
-            </p>
-          </div>
-        </div>
-
-        <div class="danger-boundary" aria-hidden="true">
-          <span><i class="icon icon-user"></i></span>
-          <i class="icon icon-arrow-right"></i>
-          <span class="danger-boundary__end"><i class="icon icon-x"></i></span>
-        </div>
-
-        <ul class="consequence-list">
-          <li>
-            <i class="icon icon-x" aria-hidden="true"></i
-            ><span>You will lose access to this account immediately.</span>
-          </li>
-          <li>
-            <i class="icon icon-x" aria-hidden="true"></i
-            ><span>Maglane cannot restore the account after deletion.</span>
-          </li>
-          <li>
-            <i class="icon icon-info" aria-hidden="true"></i
-            ><span>Transfer ownership of shared workspaces first.</span>
-          </li>
-        </ul>
-
-        <div class="danger-action">
-          <span>This cannot be undone.</span>
+    </div>
+    <div class="setting-row">
+      <div class="setting-row__label">
+        <h3 id="accent-label">Accent color</h3>
+        <p class="row-desc">Saved in this browser.</p>
+      </div>
+      <div class="setting-row__control theme-choices" role="group" aria-labelledby="accent-label">
+        @for (theme of themes; track theme) {
           <button
             type="button"
-            class="button button--danger"
-            (click)="openDeleteDialog()"
+            class="theme-swatch"
+            [attr.aria-pressed]="currentTheme() === theme"
+            (click)="setTheme(theme)"
           >
-            <i class="icon icon-trash" aria-hidden="true"></i>
-            Delete account
+            <span class="theme-swatch__color" [style.background-color]="colorFor(theme)" aria-hidden="true">
+              @if (currentTheme() === theme) {
+                <i class="icon icon-check"></i>
+              }
+            </span>
+            {{ labelFor(theme) }}
           </button>
-        </div>
-      </section>
-    </div>
-  </section>
-</main>
-
-<app-dialog
-  [visible]="deleteDialogVisible"
-  (visibleChange)="deleteDialogVisible = $event"
-  styleClass="account-danger-dialog"
-  (onHide)="onDeleteDialogHide()"
-  [panelStyle]="{ width: '32rem' }"
->
-  <ng-template #dialogHeader>
-    <div class="dialog-heading">
-      <span class="dialog-icon"
-        ><i class="icon icon-triangle-alert" aria-hidden="true"></i
-      ></span>
-      <div>
-        <span>Permanent action</span>
-        <strong>Confirm account deletion</strong>
+        }
       </div>
     </div>
-  </ng-template>
+  </section>
 
-  <form
-    [formGroup]="deleteAccountForm"
-    (ngSubmit)="onDeleteAccount()"
-    class="delete-form"
-  >
-    <p class="dialog-copy">
-      Enter your password to confirm. Maglane will delete the account and sign
-      you out.
-    </p>
+  <section class="settings-card settings-list settings-card--danger">
+    <div class="setting-row">
+      <div class="setting-row__label">
+        <h3>Delete account</h3>
+        <p class="row-desc">Permanently deletes your login and your personal workspace.</p>
+      </div>
+      <div class="setting-row__control">
+        <button hlmBtn type="button" variant="outline" class="button--danger delete-account" (click)="deleteDialogVisible.set(true)">
+          Delete account
+        </button>
+      </div>
+    </div>
+  </section>
+</section>
 
+<app-dialog
+  header="Change password"
+  [visible]="passwordDialogVisible()"
+  (visibleChange)="passwordDialogVisible.set($event)"
+  (onHide)="onPasswordDialogHide()"
+  [closable]="!changingPassword()"
+  [panelStyle]="{width: '26rem'}"
+>
+  <form id="change-password-form" class="dialog-form" [formGroup]="passwordForm" (ngSubmit)="onSubmit()">
+    <p>You will have to sign in again on all devices.</p>
     <div class="field">
-      <label for="deletePassword">Current password</label>
-      <app-password
-        inputId="deletePassword"
-        formControlName="password"
-        autocomplete="current-password"
-        placeholder="Enter current password"
-        class="password-input password-input--danger"
-      />
-      @if (
-        deleteAccountForm.get("password")?.hasError("required") &&
-        deleteAccountForm.get("password")?.touched
-      ) {
-        <small class="field-error">Password is required.</small>
+      <label class="field-label" for="oldPassword">Current password</label>
+      @let oldPassword = passwordForm.controls["oldPassword"];
+      @let oldPasswordInvalid = oldPassword.touched && oldPassword.invalid;
+      <app-password inputId="oldPassword" formControlName="oldPassword" autocomplete="current-password"
+        [invalid]="oldPasswordInvalid" [describedBy]="oldPasswordInvalid ? 'oldPasswordError' : null" />
+      @if (oldPasswordInvalid) {
+        <p id="oldPasswordError" class="field-error" role="alert">{{ oldPassword.hasError("wrong") ? "This is not your current password." : "Enter your current password." }}</p>
       }
     </div>
 
-    <div class="dialog-warning">
-      <i class="icon icon-lock" aria-hidden="true"></i>
-      <span>There is no recovery period after deletion.</span>
+    <div class="field">
+      <label class="field-label" for="newPassword">New password</label>
+      @let newPassword = passwordForm.controls["newPassword"];
+      <app-password inputId="newPassword" formControlName="newPassword" autocomplete="new-password"
+        [invalid]="newPassword.touched && newPassword.invalid" describedBy="newPasswordHelp" />
+      <div id="newPasswordHelp">
+        @if (newPassword.value) {
+          <ul class="requirements" aria-label="Password requirements">
+            @for (requirement of passwordRequirements; track requirement; let index = $index) {
+              @let met = passwordRequirementMet(index);
+              <li [class.is-met]="met" [class.is-missing]="!met && newPassword.touched">
+                <i [class]="'icon ' + (met ? 'icon-check' : 'icon-circle')" aria-hidden="true"></i>{{ requirement }}
+                <span class="sr-only">{{ met ? "Met" : "Not met" }}</span>
+              </li>
+            }
+          </ul>
+        } @else if (newPassword.touched) {
+          <p class="field-error">Enter a new password.</p>
+        }
+      </div>
     </div>
 
-    <div class="dialog-actions">
-      <button
-        type="button"
-        class="button button--quiet"
-        (click)="closeDeleteDialog()"
-      >
-        Cancel
-      </button>
-      <button
-        type="submit"
-        class="button button--danger"
-        [disabled]="deleteAccountForm.invalid || deletingAccount"
-      >
-        @if (deletingAccount) {
-          <i class="icon icon-spin icon-loader-circle" aria-hidden="true"></i>
-          Deleting account
-        } @else {
-          <i class="icon icon-trash" aria-hidden="true"></i>
-          Delete account
-        }
-      </button>
+    <div class="field">
+      <label class="field-label" for="newPasswordCheck">Repeat new password</label>
+      @let repeated = passwordForm.controls["newPasswordCheck"];
+      @let repeatedInvalid = repeated.touched && (repeated.invalid || passwordForm.hasError("passwordsMismatch"));
+      <app-password inputId="newPasswordCheck" formControlName="newPasswordCheck" autocomplete="new-password"
+        [invalid]="repeatedInvalid" [describedBy]="repeatedInvalid ? 'newPasswordCheckError' : null" />
+      @if (repeatedInvalid) {
+        <p id="newPasswordCheckError" class="field-error">{{ repeated.value ? "Passwords do not match." : "Repeat the new password." }}</p>
+      }
     </div>
+    @if (passwordError(); as error) {
+      <p class="field-error" role="alert">{{ error }}</p>
+    }
   </form>
+  <ng-template #dialogFooter>
+    <button hlmBtn type="button" variant="outline" [disabled]="changingPassword()" (click)="passwordDialogVisible.set(false)">Cancel</button>
+    <button hlmBtn type="submit" form="change-password-form" class="save-button" [disabled]="changingPassword()">
+      {{ changingPassword() ? "Changing…" : "Change password" }}
+    </button>
+  </ng-template>
+</app-dialog>
+
+<app-dialog
+  header="Delete account?"
+  [visible]="deleteDialogVisible()"
+  (visibleChange)="deleteDialogVisible.set($event)"
+  (onHide)="onDeleteDialogHide()"
+  [closable]="!deletingAccount()"
+  [panelStyle]="{width: '28rem'}"
+>
+  <form id="delete-account-form" class="dialog-form" [formGroup]="deleteAccountForm" (ngSubmit)="onDeleteAccount()">
+    <p>
+      <strong>{{ email() }}</strong> and your personal workspace are deleted permanently, with all its proxies, sources, rotating
+      proxies and history.
+    </p>
+    @if (otherOwnedWorkspaces(); as names) {
+      <p><strong>{{ names }}</strong> must have a second owner first. Invite one under Members.</p>
+    }
+    <div class="field">
+      <label class="field-label" for="deletePassword">Enter your password to confirm</label>
+      @let deletePassword = deleteAccountForm.controls["password"];
+      @let deletePasswordInvalid = deletePassword.touched && deletePassword.invalid;
+      <app-password inputId="deletePassword" formControlName="password" autocomplete="current-password"
+        [invalid]="deletePasswordInvalid" [describedBy]="deletePasswordInvalid ? 'deletePasswordError' : null" />
+      @if (deletePasswordInvalid) {
+        <p id="deletePasswordError" class="field-error">Enter your password.</p>
+      }
+    </div>
+    @if (deleteError(); as error) {
+      <p class="field-error" role="alert">{{ error }}</p>
+    }
+  </form>
+  <ng-template #dialogFooter>
+    <button hlmBtn type="button" variant="outline" [disabled]="deletingAccount()" (click)="deleteDialogVisible.set(false)">Cancel</button>
+    <button hlmBtn type="submit" form="delete-account-form" variant="destructive" [disabled]="deletingAccount()">
+      {{ deletingAccount() ? "Deleting…" : "Delete account" }}
+    </button>
+  </ng-template>
 </app-dialog>

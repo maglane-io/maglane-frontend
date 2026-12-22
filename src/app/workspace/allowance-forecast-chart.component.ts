@@ -32,9 +32,10 @@ export interface ForecastSeries {
 }
 
 const HEIGHT = 240;
-const PAD = {left: 46, top: 16, bottom: 26};
+const PAD = {left: 46, top: 26, bottom: 26};
 const Y_MAX = 110;
 const TICKS = [0, 25, 50, 75, 100];
+const SHORT_DATE: Intl.DateTimeFormatOptions = {day: '2-digit', month: '2-digit'};
 
 /**
  * Draws metered allowance use and its projection on one percentage scale, so
@@ -59,17 +60,19 @@ const TICKS = [0, 25, 50, 75, 100];
         <text class="forecast-axis" [attr.x]="tick.x" [attr.y]="height - 6" [attr.text-anchor]="tick.anchor">{{ tick.label }}</text>
       }
       <line class="forecast-today" [attr.x1]="nowX()" [attr.x2]="nowX()" [attr.y1]="padTop" [attr.y2]="height - padBottom" />
-      <text class="forecast-axis" [attr.x]="nowX() + 6" [attr.y]="padTop + 10">Today</text>
+      <text class="forecast-axis" [attr.x]="nowX()" [attr.y]="padTop - 8" text-anchor="middle">Today</text>
       <line class="forecast-limit" [attr.x1]="padLeft" [attr.x2]="plotRight()" [attr.y1]="limitY()" [attr.y2]="limitY()" />
-      <text class="forecast-limit-label" [attr.x]="padLeft + 6" [attr.y]="limitY() - 6">Allowance</text>
+      @if (limitLabelFits()) {
+        <text class="forecast-limit-label" [attr.x]="padLeft + 6" [attr.y]="limitY() - 6">Allowance</text>
+      }
       @for (line of lines(); track line.id) {
         <path class="forecast-used" [attr.d]="line.used" [attr.stroke]="line.color" />
         <path class="forecast-projected" [attr.d]="line.projected" [attr.stroke]="line.color" />
         <circle class="forecast-now" [attr.cx]="line.nowX" [attr.cy]="line.nowY" r="4.5" [attr.fill]="line.color" />
-        @if (line.runOut; as runOut) {
-          <circle class="forecast-run-out" [attr.cx]="runOut.x" [attr.cy]="limitY()" r="5" />
-          <text class="forecast-run-out-label" [attr.x]="runOut.x - 8" [attr.y]="limitY() - 8" text-anchor="end">{{ runOut.label }}</text>
-        }
+      }
+      @for (runOut of runOuts(); track runOut.id) {
+        <circle class="forecast-run-out" [attr.cx]="runOut.x" [attr.cy]="limitY()" r="5" />
+        <text class="forecast-run-out-label" [attr.x]="runOut.x" [attr.y]="limitY() - 9" [attr.text-anchor]="runOut.anchor">{{ runOut.label }}</text>
       }
       @for (label of endLabels(); track label.id) {
         <text class="forecast-end-label" [attr.x]="plotRight() + 8" [attr.y]="label.y">
@@ -81,16 +84,16 @@ const TICKS = [0, 25, 50, 75, 100];
   styles: [`
     :host { display: block; min-width: 0; width: 100%; }
     .forecast-svg { display: block; width: 100%; overflow: visible; }
-    .forecast-grid { stroke: rgba(255, 255, 255, 0.06); }
-    .forecast-axis { fill: rgba(255, 255, 255, 0.55); font-size: 11px; font-variant-numeric: tabular-nums; }
-    .forecast-today { stroke: rgba(255, 255, 255, 0.16); stroke-dasharray: 2 3; }
-    .forecast-limit { stroke: rgba(255, 255, 255, 0.45); stroke-width: 1.5; }
-    .forecast-limit-label, .forecast-end-label { fill: rgba(255, 255, 255, 0.78); font-size: 11px; }
+    .forecast-grid { stroke: var(--ui-chart-grid); }
+    .forecast-axis { fill: var(--ui-text-3); font-size: 11px; font-variant-numeric: tabular-nums; }
+    .forecast-today { stroke: var(--ui-line-strong); stroke-dasharray: 2 3; }
+    .forecast-limit { stroke: var(--ui-text-3); stroke-width: 1.5; }
+    .forecast-limit-label, .forecast-end-label { fill: var(--ui-text-2); font-size: 11px; }
     .forecast-end-label { font-size: 12px; }
     .forecast-used, .forecast-projected { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
     .forecast-projected { stroke-dasharray: 5 4; }
-    .forecast-now { stroke: var(--forecast-surface, #08080a); stroke-width: 2; }
-    .forecast-run-out { fill: var(--status-warn); stroke: var(--forecast-surface, #08080a); stroke-width: 2; }
+    .forecast-now { stroke: var(--ui-panel); stroke-width: 2; }
+    .forecast-run-out { fill: var(--status-warn); stroke: var(--ui-panel); stroke-width: 2; }
     .forecast-run-out-label { fill: var(--status-warn-fg); font-size: 11px; }
   `],
 })
@@ -129,12 +132,11 @@ export class AllowanceForecastChartComponent {
     const start = this.periodStart();
     const end = this.periodEnd();
     const count = this.width() > 460 ? 5 : 3;
-    const format = (time: number) => new Date(time).toLocaleDateString(this.locale, {month: 'short', day: 'numeric'});
     return Array.from({length: count}, (_, index) => {
       const time = start + ((end - start) * index) / (count - 1);
       return {
         x: this.x()(time),
-        label: format(index === count - 1 ? end - 1 : time),
+        label: this.shortDate(index === count - 1 ? end - 1 : time),
         anchor: index === 0 ? 'start' : index === count - 1 ? 'end' : 'middle',
       };
     });
@@ -153,13 +155,25 @@ export class AllowanceForecastChartComponent {
         projected: path(series.projected),
         nowX: x(last?.time ?? this.now()),
         nowY: this.y(last?.percent ?? 0),
-        runOut: series.runOutAt === null ? null : {
-          x: x(series.runOutAt),
-          label: `${this.series().length > 1 ? series.label + ' run out ' : 'Runs out '}${new Date(series.runOutAt).toLocaleDateString(this.locale, {month: 'short', day: 'numeric'})}`,
-        },
       };
     });
   });
+
+  /** The days an allowance runs out. Two dates point away from each other so they never overlap. */
+  readonly runOuts = computed(() => {
+    const x = this.x();
+    return this.series()
+      .flatMap(({id, runOutAt}) => runOutAt === null ? [] : [{id, runOutAt}])
+      .sort((left, right) => left.runOutAt - right.runOutAt)
+      .map(({id, runOutAt}, index, all) => ({
+        id,
+        x: x(runOutAt),
+        label: this.shortDate(runOutAt),
+        anchor: all.length === 1 ? 'middle' : index === 0 ? 'end' : 'start',
+      }));
+  });
+
+  readonly limitLabelFits = computed(() => this.runOuts().every(runOut => runOut.x > PAD.left + 110));
 
   /** Direct labels at the line ends, nudged apart so they never overlap. */
   readonly endLabels = computed(() => {
@@ -188,6 +202,10 @@ export class AllowanceForecastChartComponent {
     });
     return `Allowance used this period. ${parts.join('. ')}.`;
   });
+
+  private shortDate(time: number): string {
+    return new Date(time).toLocaleDateString(this.locale, SHORT_DATE);
+  }
 
   constructor() {
     const host = inject(ElementRef<HTMLElement>).nativeElement as HTMLElement;

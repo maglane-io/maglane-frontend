@@ -1,4 +1,5 @@
 import {HlmBadge} from '@spartan-ng/helm/badge';
+import {HlmButton} from '@spartan-ng/helm/button';
 import {HlmSkeleton} from '@spartan-ng/helm/skeleton';
 import {HlmTooltip} from '@spartan-ng/helm/tooltip';
 import {CommonModule, DatePipe, TitleCasePipe} from '@angular/common';
@@ -6,11 +7,14 @@ import {Component, computed, DestroyRef, effect, inject, OnInit, signal, untrack
 import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
 import {ActivatedRoute, Router} from '@angular/router';
 
+import {EMPTY, from} from 'rxjs';
 import {finalize, map, switchMap} from 'rxjs/operators';
 import {ROLE_DESCRIPTIONS, WorkspaceInvitation, WorkspaceInvitationAcceptance} from '../models/Workspace';
 import {NotificationService} from '../services/notification-service.service';
 import {WorkspaceInvitationService} from '../services/workspace-invitation.service';
 import {WorkspaceService} from '../services/workspace.service';
+import {calendarDaysUntil} from '../workspace/calendar-days';
+import {DialogComponent} from '../shared/ui/dialog.component';
 import {NotificationFocusService, parseNotificationTargetId} from '../shared/notification-focus.service';
 
 /** An invitation accepted on this visit. It keeps its row so the user can open the workspace from there. */
@@ -32,14 +36,13 @@ export interface InvitationExpiry {
   soon: boolean;
 }
 
-const DAY_MS = 24 * 60 * 60 * 1000;
 const EXPIRES_SOON_DAYS = 3;
 
 @Component({
   selector: 'app-workspace-invitations',
   standalone: true,
   providers: [NotificationFocusService],
-  imports: [HlmBadge, HlmSkeleton, HlmTooltip, CommonModule, DatePipe, TitleCasePipe],
+  imports: [DialogComponent, HlmBadge, HlmButton, HlmSkeleton, HlmTooltip, CommonModule, DatePipe, TitleCasePipe],
   templateUrl: './workspace-invitations.component.html',
   styleUrl: './workspace-invitations.component.scss',
 })
@@ -49,7 +52,9 @@ export class WorkspaceInvitationsComponent implements OnInit {
   private readonly requestedInvitationId = signal<number | null>(null);
   readonly highlightedInvitationId = this.notificationFocus.highlightedId;
   readonly acceptingIds = signal<Record<number, boolean>>({});
-  readonly decliningIds = signal<Record<number, boolean>>({});
+  /** The invitation the user is asked about, because declining cannot be undone. */
+  readonly declineTarget = signal<WorkspaceInvitation | null>(null);
+  readonly declining = signal(false);
   readonly joined = signal<JoinedInvitation[]>([]);
   readonly openingWorkspaceId = signal<number | null>(null);
   readonly roleDescriptions = ROLE_DESCRIPTIONS;
@@ -125,7 +130,7 @@ export class WorkspaceInvitationsComponent implements OnInit {
   }
 
   accept(invitation: WorkspaceInvitation): void {
-    if (this.acceptingIds()[invitation.id] || this.decliningIds()[invitation.id]) {
+    if (this.acceptingIds()[invitation.id]) {
       return;
     }
     this.setBusy(this.acceptingIds, invitation.id, true);
@@ -145,26 +150,31 @@ export class WorkspaceInvitationsComponent implements OnInit {
     });
   }
 
-  decline(invitation: WorkspaceInvitation): void {
-    if (this.acceptingIds()[invitation.id] || this.decliningIds()[invitation.id]) {
+  confirmDecline(): void {
+    const invitation = this.declineTarget();
+    if (!invitation || this.declining()) {
       return;
     }
-    this.setBusy(this.decliningIds, invitation.id, true);
+    this.declining.set(true);
     this.invitations.decline(invitation.id).pipe(
-      finalize(() => this.setBusy(this.decliningIds, invitation.id, false)),
+      finalize(() => this.declining.set(false)),
     ).subscribe({
-      next: () => this.notification.showSuccess(`Invitation to ${invitation.workspace_name} declined`),
+      next: () => {
+        this.declineTarget.set(null);
+        this.notification.showSuccess(`Invitation to ${invitation.workspace_name} declined`);
+      },
       error: error => this.showError('Could not decline invitation', error),
     });
   }
 
+  /** Switching reloads the page, which drops the settings and tags that services keep of the previous workspace. */
   openWorkspace(workspace: WorkspaceInvitationAcceptance): void {
     if (this.openingWorkspaceId() !== null) {
       return;
     }
     this.openingWorkspaceId.set(workspace.workspace_id);
-    this.workspaces.switchTo(workspace.workspace_id, false).pipe(
-      switchMap(() => this.router.navigate(['/workspace'])),
+    from(this.router.navigate(['/workspace'])).pipe(
+      switchMap(navigated => navigated ? this.workspaces.switchTo(workspace.workspace_id) : EMPTY),
       finalize(() => this.openingWorkspaceId.set(null)),
     ).subscribe({
       error: error => this.showError('Could not open workspace', error),
@@ -172,13 +182,9 @@ export class WorkspaceInvitationsComponent implements OnInit {
   }
 
   expiry(invitation: WorkspaceInvitation, now = Date.now()): InvitationExpiry {
-    const days = Math.ceil((new Date(invitation.expires_at).getTime() - now) / DAY_MS);
-    const relative = days <= 0 ? 'today' : days === 1 ? 'tomorrow' : `in ${days} days`;
+    const days = calendarDaysUntil(Date.parse(invitation.expires_at), now);
+    const relative = days === 0 ? 'today' : days === 1 ? 'tomorrow' : `in ${days} days`;
     return {relative, soon: days <= EXPIRES_SOON_DAYS};
-  }
-
-  invitationBusy(invitationId: number): boolean {
-    return !!this.acceptingIds()[invitationId] || !!this.decliningIds()[invitationId];
   }
 
   private setBusy(target: {update: (updateFn: (value: Record<number, boolean>) => Record<number, boolean>) => void}, invitationId: number, busy: boolean): void {

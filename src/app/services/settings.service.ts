@@ -1,6 +1,6 @@
 import { Injectable } from '@angular/core';
 import { Observable, BehaviorSubject } from 'rxjs';
-import { filter, map, tap } from 'rxjs/operators';
+import { switchMap, tap } from 'rxjs/operators';
 import { GlobalSettings, SearXNGPluginSettings } from '../models/GlobalSettings';
 import { HttpService } from './http.service';
 import {UserSettings} from '../models/UserSettings';
@@ -94,13 +94,6 @@ export class SettingsService {
     return this.userSettings;
   }
 
-  getCheckerSettings(): Observable<GlobalSettings['checker']> {
-    return this.settings$.pipe(
-      filter((settings): settings is GlobalSettings => settings !== undefined),
-      map(settings => settings.checker)
-    );
-  }
-
   requeueAllProxies(): Observable<{message: string; proxy_count: number}> {
     return this.http.requeueAllProxies();
   }
@@ -186,16 +179,21 @@ export class SettingsService {
     this.userSettingsSubject.next(this.userSettings);
   }
 
+  /**
+   * The API replaces the whole configuration, so the form is merged into the latest one. The backend
+   * itself updates some values in between, such as the remaining AbuseIPDB quota.
+   */
   saveGlobalSettings(formData: any): Observable<any> {
-    const payload = this.transformGlobalSettings(formData);
-    return this.http.saveGlobalSettings(payload).pipe(tap(() => {
-      this.settings = payload;
-      this.settingsSubject.next(this.settings);
+    return this.http.getGlobalSettings().pipe(switchMap(latest => {
+      const payload = this.transformGlobalSettings(formData, latest);
+      return this.http.saveGlobalSettings(payload).pipe(tap(() => {
+        this.settings = payload;
+        this.settingsSubject.next(this.settings);
+      }));
     }));
   }
 
-  private transformGlobalSettings(formData: any): GlobalSettings {
-    const current = this.settings;
+  private transformGlobalSettings(formData: any, current: GlobalSettings | undefined): GlobalSettings {
 
     /* ---------- 1. protocols ---------- */
     const protocols: GlobalSettings['protocols'] = {
@@ -297,7 +295,6 @@ export class SettingsService {
 
     const rawBlacklistSources =
       formData.blacklist_sources ??
-      formData.blacklisted ??
       current?.blacklist_sources ??
       [];
 
@@ -361,7 +358,10 @@ export class SettingsService {
     const plugins: GlobalSettings['plugins'] = { geolite, abuseipdb, ipgeolocation, ...(searxng ? { searxng } : {}) };
 
     /* ---------- final shape ---------- */
-    return { protocols, checker, scraper, proxy_limits, plugins, blacklist_sources, blacklist_timer, website_blacklist };
+    return {
+      protocols, checker, scraper, proxy_limits, plugins, blacklist_sources, blacklist_timer, website_blacklist,
+      ...(current?.runtime ? { runtime: current.runtime } : {}),
+    };
   }
 
 }

@@ -60,51 +60,11 @@
       </a>
     </section>
 
-    @for (group of menuItems; track group.label) {
-      @if (group.visible !== false) {
-        <details class="nav-cluster" [open]="isGroupOpen(group)" (toggle)="onGroupToggle(group, $event)">
-          <summary>
-            <span class="nav-cluster__identity">
-              <span class="navbar-item__icon"
-                ><i [class]="group.icon" aria-hidden="true"></i
-              ></span>
-              <span>{{ group.label }}</span>
-            </span>
-            <i
-              class="icon icon-chevron-down nav-cluster__chevron"
-              aria-hidden="true"
-            ></i>
-          </summary>
-
-          <div class="nav-cluster__items">
-            @for (item of group.items; track item.label) {
-              <a
-                class="navbar-item navbar-item--nested"
-                [routerLink]="item.routerLink"
-                routerLinkActive="active"
-        ariaCurrentWhenActive="page"
-              >
-                <span class="navbar-item__icon"
-                  ><i [class]="item.icon" aria-hidden="true"></i
-                ></span>
-                <span>{{ item.label }}</span>
-              </a>
-            }
-          </div>
-        </details>
-      }
-    }
-
-    <section
-      class="nav-section nav-section--workspace"
-      aria-labelledby="workspace-navigation"
-    >
-      <a class="navbar-item" routerLink="/workspace" routerLinkActive="active"
-        ariaCurrentWhenActive="page">
-        <span class="navbar-item__icon"
-          ><i class="icon icon-building" aria-hidden="true"></i
-        ></span>
-        <span>Workspace</span>
+    <section class="nav-section nav-section--settings" aria-label="Configuration">
+      <a class="navbar-item" routerLink="/settings" [class.active]="settingsActive()"
+        [attr.aria-current]="settingsActive() ? 'page' : null">
+        <span class="navbar-item__icon"><i class="icon icon-settings" aria-hidden="true"></i></span>
+        <span>Settings</span>
       </a>
     </section>
   </div>

@@ -24,7 +24,7 @@ import { ConfirmationService } from './confirmation.service';
         <button
           hlmBtn
           type="button"
-          variant="destructive"
+          [variant]="confirmation.request()?.destructive === false ? 'default' : 'destructive'"
           (click)="confirmation.accept()"
         >
           {{ confirmation.request()?.acceptLabel ?? 'Confirm' }}

@@ -1,320 +1,329 @@
-<fieldset
-  class="checker-settings-page"
-  [formGroup]="settingsForm"
-  [disabled]="saving() || !settingsLoaded"
->
-  <section class="settings-stage">
-    <header class="checker-context">
-      <span class="context-icon"
-        ><i class="icon icon-settings" aria-hidden="true"></i
-      ></span>
-      <h1>Checker settings</h1>
-    </header>
-
-    <nav class="profile-tabs" aria-label="Checker profiles">
-      <div class="profile-tablist" data-slot="tabs-list" role="tablist" aria-label="Checker profile">
-        <button
-          type="button"
-          role="tab"
-          class="profile-tab"
-          data-slot="tabs-trigger"
-          [attr.data-state]="editingDefault ? 'active' : 'inactive'"
-          [class.is-active]="editingDefault"
-          [attr.aria-selected]="editingDefault"
-          (click)="selectProfile(0)"
-        >Default</button>
-        <div
-          class="profile-tablist__rules"
-          cdkDropList
-          cdkDropListOrientation="horizontal"
-          cdkDropListLockAxis="x"
-          (cdkDropListDropped)="dropRule($event)"
-        >
-          @for (rule of rules.controls; track rule.get('TagID')?.value; let index = $index) {
-            @let id = rule.get('TagID')?.value;
-            <button
-              type="button"
-              role="tab"
-              class="profile-tab"
-              data-slot="tabs-trigger"
-              [attr.data-state]="selectedProfile.value === id ? 'active' : 'inactive'"
-              cdkDrag
-              [cdkDragDisabled]="!workspaces.canOperate() || rules.length < 2"
-              [class.is-active]="selectedProfile.value === id"
-              [attr.aria-selected]="selectedProfile.value === id"
-              [title]="tagName(id) + (rules.length > 1 ? ' · drag or press Alt+Left/Right to change priority' : '')"
-              (click)="selectProfile(id)"
-              (keydown.alt.arrowleft)="moveRule(index, index - 1); $event.preventDefault()"
-              (keydown.alt.arrowright)="moveRule(index, index + 1); $event.preventDefault()"
-            >
-              <span class="tag-dot" [style.background-color]="tagColor(id)" aria-hidden="true"></span>
-              <span class="profile-tab__name">{{ tagName(id) }}</span>
+<section class="settings-stage">
+  <header class="settings-context">
+    <h1>Checker</h1>
+    @if (workspaces.canOperate() && settingsLoaded) {
+      <button type="button" hlmBtn variant="outline" class="add-rule-button" [disabled]="saving()" [hlmDropdownMenuTrigger]="addRuleMenu" align="end">
+        <i class="icon icon-plus" aria-hidden="true"></i>Tag rule
+      </button>
+      <ng-template #addRuleMenu>
+        <hlm-dropdown-menu class="add-rule-menu" aria-label="Add a tag rule">
+          <div hlmDropdownMenuLabel class="add-rule-menu__label">
+            @if (tagsWithoutRule.length) {
+              Check proxies with one of these tags differently:
+            } @else if (tags.tags().length) {
+              Every tag already has a rule.
+            } @else {
+              Tags let you check some proxies differently. You have none yet.
+            }
+          </div>
+          @for (tag of tagsWithoutRule; track tag.id) {
+            <button type="button" hlmDropdownMenuItem class="add-rule-menu__item" (triggered)="addRuleFor(tag.id)">
+              <span class="tag-dot" [style.background-color]="tag.color" aria-hidden="true"></span>
+              <span class="add-rule-menu__name">{{ tag.name }}</span>
             </button>
           }
-        </div>
-      </div>
+          <hlm-dropdown-menu-separator />
+          <button type="button" hlmDropdownMenuItem class="add-rule-menu__item add-rule-menu__item--muted" (triggered)="tagManager.open()">Manage tags…</button>
+        </hlm-dropdown-menu>
+      </ng-template>
+    }
+  </header>
+  <app-proxy-tag-manager #tagManager [showTrigger]="false" (tagsChanged)="onTagsChanged()"></app-proxy-tag-manager>
 
-      @if (workspaces.canOperate()) {
-        <button type="button" hlmBtn variant="outline" class="add-rule-button" [hlmDropdownMenuTrigger]="addRuleMenu" align="start">
-          <i class="icon icon-plus" aria-hidden="true"></i>Tag rule
-        </button>
-        <ng-template #addRuleMenu>
-          <hlm-dropdown-menu class="add-rule-menu" aria-label="Add a tag rule">
-            @if (tagsWithoutRule.length) {
-              <div hlmDropdownMenuLabel class="add-rule-menu__label">Tags without a checker rule</div>
-              @for (tag of tagsWithoutRule; track tag.id) {
-                <button type="button" hlmDropdownMenuItem class="add-rule-menu__item" (triggered)="addRuleFor(tag.id)">
-                  <span class="tag-dot" [style.background-color]="tag.color" aria-hidden="true"></span>
-                  <span class="add-rule-menu__name">{{ tag.name }}</span>
-                </button>
-              }
-            } @else {
-              <div hlmDropdownMenuLabel class="add-rule-menu__label">
-                {{ tags.tags().length ? 'Every tag already has a rule.' : 'No tags yet. Create one to give its proxies their own settings.' }}
-              </div>
-            }
-            <hlm-dropdown-menu-separator />
-            <button type="button" hlmDropdownMenuItem class="add-rule-menu__item add-rule-menu__item--muted" (triggered)="tagManager.open()">Manage tags…</button>
-          </hlm-dropdown-menu>
-        </ng-template>
-      }
-      @if (rules.length > 1) {
-        <span class="profile-tabs__order">Tabs are in priority order · drag to reorder</span>
-      }
-    </nav>
-    <app-proxy-tag-manager #tagManager [showTrigger]="false" (tagsChanged)="onTagsChanged()"></app-proxy-tag-manager>
+  @if (viewOnly()) {
+    <p class="settings-readonly">Viewer access: you can look at these settings but not change them.</p>
+  }
 
-    <section class="settings-card settings-list" [formGroup]="profileForm" aria-label="Check settings">
-      @if (selectedRule; as rule) {
-        <header class="rule-head" [formGroup]="rule">
-          <div class="rule-head__copy">
-            <h2>Rule for {{ tagName(rule.get('TagID')?.value) }}</h2>
-            <p class="row-desc">{{ modeHelp[rule.get('Mode')?.value] }}</p>
-          </div>
-          <div class="rule-head__actions">
-            <div class="mode-switch" role="group" aria-label="How this tag changes protocols">
-              @for (mode of ruleModes; track mode.value) {
-                <button
-                  type="button"
-                  [class.is-active]="rule.get('Mode')?.value === mode.value"
-                  [attr.aria-pressed]="rule.get('Mode')?.value === mode.value"
-                  [disabled]="!workspaces.canOperate()"
-                  (click)="setMode(mode.value)"
-                >{{ mode.label }}</button>
-              }
-            </div>
-            <button type="button" hlmBtn variant="ghost" class="delete-rule-button" [disabled]="!workspaces.canOperate()" (click)="removeRule()">Delete rule</button>
-          </div>
-        </header>
-      }
-
-      <div class="setting-row">
-        <div class="setting-row__label">
-          <h3 id="protocols-label">{{ protocolHeading }}</h3>
-          <p class="row-desc">
-            @if (editingDefault) {
-              Maglane checks every proxy once per enabled protocol. With none enabled, proxies are not checked.
-            } @else {
-              Default checks {{ defaultProtocolList }}.
-            }
-          </p>
-        </div>
-        <div class="setting-row__control">
-          <div class="protocol-toggles" role="group" aria-labelledby="protocols-label">
-            @for (protocol of protocolOptions; track protocol.control) {
-              @let active = !!profileForm.get(protocol.control)?.value;
+  <form [formGroup]="settingsForm" (ngSubmit)="onSubmit()">
+    <fieldset [disabled]="saving() || !settingsLoaded">
+      @if (!settingsLoaded) {
+        <p class="settings-loading" role="status">Loading checker settings…</p>
+      } @else {
+        @if (rules.length) {
+          <nav class="profile-tabs" aria-label="Checker profiles">
+            <div class="profile-tablist" data-slot="tabs-list" role="tablist" aria-label="Checker profile">
               <button
                 type="button"
-                class="protocol-choice"
-                [class.is-active]="active"
-                [class.is-remove]="removeMode"
-                [attr.aria-pressed]="active"
-                [disabled]="!workspaces.canOperate()"
-                (click)="toggleProtocol(protocol.control)"
+                role="tab"
+                class="profile-tab"
+                data-slot="tabs-trigger"
+                [attr.data-state]="editingDefault ? 'active' : 'inactive'"
+                [class.is-active]="editingDefault"
+                [attr.aria-selected]="editingDefault"
+                (click)="selectProfile(0)"
+              >Default</button>
+              <div
+                class="profile-tablist__rules"
+                cdkDropList
+                cdkDropListOrientation="horizontal"
+                cdkDropListLockAxis="x"
+                (cdkDropListDropped)="dropRule($event)"
               >
-                <span class="protocol-choice__box" aria-hidden="true">
-                  @if (active) {
-                    <svg viewBox="0 0 12 12">
-                      @switch (protocolMark) {
-                        @case ('plus') { <path d="M6 2.5v7M2.5 6h7" /> }
-                        @case ('minus') { <path d="M2.5 6h7" /> }
-                        @default { <path d="M2.75 6.25 5 8.5l4.25-5" /> }
-                      }
-                    </svg>
-                  }
-                </span>
-                <strong>{{ protocol.label }}</strong>
-              </button>
-            }
-          </div>
-        </div>
-      </div>
-
-      @if (!removeMode) {
-        <div class="setting-row">
-          <div class="setting-row__label">
-            <h3><label [attr.for]="inherits('TransportProtocol') ? null : 'transport-protocol'">Transport</label></h3>
-            <p class="row-desc">Used by every enabled protocol.</p>
-          </div>
-          <div class="setting-row__control">
-            @if (inherits('TransportProtocol')) {
-              <div class="inherit-field">
-                <div class="inherited-value"><span>{{ transportLabel(settingsForm.get('TransportProtocol')?.value) }} from Default</span></div>
-                <button type="button" class="link-button" [disabled]="!workspaces.canOperate()" (click)="setInherited('TransportProtocol', false)">Override</button>
-              </div>
-            } @else {
-              <div class="inherit-field">
-                <app-select
-                  inputId="transport-protocol"
-                  [options]="transportProtocolOptions"
-                  formControlName="TransportProtocol"
-                  optionLabel="label"
-                  optionValue="value"
-                  placeholder="Select transport"
-                >
-                  <ng-template #optionTemplate let-option>
-                    <div class="transport-option">
-                      <span>{{ option.label ?? option }}</span>
-                      @if ((option.value ?? option) === "tcp") {
-                        <span hlmBadge class="transport-chip">Default</span>
-                      }
-                    </div>
-                  </ng-template>
-                </app-select>
-                @if (!editingDefault) {
-                  <button type="button" class="link-button" [disabled]="!workspaces.canOperate()" (click)="setInherited('TransportProtocol', true)">Use Default</button>
+                @for (rule of rules.controls; track rule.get('TagID')?.value; let index = $index) {
+                  @let id = rule.get('TagID')?.value;
+                  <button
+                    type="button"
+                    role="tab"
+                    class="profile-tab"
+                    data-slot="tabs-trigger"
+                    [id]="'profile-tab-' + id"
+                    [attr.data-state]="selectedProfile.value === id ? 'active' : 'inactive'"
+                    cdkDrag
+                    [cdkDragStartDelay]="{touch: 250, mouse: 0}"
+                    [cdkDragDisabled]="!workspaces.canOperate() || rules.length < 2"
+                    [class.is-active]="selectedProfile.value === id"
+                    [attr.aria-selected]="selectedProfile.value === id"
+                    [title]="tagName(id) + (rules.length > 1 ? ' · drag or press Alt+Left/Right to change priority' : '')"
+                    (click)="selectProfile(id)"
+                    (keydown.alt.arrowleft)="moveRuleByKey($event, index, index - 1)"
+                    (keydown.alt.arrowright)="moveRuleByKey($event, index, index + 1)"
+                  >
+                    <span class="tag-dot" [style.background-color]="tagColor(id)" aria-hidden="true"></span>
+                    <span class="profile-tab__name">{{ tagName(id) }}</span>
+                  </button>
                 }
               </div>
-              <p class="field-hint">{{ transportHint(profileForm.get('TransportProtocol')?.value) }}</p>
+            </div>
+            @if (rules.length > 1) {
+              <p class="profile-tabs__order">
+                When a proxy has several tags, the rule further left has priority.
+                @if (workspaces.canOperate()) { Drag a tab to move it. }
+              </p>
             }
-          </div>
-        </div>
+          </nav>
+        }
 
-        @for (field of numericFields; track field.control) {
+        <section class="settings-card settings-list" [formGroup]="profileForm" aria-label="Check settings">
+          @if (selectedRule; as rule) {
+            <header class="rule-head">
+              <h2>Rule for {{ tagName(rule.get('TagID')?.value) }}</h2>
+              @if (workspaces.canOperate()) {
+                <button type="button" hlmBtn variant="ghost" class="delete-rule-button" (click)="removeRule()">Delete rule</button>
+              }
+            </header>
+          } @else {
+            <h2 class="sr-only">{{ rules.length ? 'Default' : 'Checks' }}</h2>
+          }
+
           <div class="setting-row">
             <div class="setting-row__label">
-              <h3><label [attr.for]="inherits(field.control) ? null : field.id">{{ field.label }}</label></h3>
-              <p class="row-desc">{{ field.description }}</p>
+              <h3 id="protocols-label">{{ protocolHeading }}</h3>
+              <p class="row-desc">
+                @if (checksNothing) {
+                  <span class="row-warning">None selected, so {{ editingDefault ? 'proxies' : 'proxies with this tag' }} are not checked.</span>
+                } @else if (editingDefault) {
+                  Every proxy is checked once per protocol.
+                } @else {
+                  Default checks {{ defaultProtocolList }}.
+                }
+              </p>
             </div>
             <div class="setting-row__control">
-              <div class="inherit-field">
-                @if (inherits(field.control)) {
-                  <div class="inherited-value">
-                    <span>{{ settingsForm.get(field.control)?.value }} from Default</span>
-                    <span class="inherited-value__unit">{{ field.unit }}</span>
-                  </div>
-                  <button type="button" class="link-button" [disabled]="!workspaces.canOperate()" (click)="setInherited(field.control, false)">Override</button>
-                } @else {
-                  <div class="input-with-unit">
-                    <input
-                      [id]="field.id"
-                      [formControlName]="field.control"
-                      type="number"
-                      hlmInput
-                      inputmode="numeric"
-                      [placeholder]="field.placeholder"
-                      [min]="field.min"
-                      [max]="field.max"
-                    />
-                    <span>{{ field.unit }}</span>
-                  </div>
-                  @if (!editingDefault) {
-                    <button type="button" class="link-button" [disabled]="!workspaces.canOperate()" (click)="setInherited(field.control, true)">Use Default</button>
+              @if (selectedRule; as rule) {
+                <div class="mode-switch" role="group" aria-label="How this tag changes protocols">
+                  @for (mode of ruleModes; track mode.value) {
+                    <button
+                      type="button"
+                      [attr.aria-pressed]="rule.get('Mode')?.value === mode.value"
+                      [disabled]="!workspaces.canOperate()"
+                      (click)="setMode(mode.value)"
+                    >{{ mode.label }}</button>
                   }
+                </div>
+              }
+              <div class="protocol-toggles" role="group" aria-labelledby="protocols-label">
+                @for (protocol of protocolOptions; track protocol.control) {
+                  @let active = !!profileForm.get(protocol.control)?.value;
+                  <button
+                    type="button"
+                    class="protocol-choice"
+                    [class.is-active]="active"
+                    [class.is-remove]="removeMode"
+                    [attr.aria-pressed]="active"
+                    [disabled]="!workspaces.canOperate()"
+                    (click)="toggleProtocol(protocol.control)"
+                  >
+                    <span class="protocol-choice__box" aria-hidden="true">
+                      @if (active) {
+                        <svg viewBox="0 0 12 12">
+                          @switch (protocolMark) {
+                            @case ('plus') { <path d="M6 2.5v7M2.5 6h7" /> }
+                            @case ('minus') { <path d="M2.5 6h7" /> }
+                            @default { <path d="M2.75 6.25 5 8.5l4.25-5" /> }
+                          }
+                        </svg>
+                      }
+                    </span>
+                    <strong>{{ protocol.label }}</strong>
+                  </button>
                 }
               </div>
             </div>
           </div>
-        }
 
-        <p class="attempt-summary">
-          Each protocol check makes up to <strong>{{ totalAttempts }} {{ totalAttempts === 1 ? 'attempt' : 'attempts' }}</strong>
-          and waits at most <strong>{{ configuredAttemptWindow }}</strong>.
-        </p>
-      }
-    </section>
-
-    @if (editingDefault) {
-      <section class="settings-card settings-list" aria-labelledby="workspace-heading">
-        <div class="group-heading">
-          <h2 id="workspace-heading">Workspace</h2>
-          <p class="row-desc">Applies to every proxy, whatever its tags.</p>
-        </div>
-
-        <div class="setting-row setting-row--switch">
-          <div class="setting-row__label">
-            <h3 id="https-socks-label">Use HTTPS judges for SOCKS</h3>
-            <p class="row-desc">SOCKS4 and SOCKS5 checks go to your HTTPS judges instead of the HTTP ones.</p>
-          </div>
-          <hlm-switch inputId="use-https-for-socks" formControlName="UseHttpsForSocks" aria-labelledby="https-socks-label" />
-        </div>
-
-        <div class="setting-row setting-row--switch">
-          <div class="setting-row__label">
-            <h3 id="failing-proxies-label">Act on failing proxies</h3>
-            <p class="row-desc">
-              {{ settingsForm.get('AutoRemoveFailingProxies')?.value ? 'A successful check resets the count.' : 'Off. Failing proxies stay as they are.' }}
-            </p>
-          </div>
-          <hlm-switch inputId="auto-remove-failing" formControlName="AutoRemoveFailingProxies" aria-labelledby="failing-proxies-label" />
-          @if (settingsForm.get('AutoRemoveFailingProxies')?.value) {
-            <div class="failure-sentence">
-              <label for="failure-threshold">After</label>
-              <input
-                id="failure-threshold"
-                class="failure-sentence__count"
-                formControlName="AutoRemoveFailureThreshold"
-                type="number"
-                hlmInput
-                inputmode="numeric"
-                placeholder="3"
-                min="1"
-                max="255"
-                aria-label="Consecutive failed checks"
-              />
-              <span>failed checks in a row,</span>
-              <app-select
-                inputId="failure-action"
-                class="failure-sentence__action"
-                [options]="failureActionOptions"
-                formControlName="FailureAction"
-                optionLabel="label"
-                optionValue="value"
-              ></app-select>
-              <span>the proxy.</span>
+          @if (editingDefault) {
+            <div class="setting-row">
+              <div class="setting-row__label"><h3>Check interval</h3></div>
+              <div class="setting-row__control">
+                <span class="row-value">{{ checkInterval() }}</span>
+                @if (workspaces.canOperate()) {
+                  <a class="link-button" routerLink="/workspace" [queryParams]="{schedule: ''}" aria-label="Change the check interval">Change</a>
+                }
+              </div>
             </div>
           }
-        </div>
-      </section>
-    }
 
-    <footer class="save-dock">
-      <div class="save-state" aria-live="polite">
-        <span class="save-state__dot" [class.is-dirty]="settingsForm.dirty" aria-hidden="true"></span>
-        <p>
-          @if (!workspaces.canOperate()) {
-            Viewer access. You can look at these settings but not change them.
-          } @else if (settingsForm.dirty) {
-            {{ unsavedSummary }}
+          @if (removeMode) {
+            <p class="settings-summary">Transport, timeout and retries stay as in Default.</p>
           } @else {
-            All changes saved
-          }
-        </p>
-      </div>
+            <div class="setting-row">
+              <div class="setting-row__label">
+                <h3><label [attr.for]="inherits('TransportProtocol') ? null : 'transport-protocol'">Transport</label></h3>
+                @if (socksWithoutTcp(selectedRule)) {
+                  <p class="field-error">SOCKS4 and SOCKS5 need TCP.</p>
+                } @else if (!inherits('TransportProtocol')) {
+                  <p class="row-desc">{{ transportHint(profileForm.get('TransportProtocol')?.value) }}</p>
+                }
+              </div>
+              <div class="setting-row__control" data-field="TransportProtocol" [attr.data-invalid]="socksWithoutTcp(selectedRule) ? '' : null">
+                @if (inherits('TransportProtocol')) {
+                  <span class="row-value">{{ transportLabel(settingsForm.get('TransportProtocol')?.value) }}, as in Default</span>
+                  @if (workspaces.canOperate()) {
+                    <button type="button" class="link-button" id="change-TransportProtocol" aria-label="Change transport for this tag" (click)="setInherited('TransportProtocol', false)">Change</button>
+                  }
+                } @else {
+                  @if (!editingDefault && workspaces.canOperate()) {
+                    <button type="button" class="link-button" (click)="setInherited('TransportProtocol', true)">Use Default</button>
+                  }
+                  <app-select
+                    inputId="transport-protocol"
+                    [options]="transportProtocolOptions"
+                    formControlName="TransportProtocol"
+                    optionLabel="label"
+                    optionValue="value"
+                    placeholder="Select transport"
+                  />
+                }
+              </div>
+            </div>
 
-      <div class="save-dock__actions">
-        @if (workspaces.canOperate() && settingsForm.dirty) {
-          <button type="button" hlmBtn variant="ghost" class="discard-button" (click)="discardChanges()">Discard</button>
+            @for (field of numericFields; track field.control) {
+              <div class="setting-row">
+                <div class="setting-row__label">
+                  <h3><label [attr.for]="inherits(field.control) ? null : field.id">{{ field.label }}</label></h3>
+                  @if (field.control === 'Timeout' && timeoutTooShort) {
+                    <p class="row-desc"><span class="row-warning">Most proxies answer slower than this, so they would fail.</span></p>
+                  }
+                  @if (field.control === 'Retries' && !shownProfileInvalid) {
+                    <p class="row-desc">
+                      Up to {{ totalAttempts }} {{ totalAttempts === 1 ? 'attempt' : 'attempts' }} per check, {{ configuredAttemptWindow }} at most.
+                    </p>
+                  }
+                </div>
+                <div class="setting-row__control" [attr.data-field]="field.control">
+                  @if (inherits(field.control)) {
+                    <span class="row-value">{{ settingsForm.get(field.control)?.value }}{{ field.unit && ' ' + field.unit }}, as in Default</span>
+                    @if (workspaces.canOperate()) {
+                      <button type="button" class="link-button" [id]="'change-' + field.control" [attr.aria-label]="'Change ' + field.label.toLowerCase() + ' for this tag'" (click)="setInherited(field.control, false)">Change</button>
+                    }
+                  } @else {
+                    @let error = rangeError(field.control, field.min, field.max);
+                    @if (!editingDefault && workspaces.canOperate()) {
+                      <button type="button" class="link-button" (click)="setInherited(field.control, true)">Use Default</button>
+                    }
+                    <div class="input-with-unit">
+                      <input
+                        [id]="field.id"
+                        [formControlName]="field.control"
+                        type="number"
+                        hlmInput
+                        inputmode="numeric"
+                        [min]="field.min"
+                        [max]="field.max"
+                        [aria-describedby]="error ? field.id + '-error' : null"
+                      />
+                      @if (field.unit) { <span>{{ field.unit }}</span> }
+                    </div>
+                    @if (error) { <p class="field-error" [id]="field.id + '-error'">{{ error }}</p> }
+                  }
+                </div>
+              </div>
+            }
+
+          }
+        </section>
+
+        @if (editingDefault) {
+          <section class="settings-card settings-list" aria-labelledby="all-proxies-heading">
+            @if (rules.length) {
+              <div class="group-heading">
+                <h2 id="all-proxies-heading">All proxies</h2>
+                <p class="row-desc">Tag rules do not change these settings.</p>
+              </div>
+            } @else {
+              <h2 id="all-proxies-heading" class="sr-only">Judges and failing proxies</h2>
+            }
+
+            <div class="setting-row setting-row--switch">
+              <div class="setting-row__label">
+                <h3 id="https-socks-label">Use HTTPS judges for SOCKS</h3>
+                <p class="row-desc">When off, SOCKS4 and SOCKS5 checks use your HTTP judges.</p>
+              </div>
+              <hlm-switch inputId="use-https-for-socks" formControlName="UseHttpsForSocks" aria-labelledby="https-socks-label" />
+            </div>
+
+            <div class="setting-row setting-row--switch">
+              <div class="setting-row__label">
+                <h3 id="failing-proxies-label">Act on failing proxies</h3>
+                <p class="row-desc">
+                  {{ settingsForm.get('AutoRemoveFailingProxies')?.value ? 'A successful check resets the count.' : 'Pause or delete a proxy after several failed checks.' }}
+                </p>
+              </div>
+              <hlm-switch inputId="auto-remove-failing" formControlName="AutoRemoveFailingProxies" aria-labelledby="failing-proxies-label" />
+              @if (settingsForm.get('AutoRemoveFailingProxies')?.value) {
+                <div class="setting-row__details failure-sentence">
+                  <label for="failure-threshold">After</label>
+                  <input
+                    id="failure-threshold"
+                    class="failure-sentence__count"
+                    formControlName="AutoRemoveFailureThreshold"
+                    type="number"
+                    hlmInput
+                    inputmode="numeric"
+                    min="1"
+                    max="255"
+                    aria-label="Consecutive failed checks"
+                    [aria-describedby]="rangeError('AutoRemoveFailureThreshold', 1, 255) ? 'failure-threshold-error' : null"
+                  />
+                  <span>failed checks in a row,</span>
+                  <app-select
+                    inputId="failure-action"
+                    class="failure-sentence__action"
+                    [options]="failureActionOptions"
+                    formControlName="FailureAction"
+                    optionLabel="label"
+                    optionValue="value"
+                  ></app-select>
+                  <span>the proxy.</span>
+                  @if (rangeError('AutoRemoveFailureThreshold', 1, 255); as error) {
+                    <p class="field-error failure-sentence__error" id="failure-threshold-error">{{ error }}</p>
+                  }
+                </div>
+              }
+            </div>
+          </section>
         }
-        <button
-          type="button"
-          [disabled]="!workspaces.canOperate() || !settingsForm.dirty || settingsForm.invalid || saving() || !settingsLoaded"
-          class="save-settings-button"
-          (click)="onSubmit()"
-          hlmBtn
-          variant="default"
-        >Save checker settings</button>
-      </div>
-    </footer>
-  </section>
-</fieldset>
+      }
+    </fieldset>
+
+    @if (workspaces.canOperate()) {
+      <app-save-bar
+        [dirty]="hasUnsavedChanges()"
+        [invalid]="shownProfileInvalid"
+        [saving]="saving()"
+        [message]="unsavedSummary"
+        (discard)="discardChanges()"
+      />
+    }
+  </form>
+</section>

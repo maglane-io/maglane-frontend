@@ -94,6 +94,9 @@ export interface GlobalSettings {
 
   blacklist_sources: string[];
   website_blacklist: string[];
+
+  /** Has no page of its own. Every save sends it back, because the API replaces all settings at once. */
+  runtime?: unknown;
 }
 
 export interface IPGeolocationPluginSettings {

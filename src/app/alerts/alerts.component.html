@@ -1,18 +1,16 @@
-<main
-  class="alerts-page"
-  aria-label="Workspace alerts"
->
+<main class="alerts-page" aria-label="Workspace alerts">
   <div class="alerts-stage">
     <header class="alerts-context">
-      <div class="alerts-context__copy">
-        <span class="context-icon"><i class="icon icon-bell" aria-hidden="true"></i></span>
-        <h1>Alerts</h1>
-      </div>
+      <h1 #heading tabindex="-1">Alerts</h1>
       <div class="context-actions">
-        <button type="button" class="button button--quiet" (click)="refresh()" [disabled]="loading() || busy()">
-          <i class="icon icon-refresh-cw" [class.is-spinning]="loading()" aria-hidden="true"></i>
-          {{ loading() && loaded() ? 'Refreshing…' : 'Refresh' }}
+        <button type="button" class="button" (click)="refresh()" [disabled]="loading() || busy()">
+          <i class="icon" [class.icon-refresh-cw]="!loading()" [class.icon-loader-circle]="loading()" [class.icon-spin]="loading()" aria-hidden="true"></i>Refresh
         </button>
+        @if (loaded() && workspace.canOperate() && page().rules.length < 100 && (page().rules.length || activeSection() !== 'rules')) {
+          <button type="button" class="button button--primary" data-action="new-rule" (click)="newRule()" [disabled]="busy()">
+            <i class="icon icon-plus" aria-hidden="true"></i>New alert
+          </button>
+        }
       </div>
     </header>
 
@@ -26,12 +24,9 @@
     @if (rotatorsError() && loaded() && !error()) {
       <div class="inline-notice inline-notice--warning" role="status">
         <i class="icon icon-triangle-alert" aria-hidden="true"></i>
-        <p>Rotator details are unavailable. Alert rules and incident history can still be viewed.</p>
+        <p>Rotator details are unavailable. Alerts and history can still be viewed.</p>
         <button type="button" class="button button--quiet button--compact" (click)="loadRotators()">Retry rotator details</button>
       </div>
-    }
-    @if (rotatorsLoading() && loaded()) {
-      <p class="metadata-status" role="status"><i class="icon icon-refresh-cw is-spinning" aria-hidden="true"></i>Loading rotator details…</p>
     }
 
     <div class="loading-stage" [attr.aria-busy]="loading()">
@@ -39,11 +34,8 @@
         <div class="alerts-skeleton" role="status" aria-label="Loading alerts" animate.leave="loading-stage__leave">
           <span class="sr-only">Loading alerts…</span>
           <hlm-skeleton class="skeleton-tabs" />
-          <section class="alert-panel skeleton-panel" aria-hidden="true">
-            <hlm-skeleton class="skeleton-title" />
-            <div class="rule-list">
-              @for (_ of [1, 2, 3, 4]; track $index) { <hlm-skeleton class="skeleton-rule" /> }
-            </div>
+          <section class="alert-panel alert-panel--flush" aria-hidden="true">
+            @for (_ of [1, 2, 3, 4, 5]; track $index) { <hlm-skeleton class="skeleton-row" /> }
           </section>
         </div>
       }
@@ -63,261 +55,247 @@
           <hlm-tabs class="settings-section-tabs alerts-tabs" [tab]="'alerts-' + activeSection()" (tabActivated)="selectSection($event)">
             <hlm-tabs-list aria-label="Alert sections">
               @for (section of sections; track section.id) {
-                <button type="button" [hlmTabsTrigger]="'alerts-' + section.id">
-                  <i [class]="'icon ' + section.icon" aria-hidden="true"></i>{{ section.label }}
-                  @if (section.id === 'rules') { <span class="tab-count">{{ page().rules.length }}</span> }
-                  @if (section.id === 'destinations') { <span class="tab-count">{{ page().destinations.length }}</span> }
-                  @if (section.id === 'history') {
-                    <span class="tab-count tab-count--incidents" [class.has-incidents]="openIncidentCount() > 0">{{ openIncidentCount() }}<span class="sr-only"> open incident{{ openIncidentCount() === 1 ? '' : 's' }}</span></span>
-                  }
+                <button type="button" [hlmTabsTrigger]="'alerts-' + section.id" [attr.data-section]="section.id">
+                  {{ section.label }}
+                  @if (section.id === 'rules' && page().rules.length) { <span class="tab-count">{{ page().rules.length }}</span> }
+                  @if (section.id === 'destinations' && page().destinations.length) { <span class="tab-count">{{ page().destinations.length }}</span> }
+                  @if (section.id === 'history' && openIncidentCount()) { <span class="tab-count tab-count--open">{{ openIncidentCount() }} open</span> }
                 </button>
               }
             </hlm-tabs-list>
 
+            <!-- Alerts -->
             <section hlmTabsContent="alerts-rules" class="tab-panel" [attr.aria-busy]="loading()">
-              <section class="alert-panel" aria-labelledby="rules-title">
-                <div class="section-heading">
-                  <div class="card-heading">
-                    <span class="card-icon"><i class="icon icon-sliders-horizontal" aria-hidden="true"></i></span>
-                    <div>
-                      <h2 id="rules-title">Alert rules</h2>
-                      <p>A rule watches one metric and opens an incident when it stays past the threshold for two minutes.</p>
-                    </div>
-                  </div>
-                  <div class="section-tools">
-                    <span class="section-count">{{ page().rules.length }} / 100</span>
-                    @if (workspace.canOperate()) {
-                      <button type="button" class="button button--primary" data-action="new-rule" (click)="newRule()" [disabled]="busy() || page().rules.length >= 100">
-                        <i class="icon icon-plus" aria-hidden="true"></i>New rule
-                      </button>
-                    }
-                  </div>
-                </div>
-
-                <details class="policy-note">
-                  <summary>
-                    <span><i class="icon icon-clock" aria-hidden="true"></i>How rules are evaluated</span>
-                    <span class="policy-link">Details<i class="icon icon-chevron-down" aria-hidden="true"></i></span>
-                  </summary>
-                  <div>
-                    <p>A condition must hold for two minutes to open an incident, and must clear for two minutes to recover.</p>
-                    <p>Checker metrics use a 15-minute window with at least 20 samples. Missing data keeps an open incident open.</p>
-                    <p>Usable counts follow the rotator's filters. Success rate and latency cover workspace checks for its upstream protocol over TCP, including failed and subsequently paused routes. Rotators sharing a protocol share these checker metrics.</p>
-                  </div>
-                </details>
-
-                @if (page().rules.length === 0) {
-                  @if (workspace.canOperate()) {
-                    <div class="getting-started">
-                      <h3>Set up your first alert</h3>
-                      <ol class="setup-steps">
-                        <li class="setup-step" [class.setup-step--done]="page().destinations.length > 0">
-                          <span class="setup-step__marker" aria-hidden="true">@if (page().destinations.length > 0) { <i class="icon icon-check"></i> } @else { 1 }</span>
-                          <div class="setup-step__copy">
-                            <strong>Add a destination</strong>
-                            <p>Add an email address, a Slack or Discord channel, or a webhook. This step is optional because incidents are always recorded in history.</p>
-                          </div>
-                          @if (page().destinations.length > 0) {
-                            <span class="badge badge--healthy"><span class="status-dot" aria-hidden="true"></span>{{ page().destinations.length }} ready</span>
-                          } @else if (workspace.canAdminister()) {
-                            <button type="button" class="button button--quiet button--compact" (click)="newDestination()" [disabled]="busy()"><i class="icon icon-plus" aria-hidden="true"></i>Add destination</button>
-                          } @else {
-                            <span class="setup-step__note">An admin can add destinations</span>
-                          }
-                        </li>
-                        <li class="setup-step">
-                          <span class="setup-step__marker" aria-hidden="true">2</span>
-                          <div class="setup-step__copy">
-                            <strong>Create a rule</strong>
-                            <p>Pick what to watch, like usable routes or checker success rate, and set a threshold.</p>
-                          </div>
-                          <button type="button" class="button button--primary button--compact" (click)="newRule()" [disabled]="busy()"><i class="icon icon-plus" aria-hidden="true"></i>New rule</button>
-                        </li>
-                      </ol>
-                    </div>
-                  } @else {
-                    <div class="empty-state">
-                      <span class="state-icon"><i class="icon icon-bell" aria-hidden="true"></i></span>
-                      <h3>No alert rules yet</h3>
-                      <p>An operator or admin can add rules for this workspace.</p>
-                    </div>
-                  }
-                } @else {
-                  <div class="rule-list">
-                    @for (item of page().rules; track item.id) {
-                      <article class="rule-card" [class.rule-card--active]="item.active_incident_id" [class.rule-card--disabled]="item.status === 'disabled'">
-                        <div class="rule-top">
-                          <div class="rule-identity">
-                            <span class="metric-icon"><i [class]="'icon ' + metricIcon(item.metric)" aria-hidden="true"></i></span>
-                            <div><h3>{{ item.name }}</h3><span class="scope-label">{{ scopeName(item.rotator_id) }}</span></div>
-                          </div>
-                          <span [class]="'badge badge--' + statusTone(item)"><span class="status-dot" aria-hidden="true"></span>{{ statusLabel(item) }}</span>
+              @if (firingRules().length) {
+                <section class="firing" aria-labelledby="firing-title">
+                  <h2 id="firing-title">{{ openIncidentCount() }} open incident{{ openIncidentCount() === 1 ? '' : 's' }}</h2>
+                  <ng-container [ngTemplateOutlet]="silentNote" />
+                  <ul>
+                    @for (item of firingRules(); track item.id) {
+                      <li class="firing-row">
+                        <div class="firing-row__copy">
+                          <h3>{{ item.name }}</h3>
+                          <p>{{ measuredSentence(item, item.last_value, ' now') }}@if (item.rotator_id !== null) { <span class="scope"> · {{ scopeName(item.rotator_id) }}</span> }</p>
                         </div>
-                        <div class="rule-condition">
-                          <span>{{ metricLabel(item.metric) }}</span>
-                          <strong>{{ item.metric === 'latency_ms' ? 'Above' : 'Below' }} {{ item.threshold | number:'1.0-2' }}{{ unit(item.metric) }}</strong>
-                        </div>
-                        <dl class="rule-measurements">
-                          <div><dt>Latest value</dt><dd class="latest-value">@if (item.last_value !== null) { {{ item.last_value | number:'1.0-2' }}<span>{{ unit(item.metric) }}</span> } @else { <span>Unknown</span> }</dd></div>
-                          <div><dt>Last evaluated</dt><dd>@if (item.last_evaluated_at) { <time [attr.datetime]="item.last_evaluated_at">{{ item.last_evaluated_at | date }}</time> } @else { Waiting for evaluation }</dd></div>
-                        </dl>
-                        <p class="card-note">{{ measurementScope(item) }}</p>
-                        @if (item.unknown_reason && item.status === 'unknown') { <p class="rule-notice"><i class="icon icon-info" aria-hidden="true"></i>{{ item.unknown_reason }}</p> }
-                        <div class="rule-footer">
-                          @if (item.destination_ids.length) {
-                            <brn-hover-card>
-                              <button type="button" class="delivery-count delivery-count--trigger" brnHoverCardTrigger
-                                align="top" [sideOffset]="8" [showDelay]="200" [hideDelay]="200" [animationDelay]="0"
-                                [attr.aria-describedby]="'rule-destinations-' + item.id">
-                                <i class="icon icon-send" aria-hidden="true"></i>
-                                <span>Notifies {{ item.destination_ids.length }} destination{{ item.destination_ids.length === 1 ? '' : 's' }}</span>
-                              </button>
-                              <div *brnHoverCardContent class="destination-hover-card" role="tooltip" [id]="'rule-destinations-' + item.id">
-                                <header class="destination-hover-card__heading">
-                                  <i class="icon icon-send" aria-hidden="true"></i>
-                                  <strong>Delivery destinations</strong>
-                                </header>
-                                <ul class="destination-hover-card__list">
-                                  @for (destinationId of item.destination_ids; track destinationId) {
-                                    <li>
-                                      @if (destinationsById().get(destinationId); as destination) {
-                                        <i [class]="'icon ' + channelIcon(destination.kind)" aria-hidden="true"></i>
-                                        <div><strong>{{ destination.name }}</strong><span>{{ destination.kind | titlecase }}</span></div>
-                                        <span class="destination-hover-card__status" [class.destination-hover-card__status--enabled]="destination.enabled">{{ destination.enabled ? 'Enabled' : 'Disabled' }}</span>
-                                      } @else {
-                                        <i class="icon icon-circle-alert" aria-hidden="true"></i>
-                                        <div><strong>Destination #{{ destinationId }}</strong><span>No longer configured</span></div>
-                                      }
-                                    </li>
-                                  }
-                                </ul>
-                              </div>
-                            </brn-hover-card>
-                          } @else {
-                            <span class="delivery-count"><i class="icon icon-send" aria-hidden="true"></i>History only, no notifications</span>
-                          }
-                          @if (workspace.canOperate()) {
-                            <div class="actions">
-                              <button type="button" class="button button--quiet button--compact" (click)="editRule(item)" [disabled]="busy()" [attr.aria-label]="'Edit rule ' + item.name"><i class="icon icon-pencil" aria-hidden="true"></i>Edit</button>
-                              <button type="button" class="icon-button icon-button--danger" (click)="requestDelete('rule', item.id, item.name)" [disabled]="busy()" [attr.aria-label]="'Delete rule ' + item.name" [title]="'Delete ' + item.name"><i class="icon icon-trash" aria-hidden="true"></i></button>
-                            </div>
-                          }
-                        </div>
-                      </article>
-                    }
-                  </div>
-                }
-              </section>
-            </section>
-
-            <section hlmTabsContent="alerts-destinations" class="tab-panel" [attr.aria-busy]="loading()">
-              <section class="alert-panel" aria-labelledby="destinations-title">
-                <div class="section-heading">
-                  <div class="card-heading">
-                    <span class="card-icon"><i class="icon icon-send" aria-hidden="true"></i></span>
-                    <div>
-                      <h2 id="destinations-title">Delivery destinations</h2>
-                      <p>Places that receive a message when an incident opens and when it recovers. Attach them to rules.</p>
-                    </div>
-                  </div>
-                  <div class="section-tools">
-                    <span class="section-count">{{ page().destinations.length }} / 20</span>
-                    @if (workspace.canAdminister()) {
-                      <button type="button" class="button button--primary" data-action="new-destination" (click)="newDestination()" [disabled]="busy() || page().destinations.length >= 20">
-                        <i class="icon icon-plus" aria-hidden="true"></i>New destination
-                      </button>
-                    }
-                  </div>
-                </div>
-                @if (page().destinations.length === 0) {
-                  <div class="empty-state">
-                    <span class="state-icon"><i class="icon icon-send" aria-hidden="true"></i></span>
-                    <h3>No destinations yet</h3>
-                    <p>@if (workspace.canAdminister()) { Add an email address, a Slack or Discord channel, or a webhook to receive opening and recovery messages. } @else { An admin or owner can configure delivery for this workspace. }</p>
-                    @if (workspace.canAdminister()) {
-                      <button type="button" class="button button--primary" (click)="newDestination()" [disabled]="busy()"><i class="icon icon-plus" aria-hidden="true"></i>Add destination</button>
-                    }
-                  </div>
-                } @else {
-                  <div class="destination-list">
-                    @for (item of page().destinations; track item.id) {
-                      <article class="destination-row">
-                        <span class="channel-icon"><i [class]="'icon ' + channelIcon(item.kind)" aria-hidden="true"></i></span>
-                        <div class="destination-copy">
-                          <h3 [title]="item.name">{{ item.name }}</h3>
-                          <p>
-                            {{ item.kind | titlecase }}@if (item.signing_configured) { <span aria-hidden="true"> · </span>Signed }@if (mentionLabel(item); as mention) { <span aria-hidden="true"> · </span>Mentions {{ mention }} }
-                            <span aria-hidden="true"> · </span>@if (rulesUsingDestination(item.id).length; as used) { Used by {{ used }} rule{{ used === 1 ? '' : 's' }} } @else { Not used by any rule }
-                          </p>
-                        </div>
-                        <span class="badge" [class.badge--healthy]="item.enabled" [class.badge--neutral]="!item.enabled"><span class="status-dot" aria-hidden="true"></span>{{ item.enabled ? 'Enabled' : 'Disabled' }}</span>
-                        @if (workspace.canAdminister()) {
-                          <div class="actions">
-                            <button type="button" class="icon-button" (click)="editDestination(item)" [disabled]="busy()" [attr.aria-label]="'Edit destination ' + item.name" [title]="'Edit ' + item.name"><i class="icon icon-pencil" aria-hidden="true"></i></button>
-                            <button type="button" class="icon-button icon-button--danger" (click)="requestDelete('destination', item.id, item.name)" [disabled]="busy()" [attr.aria-label]="'Delete destination ' + item.name" [title]="'Delete ' + item.name"><i class="icon icon-trash" aria-hidden="true"></i></button>
-                          </div>
+                        @if (openedAt().get(item.active_incident_id!); as opened) {
+                          <p class="firing-row__since">@if (item.recovery_since) { Recovering · }<time [attr.datetime]="opened" [title]="opened | date">{{ timeAgo(opened) }}</time></p>
                         }
-                      </article>
+                        <button type="button" class="button button--compact" (click)="showIncident(item.active_incident_id!)" [attr.aria-label]="'Show the incident of ' + item.name">Details</button>
+                      </li>
                     }
-                  </div>
-                }
-                <p class="form-note"><i class="icon icon-lock" aria-hidden="true"></i>Saved addresses, URLs, and signing secrets are never shown again.</p>
-              </section>
+                  </ul>
+                </section>
+              } @else if (page().rules.length) {
+                @let summary = quietSummary();
+                <p [class]="'quiet-summary status status--' + summary.tone"><i [class]="'icon ' + toneIcon(summary.tone)" aria-hidden="true"></i><span>{{ summary.text }}</span></p>
+                <ng-container [ngTemplateOutlet]="silentNote" />
+              }
+
+              @if (page().rules.length === 0) {
+                <div class="alert-panel empty">
+                  <h2>No alerts yet</h2>
+                  @if (workspace.canOperate()) {
+                    <p>Get a message when alive proxies, the success rate, or latency cross a limit you set.</p>
+                    <button type="button" class="button button--primary" data-action="new-rule" (click)="newRule()" [disabled]="busy()"><i class="icon icon-plus" aria-hidden="true"></i>New alert</button>
+                  } @else {
+                    <p>An operator or admin can add alerts for this workspace.</p>
+                  }
+                </div>
+              } @else {
+                <section class="alert-panel alert-panel--flush" aria-label="All alerts">
+                  <table class="alert-table alert-table--rules">
+                    <thead>
+                      <tr>
+                        <th scope="col">Status</th>
+                        <th scope="col">Alert</th>
+                        <th scope="col">Now</th>
+                        <th scope="col" class="col-measured">Measured</th>
+                        <th scope="col">Sends to</th>
+                        @if (workspace.canOperate()) { <th scope="col" class="col-actions"><span class="sr-only">Actions</span></th> }
+                      </tr>
+                    </thead>
+                    <tbody>
+                      @for (item of page().rules; track item.id) {
+                        <tr class="rule-row" [class.is-off]="!isOn('rule', item)">
+                          <td class="col-status">
+                            <span [class]="'status status--' + statusTone(item)"><i [class]="'icon ' + statusIcon(item)" aria-hidden="true"></i>{{ statusLabel(item) }}</span>
+                          </td>
+                          <td class="col-main">
+                            <strong>{{ item.name }}</strong>
+                            <p>{{ conditionSentence(item) }}@if (item.rotator_id !== null) { <span class="scope"> · {{ scopeName(item.rotator_id) }}</span> }</p>
+                            @if (item.status === 'unknown' && item.unknown_reason) { <p class="unknown-reason">{{ item.unknown_reason }}</p> }
+                          </td>
+                          <td class="col-now" data-label="Now">{{ item.last_value === null ? '–' : amount(item.metric, item.last_value) }}@if (item.last_evaluated_at) { <time class="now-measured" [attr.datetime]="item.last_evaluated_at" [title]="item.last_evaluated_at | date">{{ timeAgo(item.last_evaluated_at) }}</time> }</td>
+                          <td class="col-measured">@if (item.last_evaluated_at) { <time [attr.datetime]="item.last_evaluated_at">{{ item.last_evaluated_at | date }}</time> } @else { – }</td>
+                          <td class="col-destinations">
+                            @if (item.destination_ids.length) {
+                              @let attached = attachedDestinations(item);
+                              <hlm-popover sideOffset="8">
+                                <button type="button" class="delivery-count--trigger" hlmPopoverTrigger>
+                                  @if (attached[0]; as first) {
+                                    <i [class]="'icon ' + channelIcon(first.kind)" aria-hidden="true"></i>
+                                    <span class="delivery-name">{{ first.name }}</span>
+                                    @if (item.destination_ids.length > 1) { <span class="delivery-more">+{{ item.destination_ids.length - 1 }}</span> }
+                                    @if (!first.enabled) { <span class="delivery-off">{{ item.destination_ids.length > 1 ? 'all off' : 'off' }}</span> }
+                                  } @else {
+                                    <i class="icon icon-circle-alert" aria-hidden="true"></i><span class="delivery-off">Deleted</span>
+                                  }
+                                </button>
+                                <hlm-popover-content *hlmPopoverPortal class="destination-popover" [attr.aria-label]="'Destinations of ' + item.name">
+                                  <ul>
+                                    @for (destinationId of item.destination_ids; track destinationId) {
+                                      <li>
+                                        @if (destinationsById().get(destinationId); as destination) {
+                                          <i [class]="'icon ' + channelIcon(destination.kind)" aria-hidden="true"></i>
+                                          <div><strong>{{ destination.name }}</strong><span>{{ channelLabel(destination.kind) }}</span></div>
+                                          @if (!destination.enabled) { <span class="delivery-off">Off</span> }
+                                        } @else {
+                                          <i class="icon icon-circle-alert" aria-hidden="true"></i>
+                                          <div><strong>Destination #{{ destinationId }}</strong><span>No longer configured</span></div>
+                                        }
+                                      </li>
+                                    }
+                                  </ul>
+                                </hlm-popover-content>
+                              </hlm-popover>
+                            } @else {
+                              <span class="history-only">History only</span>
+                            }
+                          </td>
+                          @if (workspace.canOperate()) {
+                            <td class="col-actions">
+                              <div class="row-actions">
+                                <hlm-switch [checked]="isOn('rule', item)" (checkedChange)="toggleRule(item, $event)" [disabled]="busy() && !isToggling('rule', item.id)" [aria-label]="'Alert ' + item.name" />
+                                <button type="button" class="row-button" (click)="editRule(item)" [disabled]="busy()" [attr.aria-label]="'Edit alert ' + item.name" title="Edit"><i class="icon icon-pencil" aria-hidden="true"></i></button>
+                                <ng-container [ngTemplateOutlet]="moreMenu" [ngTemplateOutletContext]="{kind: 'rule', item, label: 'More actions for alert ' + item.name}" />
+                              </div>
+                            </td>
+                          }
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                </section>
+                @if (page().rules.length >= 100) { <p class="footnote">You have reached the limit of 100 alerts. Delete one to add another.</p> }
+              }
             </section>
 
-            <section hlmTabsContent="alerts-history" class="tab-panel" [attr.aria-busy]="loading()">
-              <section class="alert-panel history-panel" aria-labelledby="history-title">
-                <div class="section-heading">
-                  <div class="card-heading">
-                    <span class="card-icon"><i class="icon icon-history" aria-hidden="true"></i></span>
-                    <div><h2 id="history-title">Incident history</h2><p>Open incidents remain visible. Closed incidents are kept for 90 days.</p></div>
-                  </div>
-                  @if (cursor) { <button type="button" class="button button--quiet button--compact" (click)="load()" [disabled]="loading() || busy()"><i class="icon icon-refresh-cw" aria-hidden="true"></i>Latest incidents</button> }
+            <!-- Destinations -->
+            <section hlmTabsContent="alerts-destinations" class="tab-panel" [attr.aria-busy]="loading()">
+              <div class="panel-heading">
+                <div>
+                  <h2>Destinations</h2>
+                  <p>They get a message when an incident opens and when it recovers.</p>
                 </div>
-                @if (page().incidents.length === 0) {
-                  <div class="empty-state">
-                    <span class="state-icon"><i class="icon icon-circle-check" aria-hidden="true"></i></span>
-                    <h3>{{ cursor ? 'No older incidents' : 'No incidents yet' }}</h3>
-                    <p>{{ cursor ? 'Return to the latest incidents to see recent activity.' : 'When a condition persists for two minutes, its incident and delivery history will appear here.' }}</p>
-                  </div>
-                } @else {
-                  <div class="incident-list">
-                    @for (incident of page().incidents; track incident.id) {
-                      <article class="incident" [id]="'alert-incident-' + incident.id" tabindex="-1"
-                        [attr.aria-labelledby]="'alert-incident-title-' + incident.id"
-                        [class.incident--open]="!incident.closed_at" [class.incident--highlighted]="highlightedIncidentId() === incident.id">
-                        <span class="incident-marker" aria-hidden="true"><i [class]="!incident.closed_at ? 'icon icon-circle-alert' : incident.close_reason === 'recovered' ? 'icon icon-circle-check' : 'icon icon-sliders-horizontal'"></i></span>
-                        <div class="incident-content">
-                          <div class="rule-top">
-                            <div><h3 [id]="'alert-incident-title-' + incident.id">{{ incident.rule_name }}</h3><p class="scope-label">{{ incident.scope_name }}</p></div>
-                            <span class="badge" [class.badge--danger]="!incident.closed_at" [class.badge--healthy]="incident.close_reason === 'recovered'" [class.badge--neutral]="!!incident.closed_at && incident.close_reason !== 'recovered'"><span class="status-dot" aria-hidden="true"></span>{{ !incident.closed_at ? 'Open' : incident.close_reason === 'recovered' ? 'Recovered' : 'Configuration changed' }}</span>
-                          </div>
-                          <div class="incident-condition"><span>{{ metricLabel(incident.metric) }}</span><strong>{{ incident.metric === 'latency_ms' ? 'Above' : 'Below' }} {{ incident.threshold | number:'1.0-2' }}{{ unit(incident.metric) }}</strong></div>
-                          <dl class="incident-measurements">
-                            <div><dt>Opening value</dt><dd>{{ incident.opening_value | number:'1.0-2' }}{{ unit(incident.metric) }}</dd></div>
-                            @if (incident.closing_value !== null) { <div><dt>Closing value</dt><dd>{{ incident.closing_value | number:'1.0-2' }}{{ unit(incident.metric) }}</dd></div> }
-                            <div><dt>Opened</dt><dd><time [attr.datetime]="incident.opened_at">{{ incident.opened_at | date }}</time></dd></div>
-                            @if (incident.closed_at) { <div><dt>Closed</dt><dd><time [attr.datetime]="incident.closed_at">{{ incident.closed_at | date }}</time></dd></div> }
-                          </dl>
-                          <ul class="deliveries" aria-label="Message deliveries">
-                            @for (delivery of page().deliveries; track delivery.id) {
-                              @if (delivery.incident_id === incident.id) {
+                @if (workspace.canAdminister() && page().destinations.length < 20) {
+                  <button type="button" class="button" data-action="new-destination" (click)="newDestination()" [disabled]="busy()">
+                    <i class="icon icon-plus" aria-hidden="true"></i>Add destination
+                  </button>
+                }
+              </div>
+              @if (page().destinations.length === 0) {
+                <div class="alert-panel empty">
+                  <h3>No destinations yet</h3>
+                  <p>{{ workspace.canAdminister() ? 'Add an email address, a Slack or Discord channel, or a webhook.' : 'An admin or owner can add one.' }}</p>
+                </div>
+              } @else {
+                <section class="alert-panel alert-panel--flush" aria-label="All destinations">
+                  <table class="alert-table alert-table--destinations">
+                    <thead>
+                      <tr>
+                        <th scope="col">Status</th>
+                        <th scope="col">Destination</th>
+                        <th scope="col">Type</th>
+                        <th scope="col">Used by</th>
+                        @if (workspace.canAdminister()) { <th scope="col" class="col-actions"><span class="sr-only">Actions</span></th> }
+                      </tr>
+                    </thead>
+                    <tbody>
+                      @for (item of page().destinations; track item.id) {
+                        @let used = rulesUsingDestination(item.id).length;
+                        <tr class="destination-row" [class.is-off]="!isOn('destination', item)">
+                          <td class="col-status">
+                            <span class="status" [class.status--healthy]="item.enabled" [class.status--neutral]="!item.enabled"><i [class]="'icon ' + toneIcon(item.enabled ? 'healthy' : 'neutral')" aria-hidden="true"></i>{{ item.enabled ? 'On' : 'Off' }}</span>
+                          </td>
+                          <td class="col-main"><strong>{{ item.name }}</strong></td>
+                          <td class="col-type">
+                            <i [class]="'icon ' + channelIcon(item.kind)" aria-hidden="true"></i>
+                            {{ channelLabel(item.kind) }}@if (item.signing_configured) {, signed}@if (mentionLabel(item); as mention) {, mentions {{ mention }}}
+                          </td>
+                          <td class="col-used">{{ used ? used + (used === 1 ? ' alert' : ' alerts') : 'No alert' }}</td>
+                          @if (workspace.canAdminister()) {
+                            <td class="col-actions">
+                              <div class="row-actions">
+                                <hlm-switch [checked]="isOn('destination', item)" (checkedChange)="toggleDestination(item, $event)" [disabled]="busy() && !isToggling('destination', item.id)" [aria-label]="'Destination ' + item.name" />
+                                <button type="button" class="row-button" (click)="editDestination(item)" [disabled]="busy()" [attr.aria-label]="'Edit destination ' + item.name" title="Edit"><i class="icon icon-pencil" aria-hidden="true"></i></button>
+                                <ng-container [ngTemplateOutlet]="moreMenu" [ngTemplateOutletContext]="{kind: 'destination', item, label: 'More actions for destination ' + item.name}" />
+                              </div>
+                            </td>
+                          }
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                </section>
+                <p class="footnote">
+                  Saved addresses, URLs, and signing secrets are never shown again.
+                  @if (page().destinations.length >= 20) { You have reached the limit of 20 destinations. Delete one to add another. }
+                </p>
+              }
+            </section>
+
+            <!-- History -->
+            <section hlmTabsContent="alerts-history" class="tab-panel" [attr.aria-busy]="loading()">
+              <h2 class="sr-only">Incident history</h2>
+              @if (cursor) {
+                <div class="history-pagination history-pagination--top"><button type="button" class="button button--compact" (click)="load()" [disabled]="loading() || busy()"><i class="icon icon-arrow-left" aria-hidden="true"></i>Latest incidents</button></div>
+              }
+              @if (incidents().length === 0) {
+                <p class="quiet-summary status status--healthy"><i class="icon icon-circle-check" aria-hidden="true"></i><span>{{ cursor ? 'No older incidents.' : 'No incidents yet.' }}</span></p>
+              } @else {
+                <div class="alert-panel alert-panel--flush incident-list">
+                  @for (incident of incidents(); track incident.id) {
+                    @let deliveries = deliveriesFor(incident);
+                    @let messages = deliverySummary(deliveries);
+                    <article class="incident" [id]="'alert-incident-' + incident.id" tabindex="-1"
+                      [attr.aria-labelledby]="'alert-incident-title-' + incident.id"
+                      [class.incident--open]="!incident.closed_at" [class.incident--highlighted]="highlightedIncidentId() === incident.id">
+                      <span [class]="'status status--' + incidentTone(incident)"><i [class]="'icon ' + toneIcon(incidentTone(incident))" aria-hidden="true"></i>{{ incidentLabel(incident) }}</span>
+                      <div class="incident__copy">
+                        <h3 [id]="'alert-incident-title-' + incident.id">{{ incident.rule_name }}</h3>
+                        <p>{{ incidentSentence(incident) }}@if (incident.scope_name !== workspace.current()?.name) { <span class="scope"> · {{ incident.scope_name }}</span> }</p>
+                      </div>
+                      <div class="incident__side">
+                        <p>
+                          @if (incident.closed_at) {
+                            <time [attr.datetime]="incident.opened_at">{{ incident.opened_at | date }}</time> – <time [attr.datetime]="incident.closed_at">{{ incident.closed_at | date:closedFormat(incident) }}</time>
+                          } @else {
+                            Since <time [attr.datetime]="incident.opened_at">{{ incident.opened_at | date }}</time>
+                          }
+                        </p>
+                        @if (deliveries.length) {
+                          <details class="deliveries" [open]="!incident.closed_at && messages.failed">
+                            <summary [class.is-failed]="messages.failed">
+                              @if (messages.failed) { <i class="icon icon-triangle-alert" aria-hidden="true"></i> }{{ messages.text }}<i class="icon icon-chevron-down" aria-hidden="true"></i>
+                            </summary>
+                            <ul aria-label="Message deliveries">
+                              @for (delivery of deliveries; track delivery.id) {
                                 <li class="delivery-row">
                                   <i [class]="'icon ' + channelIcon(delivery.kind)" aria-hidden="true"></i>
-                                  <div class="delivery-copy"><strong>{{ delivery.destination_name }}</strong><span>{{ delivery.event === 'opened' ? 'Opening message' : 'Recovery message' }}@if (delivery.last_error) { <span class="delivery-error">{{ delivery.last_error }}</span> }</span></div>
-                                  <span class="badge" [class.badge--healthy]="delivery.status === 'sent'" [class.badge--danger]="delivery.status === 'failed'">{{ delivery.status | titlecase }}</span>
-                                  @if (canRetry(delivery, incident)) { <button type="button" class="button button--quiet button--compact" (click)="retryDelivery(delivery.id)" [disabled]="busy()"><i class="icon icon-refresh-cw" aria-hidden="true"></i>Retry message</button> }
+                                  <span class="delivery-row__copy"><strong>{{ delivery.destination_name }}</strong> {{ delivery.event === 'opened' ? 'opening message' : 'recovery message' }}, <span [class.delivery-error]="delivery.status === 'failed'">{{ delivery.status }}@if (delivery.last_error) {: {{ delivery.last_error }}}</span></span>
+                                  @if (canRetry(delivery, incident)) { <button type="button" class="button button--compact" (click)="retryDelivery(delivery.id)" [disabled]="busy()">Send again</button> }
                                 </li>
                               }
-                            }
-                          </ul>
-                        </div>
-                      </article>
-                    }
-                  </div>
-                }
-                @if (page().next_cursor) { <div class="history-pagination"><button type="button" class="button button--quiet" (click)="load(page().next_cursor)" [disabled]="loading() || busy()">Older incidents<i class="icon icon-arrow-right" aria-hidden="true"></i></button></div> }
-              </section>
+                            </ul>
+                          </details>
+                        }
+                      </div>
+                    </article>
+                  }
+                </div>
+              }
+              @if (page().next_cursor) { <div class="history-pagination"><button type="button" class="button button--compact" (click)="load(page().next_cursor)" [disabled]="loading() || busy()">Older incidents<i class="icon icon-arrow-right" aria-hidden="true"></i></button></div> }
+              @if (incidents().length) { <p class="footnote">Closed incidents are kept for 90 days.</p> }
             </section>
           </hlm-tabs>
         </div>
@@ -326,252 +304,216 @@
   </div>
 </main>
 
-<!-- Rule editor -->
+<ng-template #silentNote>
+  @if (silentBecause(); as reason) {
+    <div class="silent-note">
+      <p class="status status--warning"><i class="icon icon-bell" aria-hidden="true"></i>No messages are sent: {{ reason }}.</p>
+      <button type="button" class="button button--compact" (click)="showDestinations()">Destinations</button>
+    </div>
+  }
+</ng-template>
+
+<ng-template #moreMenu let-kind="kind" let-item="item" let-label="label">
+  <button type="button" class="row-button" [hlmDropdownMenuTrigger]="menu" align="end" [disabled]="busy()" [attr.aria-label]="label">
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" /></svg>
+  </button>
+  <ng-template #menu>
+    <hlm-dropdown-menu>
+      <button hlmDropdownMenuItem variant="destructive" (triggered)="requestDelete(kind, item.id, item.name)"><i class="icon icon-trash" aria-hidden="true"></i>Delete {{ kind === 'rule' ? 'alert' : 'destination' }}</button>
+    </hlm-dropdown-menu>
+  </ng-template>
+</ng-template>
+
+<!-- Alert editor -->
 <app-dialog
+  #ruleSheet
+  [unsaved]="ruleChanged()"
+  [error]="formError()"
   [visible]="ruleDialogOpen()"
   (visibleChange)="ruleDialogVisibilityChanged($event)"
+  (onHide)="restoreFocus()"
   [closable]="!busy()"
-  styleClass="alert-dialog"
-  [panelStyle]="{ width: '58rem' }"
+  styleClass="side-sheet"
 >
-  <ng-template #dialogHeader>
-    <span class="alert-dialog__title">{{ editingRuleId === null ? 'New alert rule' : 'Edit alert rule' }}</span>
-  </ng-template>
+  <ng-template #dialogHeader><span class="alert-dialog__title">{{ editingRuleId === null ? 'New alert' : 'Edit alert' }}</span></ng-template>
   @if (ruleDialogOpen()) {
-    <form id="alert-rule-form" class="alert-form" aria-label="Alert rule" (ngSubmit)="saveRule()" novalidate>
-      @if (formError()) {
-        <div class="inline-notice inline-notice--error" role="alert"><i class="icon icon-circle-alert" aria-hidden="true"></i><p>{{ formError() }}</p></div>
-      }
-
-      <section class="form-step" aria-labelledby="rule-step-condition">
-        <header class="form-step__heading"><h3 id="rule-step-condition">Condition</h3></header>
-        <div class="choice-grid choice-grid--metrics" role="radiogroup" aria-labelledby="rule-step-condition">
-          @for (option of metrics; track option.value) {
-            <label class="choice-card" [class.choice-card--selected]="rule.metric === option.value">
-              <input type="radio" name="metric" [value]="option.value" [ngModel]="rule.metric" (ngModelChange)="changeMetric($event)" [disabled]="busy()">
-              <i [class]="'icon ' + option.icon" aria-hidden="true"></i>
-              <span><strong>{{ option.label }}</strong><small>{{ option.description }}</small></span>
-            </label>
-          }
-        </div>
-        <div class="threshold-sentence">
-          <label for="alert-rule-threshold">{{ thresholdLead(rule.metric) }}</label>
-          <div class="input-with-suffix" [class.input-with-suffix--invalid]="thresholdError()">
+    <form id="alert-rule-form" class="sheet-form" aria-label="Alert rule" (ngSubmit)="saveRule()" novalidate>
+      <div>
+        <div class="condition">
+          <label for="alert-rule-metric">Alert when</label>
+          <app-select inputId="alert-rule-metric" name="metric" [ngModel]="rule.metric" (ngModelChange)="changeMetric($event)" [options]="metrics" optionLabel="label" optionValue="value" [disabled]="busy()" />
+          <label for="alert-rule-scope">in<span class="sr-only"> scope</span></label>
+          <app-select inputId="alert-rule-scope" name="scope" [(ngModel)]="rule.rotator_id" [options]="scopeOptions()" optionLabel="label" optionValue="value" [disabled]="busy()" />
+          <label for="alert-rule-threshold">{{ thresholdVerb(rule.metric) }}</label>
+          <div class="input-with-unit" [class.is-invalid]="thresholdError()">
             <input hlmInput id="alert-rule-threshold" type="number" name="threshold" [(ngModel)]="rule.threshold" required
               [min]="rule.metric === 'usable_routes' ? 1 : 0" [max]="rule.metric === 'success_rate' ? 100 : rule.metric === 'latency_ms' ? 65535 : 1000000000"
-              [step]="rule.metric === 'usable_routes' ? '1' : 'any'" [placeholder]="thresholdPlaceholder(rule.metric)"
-              [attr.aria-describedby]="thresholdError() ? 'threshold-hint' : null" [attr.aria-invalid]="!!thresholdError()" [disabled]="busy()">
-            <span class="input-suffix" aria-hidden="true">{{ thresholdUnit(rule.metric) }}</span>
+              [step]="rule.metric === 'usable_routes' ? '1' : 'any'" aria-describedby="alert-rule-hint" [forceInvalid]="!!thresholdError()" [disabled]="busy()">
+            <span>{{ thresholdUnit(rule.metric) }}</span>
           </div>
-          <app-tooltip text="The value must stay past this threshold for two minutes before an incident opens, and back within it for two minutes to recover." />
+          <span>for</span>
+          <span class="condition__sustain">2 minutes<app-tooltip text="An incident opens when the value stays past the limit for 2 minutes and closes when it is back for 2 minutes. While data is missing, nothing opens or closes." /></span>
         </div>
-        @if (thresholdError()) { <p id="threshold-hint" class="field-hint field-hint--error">{{ thresholdError() }}</p> }
-      </section>
-
-      <div class="form-row">
-        <section class="form-step" aria-labelledby="rule-step-scope">
-          <header class="form-step__heading"><h3 id="rule-step-scope"><label for="alert-rule-scope">Scope</label></h3></header>
-          <app-select inputId="alert-rule-scope" name="scope" [(ngModel)]="rule.rotator_id" [options]="scopeOptions()" optionLabel="label" optionValue="value" [disabled]="busy()" />
-          <p class="field-hint">{{ draftScopeHint() }}</p>
-        </section>
-
-        <section class="form-step" aria-labelledby="rule-step-name">
-          <header class="form-step__heading"><h3 id="rule-step-name"><label for="alert-rule-name">Name</label></h3><span class="optional-label">Optional</span></header>
-          <input hlmInput id="alert-rule-name" name="ruleName" [(ngModel)]="rule.name" maxlength="120" [placeholder]="suggestedRuleName() || 'Named after the condition'" [disabled]="busy()" aria-describedby="rule-name-hint">
-          <p id="rule-name-hint" class="field-hint">Leave blank to name the rule after its condition.</p>
-        </section>
+        <p id="alert-rule-hint" [class]="thresholdError() ? 'field-error' : 'field-hint'">{{ thresholdError() || draftScopeHint() }}</p>
       </div>
 
-      <section class="form-step" aria-labelledby="rule-step-notify">
-        <header class="form-step__heading">
-          <h3 id="rule-step-notify">Notifications</h3>
-          @if (workspace.canAdminister() && page().destinations.length < 20) {
-            <button type="button" class="button button--quiet button--compact form-step__action" (click)="newDestinationFromRule()" [disabled]="busy()"><i class="icon icon-plus" aria-hidden="true"></i>New destination</button>
-          }
-        </header>
+      <fieldset [disabled]="busy()">
+        <legend>Send a message to</legend>
         @if (page().destinations.length) {
-          <fieldset [disabled]="busy()" class="destination-picker">
-            <legend class="sr-only">Delivery destinations</legend>
-            <div class="destination-picker__options">
-              @for (item of page().destinations; track item.id) {
-                <label class="destination-choice" [class.destination-choice--selected]="rule.destination_ids.includes(item.id)" [class.destination-choice--disabled]="!item.enabled"
-                  [title]="item.name + ' · ' + (item.kind | titlecase) + (item.enabled ? '' : ' · Disabled')">
-                  <input type="checkbox" [name]="'destination-' + item.id" [ngModel]="rule.destination_ids.includes(item.id)" (ngModelChange)="selectDestination(item.id, $event)">
-                  <i [class]="'icon ' + channelIcon(item.kind)" aria-hidden="true"></i>
-                  <span class="destination-choice__name">{{ item.name }}</span>
-                  <span class="sr-only">{{ item.kind | titlecase }}</span>
-                  @if (!item.enabled) { <small>Disabled</small> }
-                </label>
-              }
-            </div>
-          </fieldset>
-          @if (!rule.destination_ids.length) { <p class="field-hint">Nothing selected. Incidents will only be recorded in history.</p> }
+          <div class="destination-picker">
+            @for (item of page().destinations; track item.id) {
+              <label class="destination-choice" [class.destination-choice--selected]="rule.destination_ids.includes(item.id)">
+                <input type="checkbox" [name]="'destination-' + item.id" [ngModel]="rule.destination_ids.includes(item.id)" (ngModelChange)="selectDestination(item.id, $event)">
+                <i [class]="'icon ' + channelIcon(item.kind)" aria-hidden="true"></i>
+                <span class="destination-choice__name">{{ item.name }}<span class="sr-only">, {{ channelLabel(item.kind) }}</span></span>
+                @if (!item.enabled) { <small>Off</small> }
+              </label>
+            }
+          </div>
         } @else {
-          <p class="field-hint field-hint--box">
-            No destinations yet, so incidents will only be recorded in history.
-            @if (workspace.canAdminister()) { Add one to get notified. } @else { An admin can add destinations later. }
-          </p>
+          <p class="no-destinations">{{ workspace.canAdminister() ? 'You have no destinations yet.' : 'There are no destinations yet. An admin can add one.' }}</p>
         }
-      </section>
+        @if (!rule.destination_ids.length) { <p class="field-hint">Without one, incidents only appear in the history.</p> }
+        @else if (sendsNothing()) { <p class="field-warning">{{ rule.destination_ids.length === 1 ? 'This destination is' : 'These destinations are' }} switched off, so no message is sent.</p> }
+        @if (workspace.canAdminister() && page().destinations.length < 20) {
+          <button type="button" class="button button--compact" (click)="newDestinationFromRule()"><i class="icon icon-plus" aria-hidden="true"></i>Add destination</button>
+        }
+      </fieldset>
 
-      <label class="check enable-control"><input type="checkbox" name="ruleEnabled" [(ngModel)]="rule.enabled" [disabled]="busy()"><span><strong>Enable this rule</strong><small>Evaluate the condition and record incidents.</small></span></label>
+      <details class="more-options">
+        <summary><strong>Name and status</strong><span>{{ ruleName() || 'Named after the condition' }}, {{ rule.enabled ? 'on' : 'off' }}</span></summary>
+        <div>
+          <div class="field-group">
+            <label for="alert-rule-name">Name</label>
+            <input hlmInput id="alert-rule-name" name="ruleName" [(ngModel)]="rule.name" maxlength="120" [placeholder]="suggestedRuleName()" [disabled]="busy()" aria-describedby="rule-name-hint">
+            <p id="rule-name-hint" class="field-hint">Leave empty to name it after the condition.</p>
+          </div>
+          <div class="switch-field">
+            <label for="alert-rule-enabled">Alert is on</label>
+            <hlm-switch inputId="alert-rule-enabled" name="ruleEnabled" [(ngModel)]="rule.enabled" [disabled]="busy()" />
+          </div>
+        </div>
+      </details>
 
-      @if (editingRuleId !== null) { <p class="form-note"><i class="icon icon-info" aria-hidden="true"></i>Saving closes any open incident as a configuration change and starts evaluation again.</p> }
+      @if (editingRule()?.active_incident_id) { <p class="field-hint">Saving closes the open incident and starts measuring again.</p> }
     </form>
   }
   <ng-template #dialogFooter>
-    <div class="dialog-actions">
-      <button type="button" class="button button--quiet" (click)="cancelRule()" [disabled]="busy()">Cancel</button>
-      <button type="submit" form="alert-rule-form" class="button button--primary" [disabled]="!canSaveRule()">
-        <i class="icon icon-check" aria-hidden="true"></i>{{ busy() ? 'Saving…' : editingRuleId === null ? 'Create rule' : 'Save changes' }}
-      </button>
-    </div>
+    <button type="button" class="button" (click)="ruleSheet.close()" [disabled]="busy()">Cancel</button>
+    <button type="submit" form="alert-rule-form" class="button button--primary" [disabled]="busy()">{{ busy() ? 'Saving…' : editingRuleId === null ? 'Create alert' : 'Save changes' }}</button>
   </ng-template>
 </app-dialog>
 
 <!-- Destination editor -->
 <app-dialog
+  #destinationSheet
+  [unsaved]="destinationChanged()"
+  [error]="formError()"
   [visible]="destinationDialogOpen()"
   (visibleChange)="destinationDialogVisibilityChanged($event)"
+  (onHide)="restoreFocus()"
   [closable]="!busy()"
-  styleClass="alert-dialog"
-  [panelStyle]="{ width: '38rem' }"
+  styleClass="side-sheet"
 >
-  <ng-template #dialogHeader>
-    <span class="alert-dialog__title">{{ editingDestinationId === null ? 'New destination' : 'Edit destination' }}</span>
-  </ng-template>
+  <ng-template #dialogHeader><span class="alert-dialog__title">{{ editingDestinationId === null ? 'Add destination' : 'Edit ' + channelLabel(destination.kind).toLowerCase() + ' destination' }}</span></ng-template>
   @if (destinationDialogOpen()) {
-    <form id="alert-destination-form" class="alert-form" aria-label="Alert destination" (ngSubmit)="saveDestination()" novalidate>
-      @if (formError()) {
-        <div class="inline-notice inline-notice--error" role="alert"><i class="icon icon-circle-alert" aria-hidden="true"></i><p>{{ formError() }}</p></div>
-      }
-      @if (resumesRule()) {
-        <p class="form-note form-note--top"><i class="icon icon-info" aria-hidden="true"></i>Your rule is kept. After saving, you return to it with this destination selected.</p>
-      }
-
-      <section class="form-step" aria-labelledby="destination-step-channel">
-        <header class="form-step__heading"><h3 id="destination-step-channel">Channel</h3></header>
-        <div class="choice-grid choice-grid--channels" role="radiogroup" aria-labelledby="destination-step-channel">
+    <form id="alert-destination-form" class="sheet-form" aria-label="Alert destination" (ngSubmit)="saveDestination()" novalidate>
+      @if (editingDestinationId === null) {
+        <fieldset class="channels" role="radiogroup">
+          <legend class="sr-only">Type</legend>
           @for (option of channels; track option.value) {
-            <label class="choice-card choice-card--compact" [class.choice-card--selected]="destination.kind === option.value" [class.choice-card--locked]="editingDestinationId !== null && destination.kind !== option.value">
-              <input type="radio" name="channel" [value]="option.value" [ngModel]="destination.kind" (ngModelChange)="changeChannel($event)" [disabled]="busy() || editingDestinationId !== null">
-              <i [class]="'icon ' + channelIcon(option.value)" aria-hidden="true"></i>
-              <span><strong>{{ option.label }}</strong><small>{{ option.description }}</small></span>
+            <label class="choice-card" [class.choice-card--selected]="destination.kind === option.value">
+              <input type="radio" name="channel" [value]="option.value" [ngModel]="destination.kind" (ngModelChange)="changeChannel($event)" [disabled]="busy()">
+              <i [class]="'icon ' + channelIcon(option.value)" aria-hidden="true"></i>{{ option.label }}
             </label>
           }
+        </fieldset>
+      }
+
+      <div class="field-group">
+        <label for="alert-destination-target">{{ targetLabel(destination.kind) }}</label>
+        <div class="input-with-action">
+          <input hlmInput id="alert-destination-target" name="target" [(ngModel)]="destination.target"
+            [type]="destination.kind === 'email' || revealTarget ? 'text' : 'password'" [attr.inputmode]="destination.kind === 'email' ? 'email' : 'url'"
+            maxlength="4096" autocomplete="off" spellcheck="false"
+            [placeholder]="editingDestinationId === null ? targetPlaceholder(destination.kind) : 'Leave empty to keep the saved ' + (destination.kind === 'email' ? 'address' : 'URL')"
+            (blur)="targetTouched = submitted || !!destination.target" aria-describedby="destination-target-hint" [forceInvalid]="targetTouched && !!targetError()" [disabled]="busy()">
+          @if (destination.kind !== 'email') {
+            <button type="button" class="input-action" (click)="revealTarget = !revealTarget" [attr.aria-pressed]="revealTarget" [attr.aria-label]="revealTarget ? 'Hide URL' : 'Show URL'" [title]="revealTarget ? 'Hide URL' : 'Show URL'" [disabled]="busy()">
+              <i [class]="revealTarget ? 'icon icon-eye-off' : 'icon icon-eye'" aria-hidden="true"></i>
+            </button>
+          }
         </div>
-        @if (editingDestinationId !== null) { <p class="field-hint">The channel can't be changed. Create a new destination to use a different one.</p> }
-      </section>
+        <p id="destination-target-hint" [class]="targetTouched && targetError() ? 'field-error' : 'field-hint'">{{ targetTouched && targetError() ? targetError() : targetHint(destination.kind) }}</p>
+      </div>
 
-      <section class="form-step" aria-labelledby="destination-step-target">
-        <header class="form-step__heading"><h3 id="destination-step-target">Connection</h3></header>
-        <div class="field-group">
-          <label for="alert-destination-target">{{ targetLabel(destination.kind) }}@if (editingDestinationId !== null) { <span class="optional-label">Leave blank to keep</span> }</label>
-          <div class="input-with-action">
-            <input hlmInput id="alert-destination-target" name="target" [(ngModel)]="destination.target"
-              [type]="destination.kind === 'email' || revealTarget ? 'text' : 'password'" [attr.inputmode]="destination.kind === 'email' ? 'email' : 'url'"
-              maxlength="4096" autocomplete="off" spellcheck="false"
-              [placeholder]="editingDestinationId === null ? targetPlaceholder(destination.kind) : 'Saved ' + (destination.kind === 'email' ? 'address' : 'URL') + ' is hidden'"
-              (blur)="targetTouched = true" aria-describedby="destination-target-hint" [attr.aria-invalid]="targetTouched && !!targetError()" [disabled]="busy()">
-            @if (destination.kind !== 'email') {
-              <button type="button" class="input-action" (click)="revealTarget = !revealTarget" [attr.aria-pressed]="revealTarget" [attr.aria-label]="revealTarget ? 'Hide URL' : 'Show URL'" [title]="revealTarget ? 'Hide URL' : 'Show URL'" [disabled]="busy()">
-                <i [class]="revealTarget ? 'icon icon-eye-off' : 'icon icon-eye'" aria-hidden="true"></i>
-              </button>
-            }
-          </div>
-          <p id="destination-target-hint" class="field-hint" [class.field-hint--error]="targetTouched && targetError()">
-            {{ targetTouched && targetError() ? targetError() : targetHint(destination.kind) }}
-          </p>
-        </div>
+      <div class="field-group">
+        <label for="alert-destination-name">Name <span class="optional-label">Optional</span></label>
+        <input hlmInput id="alert-destination-name" name="destinationName" [(ngModel)]="destination.name" maxlength="120" [placeholder]="suggestedDestinationName()" [disabled]="busy()">
+      </div>
 
-        @if (destination.kind === 'webhook') {
-          <div class="field-group">
-            <label for="alert-signing-secret">Signing secret <span class="optional-label">Optional</span></label>
-            <input hlmInput id="alert-signing-secret" type="password" name="signingSecret" [(ngModel)]="destination.signing_secret" maxlength="4096" autocomplete="new-password"
-              [placeholder]="editingDestinationId === null ? 'Used to sign each request' : 'Leave blank to keep an existing secret'" [disabled]="busy() || destination.clear_signing_secret">
-            @if (editingDestinationId !== null) {
-              <label class="check check--inline"><input type="checkbox" name="clearSigning" [(ngModel)]="destination.clear_signing_secret" [disabled]="busy()">Remove the saved signing secret</label>
-            }
-          </div>
-        }
+      <details class="more-options">
+        <summary><strong>More options</strong><span>{{ destinationOptions() }}</span></summary>
+        <div>
+          @if (destination.kind === 'webhook') {
+            <div class="field-group">
+              <label for="alert-signing-secret">Signing secret</label>
+              <input hlmInput id="alert-signing-secret" type="password" name="signingSecret" [(ngModel)]="destination.signing_secret" maxlength="4096" autocomplete="new-password"
+                [placeholder]="editingDestination()?.signing_configured ? 'Leave empty to keep the saved secret' : 'Used to sign each request'" [disabled]="busy() || destination.clear_signing_secret">
+              @if (editingDestination()?.signing_configured) {
+                <label class="check"><input type="checkbox" name="clearSigning" [(ngModel)]="destination.clear_signing_secret" [disabled]="busy()">Remove the saved signing secret</label>
+              }
+            </div>
+          }
 
-        @if (destination.kind === 'discord' || destination.kind === 'slack') {
-          <div class="fields">
-            <div class="field-group" [class.wide]="!needsMentionId()">
-              <label for="alert-mention-mode">Mention <span class="optional-label">Optional</span></label>
+          @if (destination.kind === 'discord' || destination.kind === 'slack') {
+            <div class="field-group">
+              <label for="alert-mention-mode">Mention</label>
               <app-select inputId="alert-mention-mode" name="mentionMode" [(ngModel)]="destination.mention_mode" [options]="mentionOptions()" optionLabel="label" optionValue="value" [disabled]="busy()" />
             </div>
             @if (needsMentionId()) {
               <div class="field-group">
                 <label for="alert-mention-id">{{ destination.kind === 'discord' ? 'Discord role ID' : 'Slack user group ID' }}</label>
-                <input hlmInput id="alert-mention-id" name="mentionId" [(ngModel)]="destination.mention_id" required maxlength="32" [placeholder]="destination.kind === 'discord' ? '165511591545143296' : 'S0123456789'" [attr.aria-invalid]="!!destination.mention_id && !validMention()" [disabled]="busy()">
+                <input hlmInput id="alert-mention-id" name="mentionId" [(ngModel)]="destination.mention_id" required maxlength="32" [placeholder]="destination.kind === 'discord' ? '165511591545143296' : 'S0123456789'" aria-describedby="alert-mention-hint" [forceInvalid]="!!mentionError()" [disabled]="busy()">
+                <p id="alert-mention-hint" [class]="mentionError() ? 'field-error' : 'field-hint'">{{ mentionError() || (destination.kind === 'discord' ? 'Copy the role ID with Discord Developer Mode turned on.' : 'Use the group ID from its Slack profile URL.') }}</p>
               </div>
             }
-          </div>
-          <p class="field-hint">
-            Mentions apply to opening and recovery messages. Channel permissions decide who gets notified.
-            @if (destination.mention_mode === 'role') { Copy the role ID with Discord Developer Mode turned on. }
-            @if (destination.mention_mode === 'user_group') { Use the group ID from its Slack profile URL. }
-          </p>
-        }
-      </section>
+          }
 
-      <section class="form-step" aria-labelledby="destination-step-name">
-        <header class="form-step__heading"><h3 id="destination-step-name">Name and status</h3></header>
-        <div class="field-group">
-          <label for="alert-destination-name">Name <span class="optional-label">Optional</span></label>
-          <input hlmInput id="alert-destination-name" name="destinationName" [(ngModel)]="destination.name" maxlength="120" [placeholder]="suggestedDestinationName()" [disabled]="busy()" aria-describedby="destination-name-hint">
-          <p id="destination-name-hint" class="field-hint">Shown when you pick destinations for a rule. Leave blank to use the placeholder.</p>
+          <div class="switch-field">
+            <label for="alert-destination-enabled">Destination is on</label>
+            <hlm-switch inputId="alert-destination-enabled" name="destinationEnabled" [(ngModel)]="destination.enabled" [disabled]="busy()" />
+          </div>
         </div>
-        <label class="check enable-control"><input type="checkbox" name="destinationEnabled" [(ngModel)]="destination.enabled" [disabled]="busy()"><span><strong>Enable this destination</strong><small>Allow attached rules to send messages here.</small></span></label>
-      </section>
+      </details>
     </form>
   }
   <ng-template #dialogFooter>
-    <div class="dialog-actions">
-      <button type="button" class="button button--quiet" (click)="cancelDestination()" [disabled]="busy()">
-        @if (resumesRule()) { <i class="icon icon-arrow-left" aria-hidden="true"></i>Back to rule } @else { Cancel }
-      </button>
-      <button type="submit" form="alert-destination-form" class="button button--primary" [disabled]="!canSaveDestination()">
-        <i class="icon icon-check" aria-hidden="true"></i>{{ busy() ? 'Saving…' : editingDestinationId === null ? 'Create destination' : 'Save changes' }}
-      </button>
-    </div>
+    <button type="button" class="button" (click)="destinationSheet.close()" [disabled]="busy()">
+      @if (resumesRule()) { <i class="icon icon-arrow-left" aria-hidden="true"></i>Back to alert } @else { Cancel }
+    </button>
+    <button type="submit" form="alert-destination-form" class="button button--primary" [disabled]="busy()">{{ busy() ? 'Saving…' : editingDestinationId === null ? 'Add destination' : 'Save changes' }}</button>
   </ng-template>
 </app-dialog>
 
 <!-- Delete confirmation -->
 <app-dialog
+  [error]="formError()"
   [visible]="!!confirmDelete()"
   (visibleChange)="!$event && confirmDelete.set(null)"
+  (onHide)="restoreFocus()"
   [closable]="!busy()"
-  styleClass="alert-dialog"
-  [panelStyle]="{ width: '30rem' }"
+  [panelStyle]="{width: '28rem'}"
 >
-  <ng-template #dialogHeader>
-    <span class="alert-dialog__title">Delete {{ confirmDelete()?.kind === 'rule' ? 'alert rule' : 'destination' }}</span>
-  </ng-template>
+  <ng-template #dialogHeader><span class="alert-dialog__title">Delete {{ confirmDelete()?.kind === 'rule' ? 'alert' : 'destination' }} “{{ confirmDelete()?.name }}”?</span></ng-template>
   @if (confirmDelete(); as item) {
-    <div class="alert-form confirmation" role="alertdialog" aria-label="Confirm deletion">
-      @if (formError()) {
-        <div class="inline-notice inline-notice--error" role="alert"><i class="icon icon-circle-alert" aria-hidden="true"></i><p>{{ formError() }}</p></div>
-      }
-      <p>Delete <strong>{{ item.name }}</strong>? This can't be undone.</p>
-      @if (item.kind === 'rule') {
-        <p class="field-hint">If it has an open incident, the incident closes as a configuration change.</p>
-      } @else {
-        <p class="field-hint">Queued messages to this destination will be canceled.</p>
-        @if (rulesUsingDestination(item.id).length; as used) {
-          <p class="field-hint">{{ used === 1 ? 'This rule' : 'These ' + used + ' rules' }} will stop sending here: {{ ruleNamesUsingDestination(item.id) }}.</p>
-        }
-      }
+    <div class="dialog-text">
+      @for (line of deleteConsequences(item); track line) { <p>{{ line }}</p> }
+      <p>This can't be undone.</p>
     </div>
   }
   <ng-template #dialogFooter>
-    <div class="dialog-actions">
-      <button type="button" class="button button--quiet" (click)="confirmDelete.set(null)" [disabled]="busy()">Cancel</button>
-      <button type="button" class="button button--danger" (click)="deleteConfirmed()" [disabled]="busy()">
-        <i class="icon icon-trash" aria-hidden="true"></i>{{ busy() ? 'Deleting…' : 'Delete ' + (confirmDelete()?.kind ?? '') }}
-      </button>
-    </div>
+    <button hlmBtn type="button" variant="outline" (click)="confirmDelete.set(null)" [disabled]="busy()">Cancel</button>
+    <button hlmBtn type="button" variant="destructive" (click)="deleteConfirmed()" [disabled]="busy()">{{ busy() ? 'Deleting…' : confirmDelete()?.kind === 'rule' ? 'Delete alert' : 'Delete destination' }}</button>
   </ng-template>
 </app-dialog>

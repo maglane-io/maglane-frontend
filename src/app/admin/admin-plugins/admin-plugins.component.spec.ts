@@ -6,8 +6,6 @@ import {BehaviorSubject, of} from 'rxjs';
 import { AdminPluginsComponent } from './admin-plugins.component';
 import {SettingsService} from '../../services/settings.service';
 import {GlobalSettings, IPGeolocationStatus, SearXNGStatus} from '../../models/GlobalSettings';
-import {NotificationService} from '../../services/notification-service.service';
-import {Router} from '@angular/router';
 import {SEARXNG_DEFAULTS} from './plugin-searxng/plugin-searxng.component';
 import {HttpService} from '../../services/http.service';
 
@@ -75,8 +73,7 @@ const defaultSettings: GlobalSettings = {
 
 class SettingsServiceStub {
   settings$ = new BehaviorSubject<GlobalSettings | undefined>(defaultSettings);
-
-  saveGlobalSettings = jasmine.createSpy('saveGlobalSettings').and.returnValue(of({ message: 'Saved' }));
+  refreshGlobalSettings = jasmine.createSpy('refreshGlobalSettings').and.returnValue(of(undefined));
 }
 
 class HttpServiceStub {
@@ -105,7 +102,6 @@ describe('AdminPluginsComponent', () => {
       providers: [
         { provide: SettingsService, useClass: SettingsServiceStub },
         { provide: HttpService, useClass: HttpServiceStub },
-        { provide: NotificationService, useValue: { showError: jasmine.createSpy('showError'), showSuccess: jasmine.createSpy('showSuccess') } },
         provideRouter([]),
       ]
     })
@@ -116,88 +112,88 @@ describe('AdminPluginsComponent', () => {
     fixture.detectChanges();
   });
 
-  it('should create', () => {
-    expect(component).toBeTruthy();
+  const state = (id: string) => component.rows().find(row => row.id === id)!.state;
+
+  it('links each whole row to the plugin and says what it does and whether it is on', async () => {
+    await fixture.whenStable();
+    const rows = Array.from<HTMLAnchorElement>(fixture.nativeElement.querySelectorAll('a.plugin'));
+    expect(rows.map(row => row.getAttribute('href')))
+      .toEqual(['/plugins/geolite', '/plugins/abuseipdb', '/plugins/ipgeolocation', '/plugins/searxng']);
+    expect(rows[0].textContent).toContain('GeoLite');
+    expect(rows[0].textContent).toContain('Needs license key');
+    expect(rows[1].textContent).toContain('Adds abuse reports to the reputation of proxies.');
+    expect(rows[1].textContent).toContain('Off');
   });
 
-  const row = (id: string) => component.rows().find(r => r.id === id)!;
+  it('fetches the current quotas when it opens', () => {
+    expect(TestBed.inject(SettingsService).refreshGlobalSettings).toHaveBeenCalledTimes(1);
+  });
 
-  it('flags GeoLite as enabled without a license key', () => {
-    expect(row('geolite').status).toEqual(jasmine.objectContaining({ tone: 'bad', text: 'Enabled without a license key' }));
-    expect(row('geolite').keyState).toBe('missing');
+  it('says nothing about the state before the settings have loaded', () => {
+    component.settings.set(undefined);
+    expect(component.rows().map(row => row.state)).toEqual([null, null, null, null]);
+  });
+
+  it('flags plugins that are on without what they need', () => {
+    component.settings.set(withPlugins({
+      abuseipdb: { ...defaultSettings.plugins.abuseipdb, enabled: true, api_key: ' ' },
+      ipgeolocation: { enabled: true, api_key: '', include_security: false, daily_credit_limit: 300, cache_hours: 168 },
+      searxng: { ...SEARXNG_DEFAULTS, enabled: true, base_url: 'http://searxng:8080' },
+    }));
+    expect(state('geolite')).toEqual({ tone: 'warn', label: 'Needs license key' });
+    expect(state('abuseipdb')).toEqual({ tone: 'warn', label: 'Needs API key' });
+    expect(state('ipgeolocation')).toEqual({ tone: 'warn', label: 'Needs API key' });
+    expect(state('searxng')).toEqual({ tone: 'warn', label: 'Needs setup' });
   });
 
   it('shows how old the GeoLite database is once configured', () => {
     const lastUpdated = new Date(Date.now() - 2 * 86_400_000 - 3_600_000).toISOString();
-    component.settings.set(withPlugins({ geolite: { ...defaultSettings.plugins.geolite, api_key: 'license-key', last_updated_at: lastUpdated } }));
+    const geolite = { ...defaultSettings.plugins.geolite, api_key: 'license-key' };
+    component.settings.set(withPlugins({ geolite: { ...geolite, last_updated_at: lastUpdated } }));
+    expect(state('geolite')).toEqual({ tone: 'good', label: 'On', detail: 'Database updated 2 d ago' });
 
-    expect(row('geolite').status).toEqual({ tone: 'good', text: 'Database updated 2 d ago' });
-    expect(row('geolite').keyState).toBe('configured');
-    expect(row('geolite').usageText).toBe('Local database');
+    component.settings.set(withPlugins({ geolite }));
+    expect(state('geolite')?.detail).toBe('Waiting for the first download');
   });
 
-  it('shows the AbuseIPDB quota left today and flags an exhausted quota', () => {
+  it('shows the AbuseIPDB quota left today and flags an exhausted quota and a failed check', () => {
     const abuseipdb = { ...defaultSettings.plugins.abuseipdb, enabled: true, api_key: 'key', daily_limit: 1000, daily_remaining: 412 };
     component.settings.set(withPlugins({ abuseipdb }));
-    expect(row('abuseipdb').status.text).toBe('412 of 1,000 checks left today');
-    expect(row('abuseipdb').usage).toEqual({ left: '412', limit: '1,000', usedPercent: 59, exhausted: false });
+    expect(state('abuseipdb')).toEqual({ tone: 'good', label: 'On', detail: '412 of 1,000 checks left today' });
 
     component.settings.set(withPlugins({ abuseipdb: { ...abuseipdb, daily_remaining: 0 } }));
-    expect(row('abuseipdb').status).toEqual({ tone: 'bad', text: 'Daily limit reached' });
-    expect(row('abuseipdb').usage?.exhausted).toBeTrue();
+    expect(state('abuseipdb')).toEqual({ tone: 'warn', label: 'Daily limit reached' });
+
+    component.settings.set(withPlugins({ abuseipdb: { ...abuseipdb, last_error: 'HTTP 401' } }));
+    expect(state('abuseipdb')).toEqual({ tone: 'bad', label: 'Last check failed' });
   });
 
   it('reads IPGeolocation.io credits from its status endpoint', () => {
     component.settings.set(withPlugins({ ipgeolocation: {
       enabled: true, api_key: 'key', include_security: false, daily_credit_limit: 300, cache_hours: 168
     } }));
+    expect(state('ipgeolocation')).toEqual({ tone: 'good', label: 'On', detail: '180 of 300 credits left today' });
 
-    expect(row('ipgeolocation').status.text).toBe('180 of 300 credits left today');
-    expect(row('ipgeolocation').usage?.left).toBe('180');
+    const status = component.ipgeolocationStatus()!;
+    component.ipgeolocationStatus.set({ ...status, used_credits: 300 });
+    expect(state('ipgeolocation')).toEqual({ tone: 'warn', label: 'Daily credits used up' });
+    component.ipgeolocationStatus.set({ ...status, last_error: 'timeout' });
+    expect(state('ipgeolocation')).toEqual({ tone: 'bad', label: 'Last lookup failed' });
   });
 
-  it('marks disabled plugins without a key as not set up', () => {
-    expect(row('abuseipdb').status).toEqual({ tone: 'off', text: 'Not set up' });
-    expect(row('abuseipdb').keyState).toBe('unset');
-    expect(row('abuseipdb').usage).toBeNull();
-  });
-
-  it('saves a switch change right away', () => {
-    const service = TestBed.inject(SettingsService) as unknown as SettingsServiceStub;
-    component.togglePlugin('abuseipdb', true);
-    expect(service.saveGlobalSettings).toHaveBeenCalledWith({ plugins: { abuseipdb: { enabled: true } } });
-    expect(component.isPluginEnabled('abuseipdb')).toBeTrue();
-  });
-
-  it('shows SearXNG as needing no API key and reads its source count from the status endpoint', () => {
+  it('shows how SearXNG runs are going', () => {
     component.settings.set(withPlugins({ searxng: {
       ...SEARXNG_DEFAULTS, enabled: true, base_url: 'http://searxng:8080', target_workspace_id: 7
     } }));
+    expect(state('searxng')).toEqual({ tone: 'good', label: 'On', detail: 'Waiting for the first run' });
 
-    expect(row('searxng').keyState).toBe('none');
-    expect(row('searxng').usageText).toBe('12 of 100 sources');
-    expect(row('searxng').status).toEqual({ tone: 'good', text: 'Waiting for the first run' });
-  });
-
-  it('flags a failed SearXNG run', () => {
     const current = component.searxngStatus()!;
-    component.searxngStatus.set({ ...current, last_status: 'error', last_error: 'searxng: upstream returned HTTP 502' });
-    component.settings.set(withPlugins({ searxng: {
-      ...SEARXNG_DEFAULTS, enabled: true, base_url: 'http://searxng:8080', target_workspace_id: 7
-    } }));
-
-    expect(row('searxng').status).toEqual({ tone: 'bad', text: 'Last run failed', detail: 'searxng: upstream returned HTTP 502' });
-  });
-
-  it('opens the SearXNG page instead of switching it on before it is set up', () => {
-    const service = TestBed.inject(SettingsService) as unknown as SettingsServiceStub;
-    const router = TestBed.inject(Router);
-    const navigate = spyOn(router, 'navigateByUrl').and.resolveTo(true);
-
-    component.togglePlugin('searxng', true);
-
-    expect(service.saveGlobalSettings).not.toHaveBeenCalled();
-    expect(navigate).toHaveBeenCalledWith('/plugins/searxng');
-    expect(component.isPluginEnabled('searxng')).toBeFalse();
+    const after = (last_status: string) => {
+      component.searxngStatus.set({ ...current, last_status, last_error: 'searxng: upstream returned HTTP 502' });
+      return state('searxng');
+    };
+    expect(after('error')).toEqual({ tone: 'bad', label: 'Last run failed' });
+    expect(after('partial')).toEqual({ tone: 'warn', label: 'Some searches failed' });
+    expect(after('capped')).toEqual({ tone: 'good', label: 'On', detail: 'Source limit reached' });
   });
 });

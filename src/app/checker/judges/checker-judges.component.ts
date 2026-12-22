@@ -1,65 +1,48 @@
-import {HlmInput} from '@spartan-ng/helm/input';
-import {HlmButton} from '@spartan-ng/helm/button';
-import {AdminSettingsSaveDockComponent} from '../../shared/admin-settings-shell/admin-settings-save-dock.component';
-import {SelectComponent} from '../../shared/ui/select.component';
-import {ChangeDetectorRef, Component, ElementRef, OnDestroy, OnInit, signal} from '@angular/core';
-import {DecimalPipe} from '@angular/common';
-
+import {ChangeDetectorRef, Component, computed, OnDestroy, OnInit, signal, viewChild} from '@angular/core';
 import {FormArray, FormBuilder, FormGroup, ReactiveFormsModule} from '@angular/forms';
-
-import {SettingsService} from '../../services/settings.service';
-import {NotificationService} from '../../services/notification-service.service';
-import {GraphqlService, JudgeValidProxy} from '../../services/graphql.service';
-import {CheckerProtocol, UserSettings} from '../../models/UserSettings';
 import {Subject} from 'rxjs';
-import {filter, takeUntil} from 'rxjs/operators';
+import {filter, finalize, takeUntil} from 'rxjs/operators';
+
+import {CheckerProtocol, UserSettings} from '../../models/UserSettings';
+import {GraphqlService, JudgeValidProxy} from '../../services/graphql.service';
+import {NotificationService} from '../../services/notification-service.service';
+import {SettingsService} from '../../services/settings.service';
 import {WorkspaceService} from '../../services/workspace.service';
-import {
-  JudgeCheckMode,
-  JudgeScheme,
-  judgeRegexValidator,
-  judgeScheme,
-  judgeUrlValidator,
-} from './judge-validation';
-
-export interface JudgeCoverageCell {
-  protocol: CheckerProtocol;
-  label: string;
-  state: 'judges' | 'shared' | 'missing' | 'off';
-  text: string;
-}
-
-export interface JudgeResultCell {
-  /** No count to show: the URL is invalid, unsaved, or results did not load. */
-  unknown: boolean;
-  total: number;
-  /** Zero alive proxies while another judge for the same scheme finds some. */
-  suspect: boolean;
-  segments: {key: string; percent: number}[];
-}
+import {HasUnsavedChanges} from '../../settings/unsaved-changes/unsaved-changes.service';
+import {SaveBarComponent} from '../../shared/save-bar/save-bar.component';
+import {createJudgeGroup, hasMarkedJudges, judgeUrl, serializeJudges, uniqueJudges} from './judge-form';
+import {JudgeListComponent, JudgeResult} from './judge-list/judge-list.component';
+import {JudgeScheme, judgeScheme} from './judge-validation';
 
 const PROTOCOL_LABELS: Record<CheckerProtocol, string> = {http: 'HTTP', https: 'HTTPS', socks4: 'SOCKS4', socks5: 'SOCKS5'};
 const PROTOCOLS: CheckerProtocol[] = ['http', 'https', 'socks4', 'socks5'];
 
+/**
+ * Session storage key for when this tab last saved the judges of a workspace. A save starts all
+ * judge results over, and the page is often opened again before the next checks have run.
+ */
+const savedAtKey = (workspaceId: number) => `maglane-judges-saved-at-${workspaceId}`;
+
 @Component({
   selector: 'app-checker-judges',
   standalone: true,
-  imports: [HlmInput, HlmButton, AdminSettingsSaveDockComponent, ReactiveFormsModule, SelectComponent, DecimalPipe],
+  imports: [ReactiveFormsModule, JudgeListComponent, SaveBarComponent],
   templateUrl: './checker-judges.component.html',
   styleUrls: ['./checker-judges.component.scss']
 })
-export class CheckerJudgesComponent implements OnInit, OnDestroy {
-  readonly checkModes: {label: string; value: JudgeCheckMode}[] = [
-    {label: 'Header check', value: 'default'},
-    {label: 'Regex', value: 'regex'},
-  ];
-  readonly openIndex = signal(-1);
-  judgesForm: FormArray<FormGroup>;
-  form: FormGroup<{judges: FormArray<FormGroup>}>;
+export class CheckerJudgesComponent implements OnInit, OnDestroy, HasUnsavedChanges {
+  readonly judgesForm: FormArray<FormGroup>;
+  readonly form: FormGroup<{judges: FormArray<FormGroup>}>;
+  readonly saving = signal(false);
+  /** False until the workspace is known, so the notice does not flash while loading. */
+  readonly viewOnly = computed(() => !this.workspaces.canOperate() && !!this.workspaces.current());
+  readonly resultFor = (judge: FormGroup) => this.result(judge);
   loaded = false;
   private settings: UserSettings | undefined;
   private savedUrls = new Set<string>();
+  private savedJudges = '';
   private results: Map<string, JudgeValidProxy> | null = null;
+  private readonly judgeList = viewChild(JudgeListComponent);
   private destroy$ = new Subject<void>();
 
   constructor(
@@ -68,22 +51,24 @@ export class CheckerJudgesComponent implements OnInit, OnDestroy {
     private settingsService: SettingsService,
     private notification: NotificationService,
     private graphql: GraphqlService,
-    private host: ElementRef<HTMLElement>,
     readonly workspaces: WorkspaceService,
   ) {
-    this.judgesForm = this.fb.array<FormGroup>([]);
+    this.judgesForm = this.fb.array<FormGroup>([], uniqueJudges);
     this.form = this.fb.group({judges: this.judgesForm});
   }
 
   ngOnInit(): void {
-    this.populateJudges(this.settingsService.getUserSettings());
-
     this.settingsService.userSettings$
       .pipe(
         filter((settings): settings is UserSettings => !!settings),
         takeUntil(this.destroy$)
       )
-      .subscribe(settings => this.populateJudges(settings));
+      .subscribe(settings => {
+        // Settings can arrive again while the user is editing. Their edits stay.
+        if (!this.hasUnsavedChanges()) {
+          this.populateJudges(settings);
+        }
+      });
 
     this.loadResults();
   }
@@ -93,170 +78,96 @@ export class CheckerJudgesComponent implements OnInit, OnDestroy {
     this.destroy$.complete();
   }
 
-  get judgeControls(): FormGroup[] {
-    return this.judgesForm.controls as FormGroup[];
+  hasUnsavedChanges(): boolean {
+    return this.judgesForm.dirty && JSON.stringify(serializeJudges(this.judgesForm)) !== this.savedJudges;
   }
 
-  /** Which judges each proxy protocol uses, following the checker's scheme rules. */
-  get coverage(): JudgeCoverageCell[] {
-    const counts: Record<JudgeScheme, number> = {http: 0, https: 0};
-    for (const judge of this.judgeControls) {
-      const scheme = judgeScheme(this.url(judge));
-      if (scheme && judge.get('url')?.valid) {
-        counts[scheme]++;
-      }
-    }
+  /** Enabled protocols that are not checked because no judge has the scheme they need. */
+  get gaps(): {scheme: JudgeScheme; text: string}[] {
+    const usable = new Set(this.judgesForm.controls
+      .filter(judge => judge.get('url')?.valid)
+      .map(judge => judgeScheme(judgeUrl(judge))));
     const enabled = this.enabledProtocols();
-    return PROTOCOLS.map(protocol => {
-      const label = PROTOCOL_LABELS[protocol];
-      if (!enabled.has(protocol)) {
-        return {protocol, label, state: 'off', text: 'Not enabled'};
+    return (['http', 'https'] as const).flatMap(scheme => {
+      const labels = PROTOCOLS
+        .filter(protocol => enabled.has(protocol) && this.schemeFor(protocol) === scheme)
+        .map(protocol => PROTOCOL_LABELS[protocol]);
+      if (usable.has(scheme) || !labels.length) {
+        return [];
       }
-      const scheme = this.schemeFor(protocol);
-      const count = counts[scheme];
-      if (count === 0) {
-        return {protocol, label, state: 'missing', text: 'Not checked'};
-      }
-      if (scheme !== protocol) {
-        return {protocol, label, state: 'shared', text: `Uses ${scheme}:// judges`};
-      }
-      return {protocol, label, state: 'judges', text: count === 1 ? '1 judge' : `${count} judges`};
+      const list = labels.length === 1 ? labels[0] : `${labels.slice(0, -1).join(', ')} and ${labels[labels.length - 1]}`;
+      return [{scheme, text: `${list} ${labels.length === 1 ? 'is' : 'are'} not checked, because no judge starts with ${scheme}://.`}];
     });
   }
 
-  /** The legend explains the result bars, so it shows only when at least one bar does. */
-  get hasResultBars(): boolean {
-    return this.judgeControls.some(judge => this.result(judge).total > 0);
-  }
-
-  url(judge: FormGroup): string {
-    return String(judge.get('url')?.value ?? '').trim();
-  }
-
-  hostname(judge: FormGroup): string {
-    const url = this.url(judge);
-    try {
-      return new URL(url).host || url;
-    } catch {
-      return url || 'New judge';
-    }
-  }
-
-  path(judge: FormGroup): string {
-    try {
-      const parsed = new URL(this.url(judge));
-      return (parsed.pathname === '/' ? '' : parsed.pathname) + parsed.search;
-    } catch {
-      return '';
-    }
-  }
-
-  usesRegex(judge: FormGroup): boolean {
-    return judge.get('mode')?.value === 'regex';
-  }
-
-  /** Hidden while a new row is still empty and untouched, so adding a judge does not open with an error. */
-  urlError(judge: FormGroup): string | null {
-    const control = judge.get('url');
-    if (!control?.value && !control?.dirty && !control?.touched) {
-      return null;
-    }
-    return control?.errors?.['judgeUrl'] ?? null;
-  }
-
-  regexError(judge: FormGroup): string | null {
-    const control = judge.get('regex');
-    if (!control?.value && !control?.dirty && !control?.touched) {
-      return null;
-    }
-    return judge.errors?.['judgeRegex'] ?? null;
-  }
-
-  checkSummary(judge: FormGroup): {text: string; bad: boolean} {
-    if (!this.url(judge) && !this.urlError(judge)) {
-      return {text: 'Add a URL', bad: false};
-    }
-    if (this.urlError(judge)) {
-      return {text: 'URL error', bad: true};
-    }
-    if (this.regexError(judge)) {
-      return {text: 'Pattern error', bad: true};
-    }
-    return {text: this.usesRegex(judge) ? 'Regex' : 'Header check', bad: false};
-  }
-
-  result(judge: FormGroup): JudgeResultCell {
-    const url = this.url(judge);
-    const unknown: JudgeResultCell = {unknown: true, total: 0, suspect: false, segments: []};
-    if (!this.results || judge.get('url')?.invalid || !this.savedUrls.has(url)) {
-      return unknown;
-    }
-    const counts = this.results.get(url);
-    const parts = [
-      {key: 'elite', value: counts?.eliteProxies ?? 0},
-      {key: 'anonymous', value: counts?.anonymousProxies ?? 0},
-      {key: 'transparent', value: counts?.transparentProxies ?? 0},
-    ];
-    const total = parts.reduce((sum, part) => sum + part.value, 0);
-    return {
-      unknown: false,
-      total,
-      // A broken pattern also yields zero, and the Check column already says so.
-      suspect: total === 0 && !judge.errors?.['judgeRegex'] && this.schemeHasResults(judgeScheme(url), url),
-      segments: total ? parts.map(part => ({key: part.key, percent: (part.value / total) * 100})) : [],
-    };
-  }
-
-  toggle(index: number): void {
-    this.openIndex.update(open => (open === index ? -1 : index));
-  }
-
-  addJudge(): void {
-    if (!this.workspaces.canOperate()) {
-      return;
-    }
-    this.judgesForm.push(this.createJudgeGroup('', 'default'));
-    this.judgesForm.markAsDirty();
-    const index = this.judgesForm.length - 1;
-    this.openIndex.set(index);
-    setTimeout(() => this.host.nativeElement.querySelector<HTMLInputElement>(`#judge-url-${index}`)?.focus());
-  }
-
-  removeJudge(index: number): void {
-    if (!this.workspaces.canOperate() || index < 0 || index >= this.judgesForm.length) {
-      return;
-    }
-
-    this.judgesForm.removeAt(index);
-    this.judgesForm.markAsDirty();
-    this.openIndex.set(-1);
+  get hasErrors(): boolean {
+    return hasMarkedJudges(this.judgesForm);
   }
 
   discard(): void {
-    this.populateJudges(this.settings);
+    this.populateJudges(this.settingsService.getUserSettings());
   }
 
   onSubmit(): void {
-    if (!this.workspaces.canOperate() || this.judgesForm.invalid) {
+    if (!this.workspaces.canOperate() || this.saving()) {
       return;
     }
-    const judges = this.judgeControls.map(judge => ({
-      url: this.url(judge),
-      regex: this.usesRegex(judge) ? String(judge.get('regex')?.value ?? '').trim() : 'default',
-    }));
+    if (this.judgesForm.invalid) {
+      this.judgeList()?.showErrors();
+      return;
+    }
+    const workspaceId = this.workspaces.current()?.id;
+    this.saving.set(true);
+    this.settingsService.saveUserSettings({judges: serializeJudges(this.judgesForm)})
+      .pipe(finalize(() => this.saving.set(false)))
+      .subscribe({
+        next: resp => {
+          this.notification.showSuccess(resp.message);
+          if (workspaceId) {
+            sessionStorage.setItem(savedAtKey(workspaceId), String(Date.now()));
+          }
+          this.populateJudges(this.settingsService.getUserSettings());
+          this.loadResults();
+        },
+        error: err => {
+          console.error('Error saving judges:', err);
+          const reason = err?.error?.message ?? err?.error?.error ?? 'Failed to save settings!';
+          this.notification.showError(reason);
+        }
+      });
+  }
 
-    this.settingsService.saveUserSettings({judges}).subscribe({
-      next: (resp) => {
-        this.notification.showSuccess(resp.message);
-        this.populateJudges(this.settingsService.getUserSettings());
-        this.loadResults();
-      },
-      error: (err) => {
-        console.error('Error saving judges:', err);
-        const reason = err?.error?.message ?? err?.error?.error ?? 'Failed to save settings!';
-        this.notification.showError(reason);
-      }
-    });
+  private result(judge: FormGroup): JudgeResult {
+    const url = judgeUrl(judge);
+    if (!this.results || judge.get('url')?.invalid || !this.savedUrls.has(url)) {
+      return {alive: null, suspect: false};
+    }
+    const alive = this.aliveThrough(url);
+    if (!alive && this.awaitingResults()) {
+      return {alive: null, suspect: false};
+    }
+    const row = this.results.get(url);
+    return {
+      alive,
+      split: row && alive > 0
+        ? {elite: row.eliteProxies, anonymous: row.anonymousProxies, transparent: row.transparentProxies}
+        : undefined,
+      // A broken pattern also yields zero, and its field already says so.
+      suspect: alive === 0 && !judge.get('regex')?.invalid && this.schemeHasResults(judgeScheme(url), url),
+    };
+  }
+
+  /** True from a save until every proxy was due for a check once. Until then a zero says nothing about a judge. */
+  private awaitingResults(): boolean {
+    const workspace = this.workspaces.current();
+    const savedAt = workspace && Number(sessionStorage.getItem(savedAtKey(workspace.id)));
+    const interval = workspace?.allowances?.check_interval_seconds;
+    return !!savedAt && (!interval || Date.now() - savedAt < interval * 1000);
+  }
+
+  private aliveThrough(url: string): number {
+    const row = this.results?.get(url);
+    return row ? row.eliteProxies + row.anonymousProxies + row.transparentProxies : 0;
   }
 
   private loadResults(): void {
@@ -274,16 +185,9 @@ export class CheckerJudgesComponent implements OnInit, OnDestroy {
   }
 
   private schemeHasResults(scheme: JudgeScheme | null, except: string): boolean {
-    if (!scheme || !this.results) {
-      return false;
-    }
-    return this.judgeControls.some(judge => {
-      const url = this.url(judge);
-      if (url === except || judgeScheme(url) !== scheme) {
-        return false;
-      }
-      const row = this.results!.get(url);
-      return !!row && row.eliteProxies + row.anonymousProxies + row.transparentProxies > 0;
+    return this.judgesForm.controls.some(judge => {
+      const url = judgeUrl(judge);
+      return url !== except && judgeScheme(url) === scheme && this.aliveThrough(url) > 0;
     });
   }
 
@@ -324,22 +228,13 @@ export class CheckerJudgesComponent implements OnInit, OnDestroy {
     this.settings = settings;
     this.loaded = !!settings;
     this.judgesForm.clear();
-    this.openIndex.set(-1);
 
     const judges = settings?.judges ?? [];
-    judges.forEach(judge => this.judgesForm.push(this.createJudgeGroup(judge.url, judge.regex)));
+    judges.forEach(judge => this.judgesForm.push(createJudgeGroup(this.fb, judge)));
     this.savedUrls = new Set(judges.map(judge => String(judge.url ?? '').trim()));
 
+    this.savedJudges = JSON.stringify(serializeJudges(this.judgesForm));
     this.judgesForm.markAsPristine();
     this.changeDetector.markForCheck();
-  }
-
-  private createJudgeGroup(url: string = '', regex: string = 'default'): FormGroup {
-    const usesHeaders = !regex || regex.trim().toLowerCase() === 'default';
-    return this.fb.group({
-      url: [url, judgeUrlValidator],
-      mode: [usesHeaders ? 'default' : 'regex'],
-      regex: [usesHeaders ? '' : regex],
-    }, {validators: judgeRegexValidator});
   }
 }

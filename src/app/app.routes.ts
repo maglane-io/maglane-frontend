@@ -1,4 +1,5 @@
-import { Routes } from '@angular/router';
+import {Type} from '@angular/core';
+import {Route, Routes, UrlMatchResult, UrlSegment} from '@angular/router';
 import {DashboardComponent} from './dashboard/dashboard.component';
 import {ProxiesComponent} from './proxies/proxies.component';
 import {ProxyDetailComponent} from './proxies/proxy-detail/proxy-detail.component';
@@ -26,9 +27,33 @@ import {NotificationsComponent} from './notifications/notifications.component';
 import {WorkspaceComponent} from './workspace/workspace.component';
 import {WorkspaceInvitationsComponent} from './workspace-invitations/workspace-invitations.component';
 import {AlertsComponent} from './alerts/alerts.component';
+import {SettingsLayoutComponent} from './settings/settings-layout/settings-layout.component';
+import {unsavedChangesGuard} from './settings/unsaved-changes/unsaved-changes.guard';
 
 const authGuard = [AuthGuardService];
 const loginGuard = [AuthLoginGuardService];
+
+function settingsPage(path: string, component: Type<unknown>): Route {
+  return {path, component, canActivate: authGuard, canDeactivate: [unsavedChangesGuard]};
+}
+
+function adminSettingsPage(path: string, component: Type<unknown>): Route {
+  return {...settingsPage(path, component), data: {requiresAdmin: true}};
+}
+
+/** One route for the workspace pages, so moving between them keeps the loaded workspace. */
+export function workspaceSection(segments: UrlSegment[]): UrlMatchResult | null {
+  const [root, section] = segments;
+  if (root?.path !== 'workspace' || segments.length > 2) {
+    return null;
+  }
+  if (!section) {
+    return {consumed: segments};
+  }
+  return ['members', 'settings'].includes(section.path)
+    ? {consumed: segments, posParams: {section}}
+    : null;
+}
 
 export const routes: Routes = [
   {path: 'register', component: RegisterComponent, canActivate: loginGuard, title: 'Create account · Maglane'},
@@ -36,21 +61,7 @@ export const routes: Routes = [
   {path: 'forgot-password', component: ForgotPasswordComponent, title: 'Forgot password · Maglane'},
   {path: 'reset-password', component: ResetPasswordComponent, title: 'Reset password · Maglane'},
 
-  {path: 'global/checker', component: AdminCheckerComponent, canActivate: authGuard, data: {requiresAdmin: true}},
-  {path: 'global/scraper', component: AdminScraperComponent, canActivate: authGuard, data: {requiresAdmin: true}},
-  {path: 'global/blacklist', component: AdminBlacklistComponent, canActivate: authGuard, data: {requiresAdmin: true}},
-  {path: 'plugins', component: AdminPluginsComponent, canActivate: authGuard, data: {requiresAdmin: true}},
-  {path: 'plugins/geolite', component: PluginGeoliteComponent, canActivate: authGuard, data: {requiresAdmin: true}},
-  {path: 'plugins/abuseipdb', component: PluginAbuseIPDBComponent, canActivate: authGuard, data: {requiresAdmin: true}},
-  {path: 'plugins/ipgeolocation', component: PluginIPGeolocationComponent, canActivate: authGuard, data: {requiresAdmin: true}},
-  {path: 'plugins/searxng', component: PluginSearXNGComponent, canActivate: authGuard, data: {requiresAdmin: true}},
-  {path: 'global/plugins', redirectTo: 'plugins', pathMatch: 'full'},
-  {path: 'global/other', redirectTo: 'plugins', pathMatch: 'full'},
-
-  {path: 'account', component: AccountComponent, canActivate: authGuard},
-  {path: 'workspace', component: WorkspaceComponent, canActivate: authGuard, data: {title: 'Workspace'}},
   {path: 'alerts', component: AlertsComponent, canActivate: authGuard, data: {title: 'Alerts'}},
-  {path: 'invitations', component: WorkspaceInvitationsComponent, canActivate: authGuard, data: {title: 'Invitations'}},
   // Proxies are added from the dialog on the proxy list; keep old links working.
   {path: 'addProxies', redirectTo: 'proxies', pathMatch: 'full'},
   {path: 'rotating', component: RotatingProxiesComponent, canActivate: authGuard},
@@ -58,11 +69,33 @@ export const routes: Routes = [
   {path: 'proxies/:id', component: ProxyDetailComponent, canActivate: authGuard},
   {path: 'scraper/:id', component: ScrapeSourceDetailComponent, canActivate: authGuard},
   {path: 'scraper', component: ScraperComponent, canActivate: authGuard},
-  {path: 'checker', redirectTo: 'checker/settings', pathMatch: 'full'},
-  {path: 'checker/settings', component: CheckerSettingsComponent, canActivate: authGuard},
-  {path: 'checker/judges', component: CheckerJudgesComponent, canActivate: authGuard},
   {path: 'notifications', component: NotificationsComponent, canActivate: authGuard},
   {path: 'dashboard', component: DashboardComponent, canActivate: authGuard},
   {path: '', component: DashboardComponent, canActivate: authGuard, pathMatch: 'full'},
+
+  // The layout has no path of its own, so it must stay below the dashboard route for ''.
+  {path: 'settings', redirectTo: 'checker/settings', pathMatch: 'full'},
+  {path: 'checker', redirectTo: 'checker/settings', pathMatch: 'full'},
+  {path: 'global/plugins', redirectTo: 'plugins', pathMatch: 'full'},
+  {path: 'global/other', redirectTo: 'plugins', pathMatch: 'full'},
+  {
+    path: '',
+    component: SettingsLayoutComponent,
+    children: [
+      settingsPage('checker/settings', CheckerSettingsComponent),
+      settingsPage('checker/judges', CheckerJudgesComponent),
+      {matcher: workspaceSection, component: WorkspaceComponent, canActivate: authGuard, canDeactivate: [unsavedChangesGuard]},
+      settingsPage('account', AccountComponent),
+      settingsPage('invitations', WorkspaceInvitationsComponent),
+      adminSettingsPage('global/checker', AdminCheckerComponent),
+      adminSettingsPage('global/scraper', AdminScraperComponent),
+      adminSettingsPage('global/blacklist', AdminBlacklistComponent),
+      adminSettingsPage('plugins', AdminPluginsComponent),
+      adminSettingsPage('plugins/geolite', PluginGeoliteComponent),
+      adminSettingsPage('plugins/abuseipdb', PluginAbuseIPDBComponent),
+      adminSettingsPage('plugins/ipgeolocation', PluginIPGeolocationComponent),
+      adminSettingsPage('plugins/searxng', PluginSearXNGComponent),
+    ],
+  },
   {path: '**', redirectTo: ''},
 ];

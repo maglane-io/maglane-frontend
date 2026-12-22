@@ -3,8 +3,8 @@ import {toast} from '@spartan-ng/brain/sonner';
 
 @Injectable({providedIn: 'root'})
 export class NotificationService {
-  showError(detail: string, summary = 'Error'): void { toast.error(summary, {description: detail, duration: 6000}); }
-  showSuccess(detail: string, summary = 'Success'): void { toast.success(summary, {description: detail, duration: 4000}); }
-  showInfo(detail: string, summary = 'Info'): void { toast.info(summary, {description: detail, duration: 4000}); }
-  showWarn(detail: string, summary = 'Warning'): void { toast.warning(summary, {description: detail, duration: 5000}); }
+  showError(message: string): void { toast.error(message, {duration: 6000}); }
+  showSuccess(message: string): void { toast.success(message, {duration: 4000}); }
+  showInfo(message: string): void { toast.info(message, {duration: 4000}); }
+  showWarn(message: string): void { toast.warning(message, {duration: 5000}); }
 }

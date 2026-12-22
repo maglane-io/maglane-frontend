@@ -30,7 +30,6 @@ export interface CreateRotatingProxy {
   instance_id: string;
   protocol: string;
   listen_protocol: string;
-  transport_protocol: string;
   listen_transport_protocol: string;
   uptime_filter_type?: string | null;
   uptime_percentage?: number | null;

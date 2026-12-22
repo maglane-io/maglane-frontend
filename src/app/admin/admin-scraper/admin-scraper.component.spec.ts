@@ -1,7 +1,8 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { BehaviorSubject, of } from 'rxjs';
-import { AdminScraperComponent, findScrapeSourceIssues } from './admin-scraper.component';
+import { AdminScraperComponent } from './admin-scraper.component';
 import { SettingsService } from '../../services/settings.service';
+import { ConfirmationService } from '../../shared/ui/confirmation.service';
 import { NotificationService } from '../../services/notification-service.service';
 import { GlobalSettings } from '../../models/GlobalSettings';
 
@@ -73,105 +74,166 @@ describe('AdminScraperComponent', () => {
     expect(component).toBeTruthy();
   });
 
-  it('loads the monthly scrape allowance instead of a scrape interval', () => {
+  const el = () => fixture.nativeElement as HTMLElement;
+  const button = (label: string) =>
+    Array.from(el().querySelectorAll<HTMLButtonElement>('button')).find(candidate => candidate.textContent?.trim() === label);
+
+  async function type(selector: string, value: string): Promise<void> {
+    const input = el().querySelector<HTMLInputElement>(selector)!;
+    input.value = value;
+    input.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+  }
+
+  it('loads the monthly scrape allowance and says what it means', () => {
     expect(component.settingsForm.get('scraper_timer')).toBeNull();
     expect(component.settingsForm.get('monthly_scrapes_per_workspace')?.value).toBe(4320);
     // 4,320 scrapes over 30 days for ten sources is one fetch every 100 minutes.
-    expect(component.scraperCadenceExample).toContain('every 1.7 hours');
+    expect(el().textContent).toMatch(/4,320 scrapes cover ten sources about every\s+1 hour 40 minutes\./);
   });
 
-  it('hides the monthly figure when the default has no limit', () => {
-    component.settingsForm.get('unlimited_monthly_scrapes')?.setValue(true);
-    fixture.detectChanges();
-    expect(component.monthlyScrapesLabel).toBe('No limit');
-    expect((fixture.nativeElement as HTMLElement).querySelector('#monthly_scrapes')).toBeNull();
+  it('never promises more than one scrape every 15 minutes', async () => {
+    await type('#monthly_scrapes', '9000000');
+    expect(component.monthlyScrapesInterval).toBe('15 minutes');
+  });
+
+  it('hides the monthly figure when the default has no limit', async () => {
+    el().querySelector<HTMLButtonElement>('#monthly-allowance-switch')!.click();
+    await fixture.whenStable();
+    expect(el().querySelector('#monthly_scrapes')).toBeNull();
     expect(component.settingsForm.valid).toBeTrue();
+    expect(component.hasUnsavedChanges()).toBeTrue();
+    expect(component.settingsForm.get('unlimited_monthly_scrapes')?.value).toBeTrue();
   });
 
-  it('switches concurrency input between dynamic max threads and fixed threads', () => {
-    const el = fixture.nativeElement as HTMLElement;
-    expect(el.querySelector('#scraper_max_threads')).not.toBeNull();
-    expect(el.querySelector('#scraper_threads')).toBeNull();
+  it('switches concurrency input between dynamic max threads and fixed threads', async () => {
+    expect(el().querySelector('#scraper_max_threads')).not.toBeNull();
+    expect(el().querySelector('#scraper_retries')).not.toBeNull();
+    expect(el().querySelector('#scraper_threads')).toBeNull();
 
-    component.setDynamicThreads(false);
-    fixture.detectChanges();
-    expect(el.querySelector('#scraper_threads')).not.toBeNull();
-    expect(el.querySelector('#scraper_max_threads')).toBeNull();
-    expect(component.scraperThreadLimit).toBe(250);
+    button('Fixed')!.click();
+    await fixture.whenStable();
+    expect(el().querySelector<HTMLInputElement>('#scraper_threads')?.value).toBe('250');
+    expect(el().querySelector('#scraper_max_threads')).toBeNull();
+    // Retries only feed the dynamic estimate, the timeout also ends a scrape.
+    expect(el().querySelector('#scraper_retries')).toBeNull();
+    expect(el().querySelector('#scraper_timeout')).not.toBeNull();
   });
 
-  it('shows proxy cap inline controls only when enabled', () => {
-    const el = fixture.nativeElement as HTMLElement;
-    expect(el.querySelector('.limit-sentence')).toBeNull();
+  for (const [selector, value, error] of [
+    ['#scraper_max_threads', '2001', 'Enter a whole number from 1 to 2000.'],
+    ['#scraper_retries', '1.5', 'Enter a whole number from 0 to 100.'],
+    ['#scraper_timeout', '1000.5', 'Enter a whole number from 1000 to 60000.'],
+    ['#monthly_scrapes', '', 'Enter a whole number, 1 or more.'],
+  ]) {
+    it(`refuses "${value}" in ${selector}, which the backend would reject or change`, async () => {
+      await type(selector, value);
+      expect(Array.from(el().querySelectorAll('.field-error'), message => message.textContent)).toEqual([error]);
+      button('Save changes')!.click();
+      expect(settingsService.saveGlobalSettings).not.toHaveBeenCalled();
+    });
+  }
+
+  it('leaves out an unfinished number that is hidden by the time of the save', async () => {
+    await type('#scraper_max_threads', '');
+    button('Fixed')!.click();
+    await fixture.whenStable();
+    button('Save changes')!.click();
+    const payload = settingsService.saveGlobalSettings.calls.mostRecent().args[0];
+    expect('scraper_max_threads' in payload).toBeFalse();
+    expect(payload.scraper_threads).toBe(250);
+  });
+
+  it('shows proxy cap inline controls only when enabled', async () => {
+    expect(el().querySelector('#proxy_limit_max_per_user')).toBeNull();
 
     component.settingsForm.get('proxy_limit_enabled')?.setValue(true);
-    fixture.detectChanges();
-    expect(el.querySelector('.limit-sentence')).not.toBeNull();
-    expect(el.querySelector('#proxy_limit_max_per_user')).not.toBeNull();
+    await fixture.whenStable();
+    expect(el().querySelector('#proxy_limit_max_per_user')).not.toBeNull();
   });
 
-  it('adds sources from the bottom input, removes to empty state, and discards changes', () => {
-    component.selectTab('sources');
-    fixture.detectChanges();
-    const el = fixture.nativeElement as HTMLElement;
-    expect(el.querySelectorAll('.entry').length).toBe(1);
+  it('adds and removes default sources, and discard restores everything', async () => {
+    expect(el().querySelectorAll('.entry').length).toBe(1);
 
-    component.newSource.setValue('  https://proxies.example.org/list.txt?type=http  ');
-    component.addScrapeSite();
-    fixture.detectChanges();
-    expect(component.scrapeSites.length).toBe(2);
-    expect(component.scrapeSites.at(1).value).toBe('https://proxies.example.org/list.txt?type=http');
-    expect(component.newSource.value).toBe('');
-    expect(component.settingsForm.dirty).toBeTrue();
+    await type('#scrape-site-new', '  https://proxies.example.org/list.txt?type=http  ');
+    button('Add source')!.click();
+    await fixture.whenStable();
+    expect(component.scrapeSites.value).toEqual(['https://example.com/proxies.txt', 'https://proxies.example.org/list.txt?type=http']);
 
-    component.removeScrapeSite(1);
-    component.removeScrapeSite(0);
-    fixture.detectChanges();
-    expect(component.scrapeSites.length).toBe(0);
-    expect(el.querySelector('.entry-empty')).not.toBeNull();
+    for (const remove of [1, 0]) {
+      el().querySelectorAll<HTMLButtonElement>('.remove-entry')[remove].click();
+      await fixture.whenStable();
+    }
+    expect(el().querySelector('.entries-empty')).not.toBeNull();
 
-    component.newSource.setValue('https://unsaved.example.com/list.txt');
-    component.discardChanges();
-    fixture.detectChanges();
-    expect(component.scrapeSites.length).toBe(1);
-    expect(component.newSource.value).toBe('');
-    expect(component.settingsForm.dirty).toBeFalse();
+    await type('#scrape-site-new', 'https://unsaved.example.com/list.txt');
+    await type('#scraper_retries', '9');
+    expect(component.hasUnsavedChanges()).toBeTrue();
+    button('Discard')!.click();
+    await fixture.whenStable();
+    expect(component.scrapeSites.value).toEqual(['https://example.com/proxies.txt']);
+    expect(el().querySelector<HTMLInputElement>('#scrape-site-new')?.value).toBe('');
+    expect(el().querySelector<HTMLInputElement>('#scraper_retries')?.value).toBe('2');
+    expect(component.hasUnsavedChanges()).toBeFalse();
+    expect(button('Save changes')).toBeUndefined();
   });
 
-  it('flags invalid, duplicate, and blacklisted scrape sources and blocks saving', () => {
-    const issues = findScrapeSourceIssues(
-      [
-        'https://example.com/a.txt',
-        'not-a-url',
-        'https://example.com/a.txt',
-        'https://sub.blocked.test/list.txt',
-      ],
-      ['blocked.test'],
-    );
-    expect(issues.count).toBe(3);
-    expect(issues.entries).toEqual([
-      null,
-      'Not an http or https URL',
-      'Listed twice',
-      'sub.blocked.test is on the website blacklist',
-    ]);
-
-    component.selectTab('sources');
-    component.newSource.setValue('ftp://invalid.example/list.txt');
-    component.addScrapeSite();
-    fixture.detectChanges();
-    expect(component.sourceIssues.count).toBe(1);
-    expect(component.canSave).toBeFalse();
+  it('keeps edits when other settings arrive', async () => {
+    await type('#scraper_retries', '9');
+    settingsService.settings$.next(makeSettings({ website_blacklist: ['example.com'] }));
+    await fixture.whenStable();
+    expect(component.settingsForm.get('scraper_retries')?.value).toBe(9);
+    expect(el().textContent).toContain('example.com is on the website blacklist');
   });
 
-  it('submits updated settings and resets dirty state', () => {
-    component.settingsForm.get('scraper_retries')?.setValue(4);
-    component.settingsForm.get('scraper_retries')?.markAsDirty();
-    fixture.detectChanges();
+  it('takes the user to a source with a problem instead of saving', async () => {
+    await type('#scrape-site-new', 'ftp://invalid.example/list.txt');
+    button('Add source')!.click();
+    await fixture.whenStable();
+    expect(el().querySelector('#scrape-site-error-1')?.textContent).toBe('Not an http or https URL');
 
-    expect(component.unsavedSummary).toBe('Unsaved changes to Scraper engine');
-    component.onSubmit();
-    expect(settingsService.saveGlobalSettings).toHaveBeenCalled();
-    expect(component.settingsForm.dirty).toBeFalse();
+    button('Save changes')!.click();
+    expect(settingsService.saveGlobalSettings).not.toHaveBeenCalled();
+    expect(document.activeElement?.id).toBe('scrape-site-1');
+  });
+
+  it('saves every field, including the hidden ones, and is pristine again', async () => {
+    await type('#scraper_retries', '4');
+    button('Save changes')!.click();
+    await fixture.whenStable();
+
+    expect(settingsService.saveGlobalSettings).toHaveBeenCalledOnceWith({
+      scraper_dynamic_threads: true,
+      scraper_threads: 250,
+      scraper_max_threads: 500,
+      scraper_retries: 4,
+      scraper_timeout: 7500,
+      scraper_respect_robots_txt: true,
+      monthly_scrapes_per_workspace: 4320,
+      unlimited_monthly_scrapes: false,
+      scrape_sites: ['https://example.com/proxies.txt'],
+      proxy_limit_enabled: false,
+      proxy_limit_max_per_user: 0,
+      proxy_limit_exclude_admins: true,
+    });
+    expect(component.hasUnsavedChanges()).toBeFalse();
+    expect(button('Save changes')).toBeUndefined();
+  });
+
+  it('requeues sources only after confirmation, apart from the form', async () => {
+    button('Requeue all sources')!.click();
+    await fixture.whenStable();
+    expect(button('Requeue all sources')!.closest('form')).toBeNull();
+    expect(settingsService.requeueAllScrapeSources).not.toHaveBeenCalled();
+    expect(fixture.debugElement.injector.get(ConfirmationService).request()?.destructive).toBeFalse();
+
+    const dialog = document.querySelector('.cdk-overlay-container')!;
+    expect(dialog.textContent).toContain('Every queued source in every workspace gets a new scrape time');
+    const confirm = Array.from(dialog.querySelectorAll('button')).find(candidate => candidate.textContent?.includes('Requeue all sources'))!;
+    confirm.click();
+    await fixture.whenStable();
+    expect(settingsService.requeueAllScrapeSources).toHaveBeenCalledTimes(1);
+    expect(settingsService.saveGlobalSettings).not.toHaveBeenCalled();
+    expect(component.requeueing()).toBeFalse();
   });
 });

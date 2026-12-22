@@ -80,7 +80,8 @@ describe('WorkspaceInvitationsComponent', () => {
     fixture.detectChanges();
   });
 
-  it('accepts without switching the current workspace and offers Open workspace in the same row', () => {
+  it('accepts without switching the current workspace and offers Open workspace in the same row', async () => {
+    const navigate = spyOn(TestBed.inject(Router), 'navigate').and.resolveTo(true);
     const other = {...invitation, id: 5, workspace_id: 13, workspace_name: 'Operations'};
     pending.set([invitation, other]);
     fixture.detectChanges();
@@ -103,7 +104,11 @@ describe('WorkspaceInvitationsComponent', () => {
     expect(rows[1].textContent).toContain('Operations');
 
     (rows[0].querySelector('button') as HTMLButtonElement).click();
-    expect(switchTo).toHaveBeenCalledWith(12, false);
+    expect(navigate).toHaveBeenCalledOnceWith(['/workspace']);
+    // Switching reloads the page, so it has to be on the new one by then.
+    expect(switchTo).not.toHaveBeenCalled();
+    await fixture.whenStable();
+    expect(switchTo).toHaveBeenCalledOnceWith(12);
   });
 
   it('shows the role description and calls out invitations that expire within three days', () => {
@@ -114,9 +119,34 @@ describe('WorkspaceInvitationsComponent', () => {
     expect(fixture.nativeElement.querySelector('td[data-label="Access"]').textContent).toContain('Read-only access.');
   });
 
-  it('declines through the account-bound invitation service', () => {
-    component.decline(invitation);
-    expect(decline).toHaveBeenCalledWith(invitation.id);
+  it('has one short heading and explains the empty state', () => {
+    const page = fixture.nativeElement as HTMLElement;
+    expect(page.querySelector('h1')?.textContent).toBe('Invitations');
+    expect(page.querySelector('.list-foot')).not.toBeNull();
+
+    pending.set([]);
+    fixture.detectChanges();
+    expect(page.querySelector('.list-empty h3')?.textContent).toBe('No pending invitations');
+    expect(page.querySelector('.list-empty p')?.textContent).toContain('it shows up here');
+    expect(page.querySelector('table')).toBeNull();
+    expect(page.querySelector('.list-foot')).toBeNull();
+  });
+
+  it('declines only after a confirmation', async () => {
+    const answer = async (label: string) => {
+      (fixture.nativeElement.querySelector('[aria-label="Decline invitation to Research"]') as HTMLButtonElement).click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      expect(document.querySelector('.app-dialog-panel')?.textContent).toContain('you need a new invitation');
+      Array.from(document.querySelectorAll<HTMLButtonElement>('.app-dialog-panel button')).find(button => button.textContent!.trim() === label)!.click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      expect(component.declineTarget()).toBeNull();
+    };
+    await answer('Cancel');
+    expect(decline).not.toHaveBeenCalled();
+    await answer('Decline invitation');
+    expect(decline).toHaveBeenCalledOnceWith(invitation.id);
   });
 
   it('scrolls to and highlights the linked invitation without accepting or declining it', async () => {

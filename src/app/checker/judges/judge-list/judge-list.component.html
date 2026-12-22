@@ -1,0 +1,105 @@
+@if (judges().length) {
+  <div class="judge-grid judge-head" [class.has-results]="resultFor()" aria-hidden="true">
+    <span>URL</span>
+    <span>Check</span>
+    @if (resultFor()) {
+      <span class="judge-result">Alive proxies</span>
+    }
+  </div>
+  <ul class="judge-rows" aria-label="Judges">
+    @for (judge of judges().controls; track judge; let i = $index) {
+      @let urlError = fieldError(judge, 'url');
+      @let result = resultFor()?.(judge);
+      <li class="judge-grid judge-item" [class.has-results]="result" [formGroup]="judge">
+        <input
+          [id]="'judge-url-' + i"
+          class="judge-url"
+          formControlName="url"
+          type="url"
+          hlmInput
+          spellcheck="false"
+          placeholder="https://example.com/judge"
+          [attr.aria-label]="'Judge ' + (i + 1) + ' URL'"
+          [forceInvalid]="!!urlError"
+          [aria-describedby]="urlError ? 'judge-url-error-' + i : null"
+          [readOnly]="readOnly()"
+        />
+        @if (readOnly()) {
+          <span class="judge-mode">{{ usesRegex(judge) ? 'Regex' : 'Header check' }}</span>
+        } @else {
+          <div class="judge-mode">
+            <label class="sr-only" [for]="'judge-mode-' + i">Judge {{ i + 1 }} check</label>
+            <app-select
+              [inputId]="'judge-mode-' + i"
+              formControlName="mode"
+              [options]="checkModes"
+              optionLabel="label"
+              optionValue="value"
+            />
+          </div>
+        }
+        @if (result) {
+          <span class="judge-result" [class.is-bad]="result.suspect">
+            @if (result.alive !== null) {
+              {{ result.alive | number }}<span class="judge-result__unit"> alive</span>
+              @if (result.split; as split) {
+                <span
+                  class="judge-result__split"
+                  tabindex="0"
+                  [hlmTooltip]="(split.elite | number) + ' elite, ' + (split.anonymous | number) + ' anonymous, ' + (split.transparent | number) + ' transparent'"
+                >{{ split.elite / result.alive * 100 | number: '1.0-0' }}% elite</span>
+              }
+            }
+          </span>
+        }
+        @if (!readOnly() && (judges().length > 1 || !keepLast())) {
+          <button
+            type="button"
+            hlmBtn
+            variant="ghost"
+            size="icon-sm"
+            class="judge-remove"
+            title="Remove judge"
+            [attr.aria-label]="'Remove judge ' + url(judge)"
+            (click)="remove(i)"
+          ><i class="icon icon-trash" aria-hidden="true"></i></button>
+        }
+        @if (urlError) {
+          <p class="field-error judge-line judge-line--url" [id]="'judge-url-error-' + i">{{ urlError }}</p>
+        } @else if (result?.suspect) {
+          <p class="field-error judge-line judge-line--url">No proxy works through this judge. Check the URL.</p>
+        }
+
+        @if (usesRegex(judge)) {
+          @let regexError = fieldError(judge, 'regex');
+          <div class="judge-line judge-pattern">
+            <input
+              [id]="'judge-regex-' + i"
+              formControlName="regex"
+              type="text"
+              hlmInput
+              spellcheck="false"
+              placeholder='"origin":\s*"[\d.]+"'
+              [attr.aria-label]="'Judge ' + (i + 1) + ' regex pattern'"
+              [aria-describedby]="'judge-regex-hint-' + i"
+              [readOnly]="readOnly()"
+            />
+            <p [id]="'judge-regex-hint-' + i" [class]="regexError ? 'field-error' : 'field-hint'">
+              {{ regexError ?? 'The check passes when the response matches this pattern.' }}
+            </p>
+          </div>
+        }
+      </li>
+    }
+  </ul>
+} @else {
+  <p class="judge-empty">{{ emptyText() }}</p>
+}
+
+@if (!readOnly()) {
+  <div class="judge-footer">
+    <button type="button" hlmBtn variant="outline" class="judge-add" (click)="add()">
+      <i class="icon icon-plus" aria-hidden="true"></i>Add judge
+    </button>
+  </div>
+}

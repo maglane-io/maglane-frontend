@@ -1,119 +1,24 @@
-<main class="admin-plugins-page" aria-label="Plugins">
-  <div class="settings-stage">
-    <header class="admin-context">
-      <div>
-        <h1>Plugins</h1>
-        <p>Switches apply immediately. Open a plugin to manage its credentials and limits.</p>
-      </div>
-    </header>
+<div class="settings-stage">
+  <header class="settings-context"><h1>Plugins</h1></header>
 
-    <section class="settings-card settings-list plugin-list" aria-label="Plugins">
-      <table class="plugin-table">
-        <thead>
-          <tr>
-            <th scope="col">Plugin</th>
-            <th scope="col">Status</th>
-            <th scope="col">Today</th>
-            <th scope="col">API key</th>
-            <th scope="col" class="plugin-table__end">Enabled</th>
-          </tr>
-        </thead>
-        <tbody>
-          @for (row of rows(); track row.id) {
-            <tr [class.is-off]="!row.enabled" (click)="openPlugin(row)">
-              <td>
-                <ng-container *ngTemplateOutlet="identity; context: { $implicit: row }" />
-              </td>
-              <td><ng-container *ngTemplateOutlet="status; context: { $implicit: row }" /></td>
-              <td><ng-container *ngTemplateOutlet="usage; context: { $implicit: row }" /></td>
-              <td><ng-container *ngTemplateOutlet="key; context: { $implicit: row }" /></td>
-              <td class="plugin-table__end">
-                <div class="plugin-end">
-                  <ng-container *ngTemplateOutlet="toggle; context: { $implicit: row, idSuffix: '' }" />
-                  <i class="icon icon-chevron-right plugin-chevron" aria-hidden="true"></i>
-                </div>
-              </td>
-            </tr>
+  <ul class="settings-card settings-list plugins">
+    @for (row of rows(); track row.id) {
+      <li>
+        <a class="plugin" [routerLink]="row.route">
+          <span class="plugin-logo"><img [src]="row.logo" alt="" /></span>
+          <span class="plugin__name">{{ row.name }}</span>
+          <span class="plugin__purpose">{{ row.purpose }}</span>
+          @if (row.state; as state) {
+            <span class="plugin__state" [class]="'is-' + state.tone">
+              <span class="plugin__dot" aria-hidden="true"></span>{{ state.label }}
+            </span>
+            @if (state.detail) {
+              <span class="plugin__detail">{{ state.detail }}</span>
+            }
           }
-        </tbody>
-      </table>
-
-      <div class="plugin-cards">
-        @for (row of rows(); track row.id) {
-          <article class="plugin-row-card" [class.is-off]="!row.enabled" (click)="openPlugin(row)">
-            <div class="plugin-row-card__top">
-              <ng-container *ngTemplateOutlet="identity; context: { $implicit: row }" />
-              <ng-container *ngTemplateOutlet="toggle; context: { $implicit: row, idSuffix: '-compact' }" />
-            </div>
-            <dl>
-              <dt>Status</dt>
-              <dd><ng-container *ngTemplateOutlet="status; context: { $implicit: row }" /></dd>
-              <dt>Today</dt>
-              <dd><ng-container *ngTemplateOutlet="usage; context: { $implicit: row }" /></dd>
-              <dt>API key</dt>
-              <dd><ng-container *ngTemplateOutlet="key; context: { $implicit: row }" /></dd>
-            </dl>
-          </article>
-        }
-      </div>
-    </section>
-  </div>
-</main>
-
-<ng-template #identity let-row>
-  <div class="plugin-identity">
-    <span class="plugin-logo"><img [src]="row.logo" alt="" /></span>
-    <div class="plugin-identity__copy">
-      <a class="plugin-name" [routerLink]="row.route" (click)="$event.stopPropagation()">{{ row.name }}</a>
-      <span class="plugin-provides">{{ row.provides }}</span>
-    </div>
-  </div>
-</ng-template>
-
-<ng-template #status let-row>
-  <span [class]="'plugin-status tone-' + row.status.tone" [attr.title]="row.status.detail ?? null">
-    <span class="plugin-status__dot" aria-hidden="true"></span>
-    <span>{{ row.status.text }}</span>
-  </span>
-</ng-template>
-
-<ng-template #usage let-row>
-  @if (row.usage; as usage) {
-    <div class="plugin-usage">
-      <span class="plugin-usage__value">{{ usage.left }} <small>of {{ usage.limit }} left</small></span>
-      <div
-        class="plugin-meter"
-        [class.is-exhausted]="usage.exhausted"
-        role="meter"
-        aria-label="Used today"
-        aria-valuemin="0"
-        aria-valuemax="100"
-        [attr.aria-valuenow]="usage.usedPercent"
-      ><i [style.width.%]="usage.usedPercent"></i></div>
-    </div>
-  } @else {
-    <span class="plugin-muted">{{ row.usageText }}</span>
-  }
-</ng-template>
-
-<ng-template #key let-row>
-  @switch (row.keyState) {
-    @case ('configured') { <span class="plugin-key">Configured</span> }
-    @case ('missing') { <span class="plugin-key is-missing">Missing</span> }
-    @case ('none') { <span class="plugin-key plugin-muted">Not needed</span> }
-    @default { <span class="plugin-key plugin-muted">Not configured</span> }
-  }
-</ng-template>
-
-<ng-template #toggle let-row let-idSuffix="idSuffix">
-  <span class="plugin-switch" (click)="$event.stopPropagation()">
-    <hlm-switch
-      [inputId]="row.id + '-enabled' + idSuffix"
-      [ngModel]="row.enabled"
-      [ngModelOptions]="{ standalone: true }"
-      [disabled]="!settings() || isPluginTogglePending(row.id)"
-      [aria-label]="'Enable ' + row.name"
-      (checkedChange)="togglePlugin(row.id, $event)"
-    />
-  </span>
-</ng-template>
+          <i class="icon icon-chevron-right" aria-hidden="true"></i>
+        </a>
+      </li>
+    }
+  </ul>
+</div>

@@ -13,7 +13,7 @@ export function parseNotificationTargetId(value: string | null): number | null {
   return Number.isSafeInteger(id) ? id : null;
 }
 
-/** Provide on a page component. Bind highlightedId to a class using the notification-highlight Sass mixin. */
+/** Provide on a page component. Bind highlightedId to a class. */
 @Injectable()
 export class NotificationFocusService {
   private readonly activeId = signal<number | null>(null);

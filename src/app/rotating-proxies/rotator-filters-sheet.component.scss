@@ -1,0 +1,10 @@
+@use 'rotator-sheet';
+@include rotator-sheet.sheet;
+@include rotator-sheet.link;
+
+.other-settings {
+  display: grid;
+  gap: 4px;
+  padding-top: 16px;
+  border-top: 1px solid var(--ui-line);
+}

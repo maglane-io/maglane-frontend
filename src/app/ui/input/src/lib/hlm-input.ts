@@ -1,11 +1,24 @@
-import { Directive } from '@angular/core';
-import { BrnFieldControlDescribedBy } from '@spartan-ng/brain/field';
+import { computed, Directive, inject } from '@angular/core';
+import { BrnFieldControl, BrnFieldControlDescribedBy, provideBrnLabelable } from '@spartan-ng/brain/field';
 import { BrnInput } from '@spartan-ng/brain/input';
 import { classes } from '@spartan-ng/helm/utils';
 
+/**
+ * BrnInput owns `aria-invalid` and only asks the form control, so a binding in the template gets lost.
+ * Here `forceInvalid` sets it too. Use that for errors the control does not know, such as one from the server.
+ */
+@Directive({ providers: [provideBrnLabelable(MarkedInput)] })
+export class MarkedInput extends BrnInput {
+	private readonly control = inject(BrnFieldControl);
+	protected override readonly _ariaInvalid = computed(() => this.forceInvalid() || this.control.invalid());
+}
+
 @Directive({
 	selector: '[hlmInput]',
-	hostDirectives: [{ directive: BrnInput, inputs: ['id', 'forceInvalid'] }, BrnFieldControlDescribedBy],
+	hostDirectives: [
+		{ directive: MarkedInput, inputs: ['id', 'forceInvalid'] },
+		{ directive: BrnFieldControlDescribedBy, inputs: ['aria-describedby'] },
+	],
 	host: { 'data-slot': 'input' },
 })
 export class HlmInput {

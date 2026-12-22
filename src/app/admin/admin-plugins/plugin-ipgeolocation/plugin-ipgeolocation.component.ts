@@ -1,19 +1,20 @@
-import {DecimalPipe, formatDate} from '@angular/common';
-import {TIMESTAMP_FORMAT} from '../../../shared/date-formats';
-import {ChangeDetectorRef, Component, computed, OnDestroy, OnInit, signal, inject, LOCALE_ID} from '@angular/core';
+import {DatePipe, DecimalPipe} from '@angular/common';
+import {ChangeDetectorRef, Component, OnDestroy, OnInit, signal} from '@angular/core';
 import {FormBuilder, ReactiveFormsModule, Validators} from '@angular/forms';
-import {RouterLink} from '@angular/router';
-import {HlmButton} from '@spartan-ng/helm/button';
 import {HlmInput} from '@spartan-ng/helm/input';
 import {HlmSwitch} from '@spartan-ng/helm/switch';
-import {Subject, interval} from 'rxjs';
+import {interval, Subject} from 'rxjs';
 import {takeUntil} from 'rxjs/operators';
-import {PasswordComponent} from '../../../shared/ui/password.component';
-import {SettingsService} from '../../../services/settings.service';
+import {IPGeolocationPluginSettings, IPGeolocationStatus} from '../../../models/GlobalSettings';
 import {HttpService} from '../../../services/http.service';
 import {NotificationService} from '../../../services/notification-service.service';
-import {IPGeolocationPluginSettings, IPGeolocationStatus} from '../../../models/GlobalSettings';
-import {PluginState, unsavedSummary, usedPercent} from '../plugin-detail';
+import {SettingsService} from '../../../services/settings.service';
+import {HasUnsavedChanges} from '../../../settings/unsaved-changes/unsaved-changes.service';
+import {SaveBarComponent} from '../../../shared/save-bar/save-bar.component';
+import {PasswordComponent} from '../../../shared/ui/password.component';
+import {inLargerUnits} from '../../duration-label';
+import {PluginHeaderComponent} from '../plugin-header/plugin-header.component';
+import {PluginUsageComponent} from '../plugin-usage.component';
 
 const DEFAULTS: IPGeolocationPluginSettings = {
   enabled: false, api_key: '', include_security: false, daily_credit_limit: 300, cache_hours: 168
@@ -21,48 +22,21 @@ const DEFAULTS: IPGeolocationPluginSettings = {
 
 @Component({
   selector: 'app-plugin-ipgeolocation', standalone: true,
-  imports: [DecimalPipe, ReactiveFormsModule, RouterLink, HlmButton, HlmInput, HlmSwitch, PasswordComponent],
+  imports: [
+    DatePipe, DecimalPipe, HlmInput, HlmSwitch, PasswordComponent, PluginHeaderComponent, PluginUsageComponent,
+    ReactiveFormsModule, SaveBarComponent,
+  ],
   templateUrl: './plugin-ipgeolocation.component.html',
   styleUrl: '../plugin-detail.scss'
 })
-export class PluginIPGeolocationComponent implements OnInit, OnDestroy {
-  private readonly locale = inject(LOCALE_ID);
+export class PluginIPGeolocationComponent implements OnInit, OnDestroy, HasUnsavedChanges {
   private destroy$ = new Subject<void>();
   status = signal<IPGeolocationStatus | null>(null);
   saved = signal<IPGeolocationPluginSettings | null>(null);
-  quotaUsagePercent = computed(() => {
-    const info = this.status();
-    return info ? usedPercent(info.used_credits, info.daily_credit_limit) : 0;
-  });
-  creditsRemaining = computed(() => {
-    const info = this.status();
-    return info ? Math.max(0, info.daily_credit_limit - info.used_credits) : 0;
-  });
-  state = computed<PluginState>(() => {
-    const saved = this.saved();
-    if (!saved?.enabled) {
-      return {tone: 'off', label: 'Off'};
-    }
-    if (!saved.api_key?.trim()) {
-      return {tone: 'bad', label: 'Needs an API key'};
-    }
-    if (this.status()?.last_error) {
-      return {tone: 'bad', label: 'Last lookup failed'};
-    }
-    return {tone: 'good', label: 'Running'};
-  });
   statusError = signal('');
   saving = signal(false);
   loaded = signal(false);
-  form;
-
-  private readonly changeLabels = {
-    enabled: 'enabled',
-    api_key: 'API key',
-    include_security: 'security signals',
-    daily_credit_limit: 'daily credit budget',
-    cache_hours: 'cache duration'
-  };
+  readonly form;
 
   constructor(private fb: FormBuilder, private settings: SettingsService, private http: HttpService,
               private notification: NotificationService, private cdr: ChangeDetectorRef) {
@@ -87,31 +61,33 @@ export class PluginIPGeolocationComponent implements OnInit, OnDestroy {
 
   ngOnDestroy(): void { this.destroy$.next(); this.destroy$.complete(); }
 
+  hasUnsavedChanges(): boolean {
+    return this.form.dirty;
+  }
+
   get missingKey(): boolean {
     const value = this.form.getRawValue();
     return value.enabled && !value.api_key.trim();
   }
 
-  /** Why the form cannot be saved, in the words the save dock shows. Empty when it can. */
-  get blockedReason(): string {
-    if (!this.loaded()) { return ''; }
-    if (this.missingKey) { return 'Add an API key or turn the plugin off to save.'; }
+  /** Security lookups cost 3 credits, so a smaller budget would never allow one. */
+  get budgetTooSmall(): boolean {
     const value = this.form.getRawValue();
-    if (this.form.invalid) { return 'Enter whole numbers within the allowed ranges.'; }
-    if (value.include_security && value.daily_credit_limit < 3) {
-      return 'Security signals need a budget of at least 3 credits.';
-    }
-    return '';
+    return value.include_security && value.daily_credit_limit < 3;
   }
 
-  get unsavedSummary(): string {
-    return unsavedSummary(this.form, this.changeLabels);
+  /** Hidden while the plugin is off, unless a value in there keeps the form from being saved. */
+  get showOptions(): boolean {
+    return this.form.getRawValue().enabled || this.form.invalid || this.budgetTooSmall;
+  }
+
+  get cacheLabel(): string {
+    const hours = this.form.getRawValue().cache_hours;
+    return inLargerUnits(hours, 'hours') || `${hours} hours`;
   }
 
   invalid(): boolean {
-    const value = this.form.getRawValue();
-    return !this.loaded() || this.form.invalid || value.enabled && !value.api_key.trim()
-      || value.include_security && value.daily_credit_limit < 3;
+    return !this.loaded() || this.form.invalid || this.missingKey || this.budgetTooSmall;
   }
 
   onSubmit(): void {
@@ -142,10 +118,6 @@ export class PluginIPGeolocationComponent implements OnInit, OnDestroy {
       next: status => { this.status.set(status); this.statusError.set(''); },
       error: () => this.statusError.set('Status is unavailable. Check the backend connection and database migrations.')
     });
-  }
-
-  timestamp(value?: string | null): string {
-    return value ? formatDate(value, TIMESTAMP_FORMAT, this.locale) : 'Never';
   }
 
   private patchForm(saved: IPGeolocationPluginSettings): void {
