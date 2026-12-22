@@ -1,14 +1,17 @@
+import {HlmButton} from '@spartan-ng/helm/button';
 import {DialogComponent} from '../shared/ui/dialog.component';
 import {PasswordComponent} from '../shared/ui/password.component';
-import { Component, Signal } from '@angular/core';
+import { Component, computed, inject, Signal, signal } from '@angular/core';
 import { FormBuilder, FormGroup, Validators, AbstractControl, ValidationErrors } from '@angular/forms';
 
 import { ReactiveFormsModule } from '@angular/forms';
 import {HttpService} from '../services/http.service';
 import {ChangePassword} from '../models/ChangePassword';
 import {NotificationService} from '../services/notification-service.service';
+import {getHttpErrorMessage} from '../shared/http-error';
 
 import {ThemeService, ThemeName} from '../services/theme.service';
+import {WorkspaceService} from '../services/workspace.service';
 
 import {DeleteAccount} from '../models/DeleteAccount';
 import {UserService} from '../services/authorization/user.service';
@@ -17,21 +20,25 @@ import { passwordMinLength, passwordPolicyMessages, passwordPolicyValidators } f
 
 @Component({
     selector: 'app-account',
-  imports: [DialogComponent, PasswordComponent,
-    ReactiveFormsModule,
-  ],
+  imports: [HlmButton, DialogComponent, PasswordComponent, ReactiveFormsModule],
     templateUrl: './account.component.html',
     styleUrls: ['./account.component.scss']
 })
 export class AccountComponent {
   passwordForm: FormGroup;
   deleteAccountForm: FormGroup;
-  deleteDialogVisible = false;
+  readonly email: Signal<string>;
+  readonly passwordDialogVisible = signal(false);
+  readonly changingPassword = signal(false);
+  /** Why the last try failed. */
+  readonly passwordError = signal('');
+  readonly deleteDialogVisible = signal(false);
+  readonly deletingAccount = signal(false);
+  readonly deleteError = signal('');
   readonly themes: ThemeName[];
   readonly currentTheme: Signal<ThemeName>;
   private readonly purpleActivationTarget = 10;
   private purpleActivationCount = 0;
-  deletingAccount = false;
   private readonly themeLabels: Record<ThemeName, string> = {
     green: 'Green',
     blue: 'Blue',
@@ -39,13 +46,19 @@ export class AccountComponent {
     purple: 'Purple'
   };
 
-  private readonly themePreviewColors: Record<ThemeName, string> = {
+  private readonly themeColors: Record<ThemeName, string> = {
     green: '#348566',
     blue: '#3b82f6',
     red: '#dc2626',
     purple: '#8b5cf6'
   };
   readonly passwordRequirements = passwordPolicyMessages();
+  private readonly workspaces = inject(WorkspaceService);
+  /** Workspaces that are not deleted with the account, so somebody else has to own them too. */
+  readonly otherOwnedWorkspaces = computed(() => this.workspaces.workspaces()
+    .filter(workspace => workspace.role === 'owner' && !workspace.personal)
+    .map(workspace => workspace.name)
+    .join(', '));
 
   constructor(private fb: FormBuilder,
               private http: HttpService,
@@ -67,6 +80,7 @@ export class AccountComponent {
 
     this.themes = this.themeService.themes;
     this.currentTheme = this.themeService.theme;
+    this.email = this.userService.email;
   }
 
   setTheme(theme: ThemeName): void {
@@ -83,7 +97,7 @@ export class AccountComponent {
   }
 
   colorFor(theme: ThemeName): string {
-    return this.themePreviewColors[theme];
+    return this.themeColors[theme];
   }
 
   passwordRequirementMet(index: number): boolean {
@@ -108,10 +122,6 @@ export class AccountComponent {
     }
   }
 
-  get metPasswordRequirementCount(): number {
-    return this.passwordRequirements.filter((_, index) => this.passwordRequirementMet(index)).length;
-  }
-
   passwordsMatchValidator(group: AbstractControl): ValidationErrors | null {
     const newPass = group.get('newPassword')?.value;
     const newPassCheck = group.get('newPasswordCheck')?.value;
@@ -121,53 +131,74 @@ export class AccountComponent {
   }
 
   onSubmit(): void {
-    if (this.passwordForm.valid) {
-
-      const changePass: ChangePassword = this.passwordForm.value
-
-      this.http.changePassword(changePass).subscribe({
-        next:  res  => this.notification.showInfo(res),
-        error: err => this.notification.showError("There has been an error while changing the password! " + err.error.message)
-      });
-
-      // this.passwordForm.reset();
-    } else {
+    if (this.passwordForm.invalid) {
       this.passwordForm.markAllAsTouched();
+      return;
     }
+    if (this.changingPassword()) {
+      return;
+    }
+
+    const changePass: ChangePassword = this.passwordForm.value;
+    this.changingPassword.set(true);
+    this.passwordError.set('');
+    this.http.changePassword(changePass).subscribe({
+      next: () => {
+        // The backend has ended every session, including this one.
+        this.notification.showSuccess('Password changed. Sign in again.');
+        this.userService.logoutAndRedirect();
+      },
+      error: err => {
+        this.changingPassword.set(false);
+        const message = getHttpErrorMessage(err);
+        if (/invalid old password/i.test(message)) {
+          const field = this.passwordForm.get('oldPassword')!;
+          field.setErrors({wrong: true});
+          field.markAsTouched();
+          document.getElementById('oldPassword')?.focus();
+        } else {
+          this.passwordError.set(message);
+        }
+      }
+    });
+  }
+
+  /** Forgets the typed passwords once the dialog is gone. */
+  onPasswordDialogHide(): void {
+    this.passwordError.set('');
+    this.passwordForm.reset({oldPassword: '', newPassword: '', newPasswordCheck: ''});
   }
 
   onDeleteAccount(): void {
-    if (this.deleteAccountForm.valid) {
-      const payload: DeleteAccount = this.deleteAccountForm.value;
-      this.deletingAccount = true;
-
-      this.http.deleteAccount(payload).subscribe({
-        next: res => {
-          this.notification.showSuccess(res);
-          this.userService.logoutAndRedirect();
-        },
-        error: err => {
-          this.deletingAccount = false;
-          const detail = err?.error?.message ?? err?.error?.error ?? 'Please try again.';
-          this.notification.showError("There has been an error while deleting the account! " + detail);
-        }
-      });
-    } else {
+    if (this.deleteAccountForm.invalid) {
       this.deleteAccountForm.markAllAsTouched();
+      return;
     }
-  }
+    if (this.deletingAccount()) {
+      return;
+    }
 
-  openDeleteDialog(): void {
-    this.deleteDialogVisible = true;
-  }
-
-  closeDeleteDialog(): void {
-    this.deleteDialogVisible = false;
+    const payload: DeleteAccount = this.deleteAccountForm.value;
+    this.deletingAccount.set(true);
+    this.deleteError.set('');
+    this.http.deleteAccount(payload).subscribe({
+      next: res => {
+        this.notification.showSuccess(res);
+        this.userService.logoutAndRedirect();
+      },
+      error: err => {
+        this.deletingAccount.set(false);
+        this.deleteError.set(err.status === 409
+          ? 'You are still the only owner of a workspace. Make someone else an owner under Members first.'
+          : getHttpErrorMessage(err));
+      }
+    });
   }
 
   onDeleteDialogHide(): void {
-    this.deleteDialogVisible = false;
-    this.deletingAccount = false;
+    this.deleteDialogVisible.set(false);
+    this.deletingAccount.set(false);
+    this.deleteError.set('');
     this.deleteAccountForm.reset({ password: '' });
   }
 

@@ -1,843 +1,166 @@
-<main class="rotating-proxies-page">
+<div class="rotating-proxies-page">
   <section class="rotating-stage">
-    <header class="rotating-context">
-      <div class="rotating-context__copy">
-        <span class="context-icon"
-          ><i class="icon icon-refresh-cw" aria-hidden="true"></i
-        ></span>
+    <header class="settings-context">
+      <div>
         <h1>Rotating proxies</h1>
+        <p>One address that sends each request through another proxy.</p>
       </div>
-    </header>
-
-    <section class="fleet-section" aria-labelledby="fleet-title" [attr.aria-busy]="loading()">
-      <div class="fleet-heading">
-        <div class="card-heading">
-          <span class="card-icon"
-            ><i class="icon icon-network" aria-hidden="true"></i
-          ></span>
-          <div class="card-heading__copy">
-            <h2 id="fleet-title">Your rotating proxies</h2>
-          </div>
-        </div>
-        <div class="fleet-actions">
-          <span class="fleet-count">
-            @if (!hasLoaded()) {
-              Loading
-            } @else {
-              {{ rotatingProxies().length }} total
-            }
-          </span>
-          <button
-            type="button"
-            class="refresh-button"
-            [disabled]="loading()"
-            (click)="loadInitialData()"
-          >
-            <i
-              class="icon"
-              [class.icon-refresh-cw]="!loading()"
-              [class.icon-loader-circle]="loading()"
-              [class.icon-spin]="loading()"
-              aria-hidden="true"
-            ></i>
+      @if (!loadError()) {
+        <div class="page-actions">
+          <button hlmBtn type="button" variant="outline" [attr.aria-busy]="loading()" (click)="loading() || load()">
+            <i class="icon" [class.icon-refresh-cw]="!loading()" [class.icon-loader-circle]="loading()" [class.icon-spin]="loading()" aria-hidden="true"></i>
             Refresh
           </button>
-        </div>
-      </div>
-
-      @if (loading() && !hasLoaded()) {
-        <div class="rotator-list" role="status" aria-label="Loading rotating proxies">
-          @for (row of skeletonRows; track $index) {
-            <article class="rotator-card skeleton-card" aria-hidden="true">
-              <div class="skeleton-line">
-                <hlm-skeleton
-                  [style.width]="'55%'"
-                  [style.height]="'1rem'"
-                /><hlm-skeleton
-                  [style.width]="'20%'"
-                  [style.height]="'1rem'"
-                />
-              </div>
-              <hlm-skeleton [style.width]="'45%'" [style.height]="'0.75rem'" />
-              <hlm-skeleton [style.width]="'60%'" [style.height]="'2rem'" />
-            </article>
-          }
-        </div>
-      } @else if (!rotatingProxies().length) {
-        <div class="empty-state">
-          <span class="state-icon"
-            ><i class="icon icon-refresh-cw" aria-hidden="true"></i
-          ></span>
-          <div>
-            <strong>No rotating proxies yet</strong
-            ><span
-              >@if (workspaces.canOperate()) {
-                Create a listener route above to start serving healthy proxies.
-              } @else {
-                An operator or admin can create rotating proxies for this workspace.
-              }</span
-            >
-          </div>
-        </div>
-      } @else {
-        <div class="rotator-list" role="region" aria-label="Rotating proxy list" tabindex="0">
-          @for (proxy of rotatingProxies(); track proxy.id) {
-            <article class="rotator-card">
-              <header class="rotator-card__header">
-                <div class="rotator-identity">
-                  <span class="rotator-icon"><i class="icon icon-network" aria-hidden="true"></i></span>
-                  <div>
-                    <h3 [title]="proxy.name">{{ proxy.name }}</h3>
-                    <span class="rotator-status" [class.rotator-status--healthy]="proxy.alive_proxy_count > 0" [class.rotator-status--warning]="proxy.alive_proxy_count === 0">
-                      <span class="status-dot" aria-hidden="true"></span>
-                      {{ proxy.alive_proxy_count | number }} healthy {{ proxy.alive_proxy_count === 1 ? 'proxy' : 'proxies' }}
-                    </span>
-                  </div>
-                </div>
-              </header>
-              <div class="rotator-endpoint">
-                <span class="rotator-endpoint__protocol">{{ (proxy.listen_protocol || proxy.protocol || 'http') | uppercase }}</span>
-                <code class="rotator-endpoint__address" [title]="rotatorEndpoint(proxy)">{{ rotatorEndpoint(proxy) }}</code>
-                <button
-                  type="button"
-                  class="icon-action rotator-endpoint__copy"
-                  [attr.aria-label]="'Copy endpoint of ' + proxy.name"
-                  [hlmTooltip]="copiedEndpointId() === proxy.id ? 'Copied' : 'Copy endpoint'"
-                  (click)="copyEndpoint(proxy)"
-                >
-                  <i class="icon" [class.icon-check]="copiedEndpointId() === proxy.id" [class.icon-copy]="copiedEndpointId() !== proxy.id" aria-hidden="true"></i>
-                </button>
-              </div>
-
-              <footer class="rotator-actions">
-                <button
-                  type="button"
-                  class="text-action"
-                  (click)="showRotatorDetails(proxy)"
-                  [disabled]="isRotating(proxy.id)"
-                  [attr.aria-label]="'View connection for ' + proxy.name"
-                >
-                  View connection
-                  <i class="icon icon-arrow-up-right" aria-hidden="true"></i>
-                </button>
-                <div>
-                  <button
-                    type="button"
-                    class="icon-action icon-action--rotate"
-                    [attr.aria-label]="'Rotate ' + proxy.name"
-                    [hlmTooltip]="
-                      isRotating(proxy.id) ? 'Rotating' : 'Rotate now'
-                    "
-                    (click)="rotate(proxy)"
-                    [disabled]="isRotating(proxy.id)"
-                  >
-                    <i
-                      class="icon"
-                      [class.icon-refresh-cw]="!isRotating(proxy.id)"
-                      [class.icon-loader-circle]="isRotating(proxy.id)"
-                      [class.icon-spin]="isRotating(proxy.id)"
-                      aria-hidden="true"
-                    ></i>
-                  </button>
-                  @if (workspaces.canOperate()) {
-                    <button
-                      type="button"
-                      class="icon-action icon-action--danger"
-                      [attr.aria-label]="'Delete ' + proxy.name"
-                      hlmTooltip="Delete rotator"
-                      (click)="deleteProxy(proxy)"
-                      [disabled]="isRotating(proxy.id)"
-                    >
-                      <i class="icon icon-trash" aria-hidden="true"></i>
-                    </button>
-                  }
-                </div>
-              </footer>
-            </article>
+          @if (workspaces.canOperate() && (rotators().length || !hasLoaded())) {
+            <button hlmBtn type="button" class="create-button" [disabled]="!hasLoaded()" (click)="createSheet().open()">
+              <i class="icon icon-plus" aria-hidden="true"></i>
+              New rotating proxy
+            </button>
           }
         </div>
       }
-    </section>
+    </header>
 
-    @if (workspaces.canOperate()) {
-      <form
-        class="composer-form"
-        [formGroup]="createForm"
-        (ngSubmit)="createRotator()"
-        aria-labelledby="composer-title"
-      >
-        <div class="composer-heading">
-          <span class="card-icon"><i class="icon icon-plus" aria-hidden="true"></i></span>
-          <div>
-            <h2 id="composer-title">Create a rotating proxy</h2>
-            <p>Choose where clients connect, which proxies serve traffic, and who may use the endpoint.</p>
-          </div>
-        </div>
-
-        @if (noDefaultProtocolsEnabled()) {
-          <div class="form-alert" role="status">
-            <i class="icon icon-circle-alert" aria-hidden="true"></i>
-            No protocols are enabled in Default checker settings. You can still
-            create a rotator, but it cannot serve traffic without healthy upstream
-            proxies for its selected protocol.
-          </div>
-        }
-        @if (!hasAvailableInstances()) {
-          <div class="form-alert" role="alert">
-            <i class="icon icon-circle-alert" aria-hidden="true"></i>
-            No instance has a free rotator port. Free a port before creating
-            another endpoint.
-          </div>
-        }
-
-        <div class="route-accordion">
-          <section class="route-stage route-stage--identity">
-            <div class="stage-heading">
-              <span class="stage-icon"
-                ><i class="icon icon-tag" aria-hidden="true"></i
-              ></span>
-              <div>
-                <h3>Name and location</h3>
-                <p>Identify the endpoint and choose its host.</p>
-              </div>
-            </div>
-
-            <div class="stage-fields">
-              <div class="field-group">
-                <label class="field-label" for="rotatorName"
-                  >Rotator name</label
-                >
-                <input
-                  id="rotatorName"
-                  type="text"
-                  hlmInput
-                  placeholder="Production pool"
-                  maxlength="120"
-                  formControlName="name"
-                />
-                @if (
-                  createForm.get("name")?.invalid &&
-                  (createForm.get("name")?.dirty ||
-                    createForm.get("name")?.touched)
-                ) {
-                  <p class="field-error">Enter a name under 120 characters.</p>
-                }
-              </div>
-
-              <div class="field-group">
-                <label class="field-label" for="rotatorInstance"
-                  >Instance</label
-                >
-                <app-select
-                  inputId="rotatorInstance"
-                  [options]="instanceOptions()"
-                  optionLabel="label"
-                  optionValue="value"
-                  placeholder="Select an instance"
-                  formControlName="instanceId"
-                >
-                </app-select>
-                @if (
-                  createForm.get("instanceId")?.invalid &&
-                  (createForm.get("instanceId")?.dirty ||
-                    createForm.get("instanceId")?.touched)
-                ) {
-                  <p class="field-error">
-                    Select an instance with a free port.
-                  </p>
-                } @else {
-                  <p class="field-hint">
-                    Only instances with free ports appear here.
-                  </p>
-                }
-              </div>
-            </div>
-          </section>
-
-          <div class="route-arrow" aria-hidden="true">
-            <i class="icon icon-arrow-right"></i>
-          </div>
-
-          <section class="route-stage route-stage--listener">
-            <div class="stage-heading">
-              <span class="stage-icon"
-                ><i class="icon icon-wifi" aria-hidden="true"></i
-              ></span>
-              <div>
-                <h3>Client listener</h3>
-                <p>How applications reach this endpoint.</p>
-              </div>
-            </div>
-
-            <div class="stage-fields stage-fields--paired">
-              <div class="field-group">
-                <label class="field-label" for="listenProtocol">Protocol</label>
-                <app-select
-                  inputId="listenProtocol"
-                  [options]="listenProtocolOptions()"
-                  optionLabel="label"
-                  optionValue="value"
-                  placeholder="Select a protocol"
-                  formControlName="listenProtocol"
-                >
-                </app-select>
-              </div>
-
-              <div class="field-group">
-                <label class="field-label" for="listenTransportProtocol">
-                  Transport
-                  <app-tooltip [text]="transportProtocolTooltip"></app-tooltip>
-                </label>
-                <app-select
-                  inputId="listenTransportProtocol"
-                  [options]="transportProtocolOptions"
-                  optionLabel="label"
-                  optionValue="value"
-                  placeholder="Select a transport"
-                  formControlName="listenTransportProtocol"
-                >
-                  <ng-template #optionTemplate let-option>
-                    <span class="transport-option"
-                      >{{ option.label }}
-                      @if (option.value === "tcp") {
-                        <span>Default</span>
-                      }
-                    </span>
-                  </ng-template>
-                </app-select>
-              </div>
-            </div>
-          </section>
-
-          <div class="route-arrow" aria-hidden="true">
-            <i class="icon icon-arrow-right"></i>
-          </div>
-
-          <section class="route-stage route-stage--upstream">
-            <div class="stage-heading">
-              <span class="stage-icon"
-                ><i class="icon icon-server" aria-hidden="true"></i
-              ></span>
-              <div>
-                <h3>Upstream pool</h3>
-                <p>What the rotator serves behind the listener.</p>
-              </div>
-            </div>
-
-            <div class="stage-fields stage-fields--paired">
-              <div class="field-group">
-                <label class="field-label" for="rotatorProtocol"
-                  >Proxy protocol</label
-                >
-                <app-select
-                  inputId="rotatorProtocol"
-                  [options]="protocolOptions()"
-                  optionLabel="label"
-                  optionValue="value"
-                  placeholder="Select a protocol"
-                  formControlName="protocol"
-                >
-                </app-select>
-              </div>
-
-              <div class="field-group">
-                <label class="field-label" for="transportProtocol">
-                  Proxy transport
-                  <app-tooltip [text]="transportProtocolTooltip"></app-tooltip>
-                </label>
-                <app-select
-                  inputId="transportProtocol"
-                  [options]="transportProtocolOptions"
-                  optionLabel="label"
-                  optionValue="value"
-                  placeholder="Select a transport"
-                  formControlName="transportProtocol"
-                >
-                  <ng-template #optionTemplate let-option>
-                    <span class="transport-option"
-                      >{{ option.label }}
-                      @if (option.value === "tcp") {
-                        <span>Default</span>
-                      }
-                    </span>
-                  </ng-template>
-                </app-select>
-              </div>
-            </div>
-          </section>
-        </div>
-
-        <div class="policy-grid">
-          <section class="policy-card policy-card--traffic">
-            <div class="policy-heading">
-              <span class="stage-icon"
-                ><i class="icon icon-filter" aria-hidden="true"></i
-              ></span>
-              <div>
-                <h3>Traffic policy</h3>
-                <p>
-                  Narrow the eligible proxy pool when a route needs stricter
-                  quality.
-                </p>
-              </div>
-            </div>
-
-            <div class="policy-fields">
-              <div class="field-group">
-                <label class="field-label" for="uptimePercentage"
-                  >Uptime filter</label
-                >
-                <div class="uptime-controls">
-                  <label class="sr-only" for="uptimeFilterType">Uptime comparison</label>
-                  <app-select
-                    inputId="uptimeFilterType"
-                    [options]="uptimeFilterTypeOptions"
-                    optionLabel="label"
-                    optionValue="value"
-                    formControlName="uptimeFilterType"
-                  >
-                  </app-select>
-                  <div class="input-with-unit">
-                    <input
-                      id="uptimePercentage"
-                      type="number"
-                      hlmInput
-                      min="0"
-                      max="100"
-                      step="0.1"
-                      placeholder="Any"
-                      formControlName="uptimePercentage"
-                    />
-                    <span>%</span>
-                  </div>
-                </div>
-                @if (
-                  createForm.get("uptimePercentage")?.invalid &&
-                  (createForm.get("uptimePercentage")?.dirty ||
-                    createForm.get("uptimePercentage")?.touched)
-                ) {
-                  <p class="field-error">Use a percentage from 0 to 100.</p>
-                } @else {
-                  <p class="field-hint">Leave empty to accept any uptime.</p>
-                }
-              </div>
-
-              <div class="field-group">
-                <label class="field-label" for="reputationFilter"
-                  >Reputation</label
-                >
-                <app-select
-                  [multiple]="true"
-                  inputId="reputationFilter"
-                  formControlName="reputationLabels"
-                  [options]="reputationOptions"
-                  optionLabel="label"
-                  optionValue="value"
-                >
-                </app-select>
-                <p class="field-hint">Selected labels may serve traffic.</p>
-              </div>
-            </div>
-          </section>
-
-          <section
-            class="policy-card policy-card--access"
-            [class.is-active]="authEnabled()"
-          >
-            <div class="policy-heading">
-              <span class="stage-icon"
-                ><i class="icon icon-lock" aria-hidden="true"></i
-              ></span>
-              <div>
-                <h3>Client access</h3>
-                <p>Protect the listener with a username and password.</p>
-              </div>
-            </div>
-
-            <label class="auth-toggle">
-              <span>
-                <strong>Require authentication</strong>
-                <small>{{
-                  authEnabled() ? "Credentials required" : "Open listener"
-                }}</small>
-              </span>
-              <input type="checkbox" formControlName="authRequired" />
-            </label>
-
-            @if (authEnabled()) {
-              <div class="auth-grid">
-                <div class="field-group">
-                  <label class="field-label" for="authUsername">Username</label>
-                  <input
-                    id="authUsername"
-                    type="text"
-                    hlmInput
-                    maxlength="120"
-                    formControlName="authUsername"
-                  />
-                </div>
-                <div class="field-group">
-                  <label class="field-label" for="authPassword">Password</label>
-                  <input
-                    id="authPassword"
-                    type="text"
-                    hlmInput
-                    maxlength="120"
-                    formControlName="authPassword"
-                  />
-                </div>
-              </div>
-            } @else {
-              <div class="access-visual" aria-hidden="true">
-                <span><i class="icon icon-monitor"></i></span>
-                <i class="icon icon-arrow-right"></i>
-                <span><i class="icon icon-wifi"></i></span>
-              </div>
-            }
-          </section>
-        </div>
-
-        <app-rotator-filters [form]="filterForm" [options]="filterOptions()" />
-
-        <footer class="summary-dock">
-          <div class="summary-route" aria-label="Route summary">
-            <span>{{
-              protocolLabel(createForm.get("listenProtocol")?.value ?? "") ||
-                "Listener"
-            }}</span>
-            <i class="icon icon-arrow-right" aria-hidden="true"></i>
-            <strong>{{
-              protocolLabel(createForm.get("protocol")?.value ?? "") ||
-                "Upstream"
-            }}</strong>
-          </div>
-          <dl class="summary-facts">
-            <div>
-              <dt>Instance</dt>
-              <dd>
-                {{ instanceSummary(createForm.get("instanceId")?.value) }}
-              </dd>
-            </div>
-            <div>
-              <dt>Reputation</dt>
-              <dd>
-                {{
-                  reputationFilterSummary(
-                    createForm.get("reputationLabels")?.value
-                  )
-                }}
-              </dd>
-            </div>
-            <div>
-              <dt>Uptime</dt>
-              <dd>
-                {{
-                  uptimeFilterSummary(
-                    createForm.get("uptimeFilterType")?.value,
-                    createForm.get("uptimePercentage")?.value
-                  )
-                }}
-              </dd>
-            </div>
-            <div>
-              <dt>Access</dt>
-              <dd>
-                {{
-                  createForm.get("authRequired")?.value ? "Protected" : "Open"
-                }}
-              </dd>
-            </div>
-          </dl>
-          <button
-            hlmBtn
-            type="submit"
-            class="create-button"
-            [disabled]="
-              createForm.invalid ||
-              submitting() ||
-              !hasAvailableInstances()
-            "
-            [attr.aria-busy]="submitting()"
-          >
-            <i
-              class="icon"
-              [class.icon-loader-circle]="submitting()"
-              [class.icon-spin]="submitting()"
-              [class.icon-plus]="!submitting()"
-              aria-hidden="true"
-            ></i>
-            Create rotator
-          </button>
-        </footer>
-      </form>
+    @if (loadError()) {
+      <app-page-load-error title="Could not load rotating proxies" [message]="loadError()" (retry)="load()"/>
     } @else {
-      <section class="read-only-card">
-        <span class="card-icon"
-          ><i class="icon icon-eye" aria-hidden="true"></i
-        ></span>
-        <div>
-          <h2>Rotators are read-only</h2>
-          <p>
-            Your workspace role can inspect and use endpoints. An operator can
-            create or remove them.
-          </p>
-        </div>
-      </section>
-    }
-
-  </section>
-</main>
-
-<app-dialog
-  [visible]="detailsVisible()"
-  (visibleChange)="detailsVisible.set($event)"
-  (onHide)="onDetailsHide()"
-  styleClass="rotator-dialog"
-  [closable]="!savingFilters()"
-  [panelStyle]="{ width: '640px', 'max-width': '95vw' }"
->
-  <ng-template #dialogHeader>
-    <div class="rotator-dialog__header">
-      <span class="dialog-icon"><i class="icon icon-network" aria-hidden="true"></i></span>
-      <div class="rotator-dialog__identity">
-        <strong>{{ selectedRotator()?.name || "Connection details" }}</strong>
-        @if (selectedRotator(); as rotator) {
-          <div class="rotator-dialog__meta">
-            <small>
-              {{ rotator.instance_name || rotator.instance_id || "Unknown instance" }}
-              @if (rotator.instance_region) { · {{ rotator.instance_region }} }
-            </small>
-            <span class="rotator-status" [class.rotator-status--healthy]="rotator.alive_proxy_count > 0" [class.rotator-status--warning]="rotator.alive_proxy_count === 0">
-              <span class="status-dot" aria-hidden="true"></span>
-              {{ rotator.alive_proxy_count | number }} healthy {{ rotator.alive_proxy_count === 1 ? 'proxy' : 'proxies' }}
-            </span>
+      <section class="settings-card settings-list" aria-label="Rotating proxies" [attr.aria-busy]="loading()">
+        @if (hasLoaded() && !rotators().length) {
+          <div class="empty">
+            <i class="icon icon-refresh-cw" aria-hidden="true"></i>
+            <p>No rotating proxies yet.@if (!workspaces.canOperate()) { An operator or admin can create one. }</p>
+            @if (workspaces.canOperate()) {
+              <button hlmBtn type="button" class="create-button" (click)="createSheet().open()">
+                <i class="icon icon-plus" aria-hidden="true"></i>
+                New rotating proxy
+              </button>
+            }
+          </div>
+        } @else {
+          @if (searchable()) {
+            <div class="search">
+              <div class="search-bar">
+                <i class="icon icon-search" aria-hidden="true"></i>
+                <input type="search" class="inventory-search-input" placeholder="Search name, address, protocol or filter"
+                  aria-label="Search rotating proxies" [value]="search()" (input)="search.set($any($event.target).value)"/>
+              </div>
+            </div>
+          }
+          <div class="inventory-table">
+            <div class="data-table">
+              <table hlmTable role="table">
+                <thead hlmTHead role="rowgroup">
+                  <tr hlmTr role="row">
+                    <th hlmTh role="columnheader">Name</th>
+                    <th hlmTh role="columnheader">Endpoint</th>
+                    <th hlmTh role="columnheader">Alive proxies</th>
+                    <th hlmTh role="columnheader">Filters</th>
+                    <th hlmTh role="columnheader">Last used</th>
+                    <th hlmTh role="columnheader"><span class="sr-only">Actions</span></th>
+                  </tr>
+                </thead>
+                <tbody hlmTBody role="rowgroup">
+                  @if (!hasLoaded()) {
+                    @for (row of skeletonRows; track row) {
+                      <tr hlmTr aria-hidden="true">
+                        @for (width of ['9rem', '10rem', '3rem', '6rem', '4rem', '5rem']; track $index) {
+                          <td hlmTd><hlm-skeleton class="block h-3" [style.width]="width"/></td>
+                        }
+                      </tr>
+                    }
+                  }
+                  @for (row of visibleRows(); track row.rotator.id) {
+                    @let rotator = row.rotator;
+                    <tr hlmTr role="row">
+                      <td hlmTd role="cell" class="name-cell">
+                        <strong [title]="rotator.name">{{ rotator.name }}</strong>
+                        <small [title]="row.protocolTitle">{{ row.protocol }}</small>
+                      </td>
+                      <td hlmTd role="cell" class="endpoint-cell">
+                        <div>
+                          <code>{{ row.address }}</code>
+                          @if (rotator.auth_required) {
+                            <i class="icon icon-lock" role="img" aria-label="Login required" hlmTooltip="Login required"></i>
+                          }
+                          <button type="button" class="copy" [attr.aria-label]="row.copyLabel + ' of ' + rotator.name"
+                            [hlmTooltip]="copiedId() === rotator.id ? 'Copied' : row.copyLabel" (click)="copyConnection(rotator)">
+                            <i class="icon" [class.icon-check]="copiedId() === rotator.id" [class.icon-copy]="copiedId() !== rotator.id" aria-hidden="true"></i>
+                          </button>
+                        </div>
+                      </td>
+                      <td hlmTd role="cell" data-label="Alive proxies" class="alive-cell">
+                        @if (rotator.alive_proxy_count) {
+                          {{ rotator.alive_proxy_count | number }}
+                        } @else {
+                          <span class="no-proxies"><i class="icon icon-triangle-alert" aria-hidden="true"></i>0 · requests fail</span>
+                        }
+                      </td>
+                      <td hlmTd role="cell" data-label="Filters" class="limits-cell">
+                        <span [title]="row.allLimits">{{ row.limits || 'All proxies' }}</span>
+                      </td>
+                      <td hlmTd role="cell" data-label="Last used">
+                        @if (row.lastUsed) {
+                          <time [attr.datetime]="rotator.last_rotation_at" [title]="rotator.last_rotation_at | date">{{ row.lastUsed }}</time>
+                        } @else {
+                          Never
+                        }
+                      </td>
+                      <td hlmTd role="cell" class="actions-cell">
+                        <div>
+                          <button hlmBtn type="button" variant="outline" [attr.aria-label]="'Connect to ' + rotator.name" (click)="connectionSheet().open(rotator)">Connect</button>
+                          <button type="button" class="proxy-actions-trigger" [hlmDropdownMenuTrigger]="menu" align="end" [attr.aria-label]="'More actions for ' + rotator.name">
+                            <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">
+                              <circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/>
+                            </svg>
+                          </button>
+                        </div>
+                        <ng-template #menu>
+                          <hlm-dropdown-menu>
+                            @if (workspaces.canOperate()) {
+                              <button hlmDropdownMenuItem (triggered)="filtersSheet().open(rotator)">Edit filters</button>
+                            }
+                            <button hlmDropdownMenuItem [disabled]="rotating().has(rotator.id)" (triggered)="nextProxy(rotator)">Get next proxy</button>
+                            @if (workspaces.canOperate()) {
+                              <button hlmDropdownMenuItem (triggered)="createSheet().open(rotator)">Duplicate</button>
+                              <hlm-dropdown-menu-separator/>
+                              <button hlmDropdownMenuItem variant="destructive" (triggered)="confirmDelete(rotator)">Delete</button>
+                            }
+                          </hlm-dropdown-menu>
+                        </ng-template>
+                      </td>
+                    </tr>
+                  } @empty {
+                    @if (hasLoaded()) {
+                      <tr hlmTr role="row"><td hlmTd role="cell" colspan="6" class="no-match">Nothing matches "{{ search() }}".</td></tr>
+                    }
+                  }
+                </tbody>
+              </table>
+            </div>
           </div>
         }
-      </div>
-    </div>
-  </ng-template>
-
-  @if (editor(); as draft) {
-    @if (selectedRotator(); as rotator) {
-      <div class="rotating-proxies-page">
-        <app-rotator-filters [form]="draft.form" [options]="draft.options" [editing]="true" />
-        <div class="flex justify-end gap-2 mt-4">
-          <button type="button" hlmBtn variant="ghost" [disabled]="savingFilters()" (click)="editor.set(null)">Cancel</button>
-          <button type="button" hlmBtn [disabled]="draft.form.invalid || savingFilters()" (click)="saveUpstreamFilters(rotator)">
-            {{ savingFilters() ? 'Saving…' : 'Save filters' }}
-          </button>
-        </div>
-      </div>
-    }
-  } @else if (selectedRotator(); as rotator) {
-    <div class="details-dialog">
-      <section class="connection-panel">
-        <div class="connection-heading">
-          <h3>Connection</h3>
-        </div>
-
-        <div class="connection-values">
-          <div>
-            <span class="detail-label">Endpoint</span>
-            @if (rotatorEndpoint(rotator); as endpoint) {
-              <button
-                type="button"
-                class="copy-value"
-                [class.is-copied]="isDetailFieldCopied('endpoint')"
-                (click)="copyDetailField('endpoint', endpoint)"
-              >
-                <span>{{ endpoint }}</span>
-                <i
-                  class="icon"
-                  [ngClass]="
-                    isDetailFieldCopied('endpoint') ? 'icon-check' : 'icon-copy'
-                  "
-                  aria-hidden="true"
-                ></i>
-              </button>
-            }
-          </div>
-          <div>
-            <span class="detail-label">Connection URL</span>
-            @if (rotatorConnectionString(rotator); as connectionString) {
-              <button
-                type="button"
-                class="copy-value copy-value--wide"
-                [class.is-copied]="isDetailFieldCopied('connection')"
-                (click)="copyDetailField('connection', connectionString)"
-              >
-                <span>{{ connectionString }}</span>
-                <i
-                  class="icon"
-                  [ngClass]="
-                    isDetailFieldCopied('connection')
-                      ? 'icon-check'
-                      : 'icon-copy'
-                  "
-                  aria-hidden="true"
-                ></i>
-              </button>
-            }
-          </div>
-        </div>
       </section>
+    }
+  </section>
+</div>
 
-      <div class="details-grid">
-        <section class="detail-card">
-          <div class="detail-card__heading">
-            <h3>Listener</h3>
-          </div>
-          <dl>
-            <div>
-              <dt>Protocol</dt>
-              <dd>
-                {{ protocolLabel(rotator.listen_protocol ?? rotator.protocol) }}
-              </dd>
-            </div>
-            <div>
-              <dt>Transport</dt>
-              <dd>
-                {{
-                  transportLabel(
-                    rotator.listen_transport_protocol ??
-                      rotator.transport_protocol ??
-                      ""
-                  )
-                }}
-              </dd>
-            </div>
-            <div>
-              <dt>IP and port</dt>
-              <dd class="inline-copy-values">
-                @if (rotator.listen_host; as listenHost) {
-                  <button
-                    type="button"
-                    class="copy-value copy-value--compact"
-                    [class.is-copied]="isDetailFieldCopied('ip')"
-                    (click)="copyDetailField('ip', listenHost)"
-                  >
-                    <span>{{ listenHost }}</span><i
-                      class="icon"
-                      [ngClass]="
-                        isDetailFieldCopied('ip') ? 'icon-check' : 'icon-copy'
-                      "
-                    ></i>
-                  </button>
-                }
-                <button
-                  type="button"
-                  class="copy-value copy-value--compact"
-                  [class.is-copied]="isDetailFieldCopied('port')"
-                  (click)="copyDetailField('port', '' + rotator.listen_port)"
-                >
-                  <span>{{ rotator.listen_port }}</span><i
-                    class="icon"
-                    [ngClass]="
-                      isDetailFieldCopied('port') ? 'icon-check' : 'icon-copy'
-                    "
-                  ></i>
-                </button>
-              </dd>
-            </div>
-            <div>
-              <dt>Authentication</dt>
-              <dd>
-                @if (
-                  rotator.auth_required &&
-                  rotator.auth_username &&
-                  rotator.auth_password
-                ) {
-                  <span class="inline-copy-values">
-                    <button
-                      type="button"
-                      class="copy-value copy-value--compact"
-                      [class.is-copied]="isDetailFieldCopied('username')"
-                      (click)="
-                        copyDetailField('username', rotator.auth_username)
-                      "
-                    >
-                      <span>{{ rotator.auth_username }}</span><i
-                        class="icon"
-                        [ngClass]="
-                          isDetailFieldCopied('username')
-                            ? 'icon-check'
-                            : 'icon-copy'
-                        "
-                      ></i>
-                    </button>
-                    <button
-                      type="button"
-                      class="copy-value copy-value--compact"
-                      [class.is-copied]="isDetailFieldCopied('password')"
-                      (click)="
-                        copyDetailField('password', rotator.auth_password)
-                      "
-                    >
-                      <span>{{ rotator.auth_password }}</span><i
-                        class="icon"
-                        [ngClass]="
-                          isDetailFieldCopied('password')
-                            ? 'icon-check'
-                            : 'icon-copy'
-                        "
-                      ></i>
-                    </button>
-                  </span>
-                } @else if (rotator.auth_required) {
-                  Credentials required
-                } @else {
-                  Not required
-                }
-              </dd>
-            </div>
-          </dl>
-        </section>
-
-        <section class="detail-card">
-          <div class="detail-card__heading">
-            <h3>Routing policy</h3>
-          </div>
-          <dl>
-            <div>
-              <dt>Proxy protocol</dt>
-              <dd>{{ protocolLabel(rotator.protocol) }}</dd>
-            </div>
-            <div>
-              <dt>Proxy transport</dt>
-              <dd>{{ transportLabel(rotator.transport_protocol ?? "") }}</dd>
-            </div>
-            <div>
-              <dt>Reputation</dt>
-              <dd>{{ reputationFilterSummary(rotator.reputation_labels) }}</dd>
-            </div>
-            <div>
-              <dt>Uptime</dt>
-              <dd>
-                {{
-                  uptimeFilterSummary(
-                    rotator.uptime_filter_type,
-                    rotator.uptime_percentage
-                  )
-                }}
-              </dd>
-            </div>
-            @for (filter of filterSummary(rotator.filters, filterOptions()); track filter.label) {
-              <div>
-                <dt>{{ filter.label }}</dt>
-                <dd>{{ filter.value }}</dd>
-              </div>
-            }
-          </dl>
-        </section>
-      </div>
-      @if (workspaces.canOperate()) {
-        <button type="button" hlmBtn variant="outline" (click)="editUpstreamFilters(rotator)">Edit upstream filters</button>
-      }
-      <p class="rotator-dialog__created">Created <time [attr.datetime]="rotator.created_at">{{ rotator.created_at | date }}</time></p>
-    </div>
-  } @else {
-    <div class="empty-details">
-      Select a rotator to view its connection details.
-    </div>
-  }
-</app-dialog>
+<app-rotator-create-sheet
+  [rotators]="rotators()"
+  [instances]="instances()"
+  [showInstance]="severalInstances()"
+  [filterOptions]="filterOptions()"
+  [defaultProtocol]="enabledProtocols()[0] || 'http'"
+  [noDefaultProtocols]="!enabledProtocols().length"
+  (created)="showCreated($event)"
+  (recheckInstances)="load()"
+/>
+<app-rotator-connection-sheet
+  [rotators]="rotators()"
+  [filterOptions]="filterOptions()"
+  [showInstance]="severalInstances()"
+  [(host)]="host"
+  (editFilters)="filtersSheet().open($event)"
+  (closed)="recoverFocus()"
+/>
+<app-rotator-filters-sheet [filterOptions]="filterOptions()" (saved)="load()" (duplicate)="createSheet().open($event)"/>
+<app-confirm-dialog/>

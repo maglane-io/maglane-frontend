@@ -8,6 +8,7 @@ import { NavbarComponent } from './navbar/navbar.component';
 import { UserService } from './services/authorization/user.service';
 
 import {LayoutService} from './services/layout.service';
+import {ThemeService} from './services/theme.service';
 import {TopbarComponent} from './navbar/topbar/topbar.component';
 import {LoadingComponent} from './ui-elements/loading/loading.component';
 import {NotificationReadScopeDirective} from './shared/notification-read-scope.directive';
@@ -37,6 +38,8 @@ export class AppComponent {
   constructor() {
     // Constructing UserService initializes the session before the router view is shown.
     inject(UserService);
+    // Applies the stored accent colour, which only the account page would do otherwise.
+    inject(ThemeService);
 
     // Menus opened from the modal drawer (the account menu) render in an overlay outside it.
     // Tab closes such a menu and returns focus to its trigger; keep focus there instead of
@@ -50,11 +53,17 @@ export class AppComponent {
     document.addEventListener('keydown', keepMenuFocusInDrawer, true);
     inject(DestroyRef).onDestroy(() => document.removeEventListener('keydown', keepMenuFocusInDrawer, true));
 
-    // The mobile drawer covers the page, so close it once the user picks a destination.
+    let path = '';
     inject(Router).events.pipe(
       filter(event => event instanceof NavigationEnd),
       takeUntilDestroyed(),
-    ).subscribe(() => {
+    ).subscribe(event => {
+      const nextPath = event.urlAfterRedirects.split(/[?#]/, 1)[0];
+      if (nextPath !== path) {
+        path = nextPath;
+        this.mainContent()?.scrollTo({top: 0});
+      }
+      // The mobile drawer covers the page, so close it once the user picks a destination.
       if (this.isMobile() && this.layout.sidebarOpen()) {
         this.layout.setSidebar(false);
       }
@@ -87,7 +96,11 @@ export class AppComponent {
 
   protected focusMain(event: Event): void {
     event.preventDefault();
-    (this.host.nativeElement as HTMLElement).querySelector<HTMLElement>('#main-content')?.focus();
+    this.mainContent()?.focus();
+  }
+
+  private mainContent(): HTMLElement | null {
+    return (this.host.nativeElement as HTMLElement).querySelector<HTMLElement>('#main-content');
   }
 
   /** Wraps Tab and Shift+Tab inside the open mobile drawer. */

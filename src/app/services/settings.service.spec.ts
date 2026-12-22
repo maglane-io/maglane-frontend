@@ -3,7 +3,20 @@ import {SettingsService} from './settings.service';
 import {HttpService} from './http.service';
 import {UserService} from './authorization/user.service';
 import {NotificationService} from './notification-service.service';
+import {GlobalSettings} from '../models/GlobalSettings';
 import {UserSettings} from '../models/UserSettings';
+
+/** An instance that keeps what is saved, like the real API. */
+function instanceSettings(): jasmine.SpyObj<HttpService> {
+  let stored: GlobalSettings | undefined;
+  const http = jasmine.createSpyObj<HttpService>('HttpService', ['getGlobalSettings', 'saveGlobalSettings']);
+  http.getGlobalSettings.and.callFake(() => of(stored!));
+  http.saveGlobalSettings.and.callFake(settings => {
+    stored = settings;
+    return of({message: 'Saved'});
+  });
+  return http;
+}
 
 describe('SettingsService IPGeolocation.io policy', () => {
   let service: SettingsService;
@@ -12,8 +25,7 @@ describe('SettingsService IPGeolocation.io policy', () => {
   beforeEach(() => {
     spyOn(UserService, 'isLoggedIn').and.returnValue(false);
     spyOn(UserService, 'isAdmin').and.returnValue(false);
-    http = jasmine.createSpyObj<HttpService>('HttpService', ['saveGlobalSettings']);
-    http.saveGlobalSettings.and.returnValue(of({message: 'Saved'}));
+    http = instanceSettings();
     service = new SettingsService(http, {role$: of(null)} as unknown as UserService, {} as NotificationService);
     service.saveGlobalSettings({plugins: {ipgeolocation: plugin}}).subscribe();
   });
@@ -119,8 +131,7 @@ describe('SettingsService SearXNG policy', () => {
   beforeEach(() => {
     spyOn(UserService, 'isLoggedIn').and.returnValue(false);
     spyOn(UserService, 'isAdmin').and.returnValue(false);
-    http = jasmine.createSpyObj<HttpService>('HttpService', ['saveGlobalSettings']);
-    http.saveGlobalSettings.and.returnValue(of({message: 'Saved'}));
+    http = instanceSettings();
     service = new SettingsService(http, {role$: of(null)} as unknown as UserService, {} as NotificationService);
   });
 
@@ -134,5 +145,50 @@ describe('SettingsService SearXNG policy', () => {
     service.saveGlobalSettings({plugins: {searxng}}).subscribe();
     service.saveGlobalSettings({plugins: {geolite: {enabled: true}}}).subscribe();
     expect(http.saveGlobalSettings.calls.mostRecent().args[0].plugins.searxng).toEqual(jasmine.objectContaining(searxng));
+  });
+});
+
+describe('SettingsService values without a page', () => {
+  it('builds on the latest settings, because the backend changes some of them itself', () => {
+    spyOn(UserService, 'isLoggedIn').and.returnValue(false);
+    spyOn(UserService, 'isAdmin').and.returnValue(false);
+    const http = instanceSettings();
+    const service = new SettingsService(http, {role$: of(null)} as unknown as UserService, {} as NotificationService);
+    service.saveGlobalSettings({plugins: {abuseipdb: {enabled: true, daily_remaining: 900}}}).subscribe();
+    const latest = http.saveGlobalSettings.calls.mostRecent().args[0];
+    http.getGlobalSettings.and.returnValue(of({...latest, plugins: {...latest.plugins, abuseipdb: {...latest.plugins.abuseipdb, daily_remaining: 12}}}));
+
+    service.saveGlobalSettings({retries: 1}).subscribe();
+    const saved = http.saveGlobalSettings.calls.mostRecent().args[0];
+    expect(saved.checker.retries).toBe(1);
+    expect(saved.plugins.abuseipdb).toEqual(jasmine.objectContaining({enabled: true, daily_remaining: 12}));
+  });
+
+  it('saves nothing when the latest settings cannot be read', () => {
+    spyOn(UserService, 'isLoggedIn').and.returnValue(false);
+    spyOn(UserService, 'isAdmin').and.returnValue(false);
+    const http = instanceSettings();
+    http.getGlobalSettings.and.returnValue(throwError(() => new Error('offline')));
+    const service = new SettingsService(http, {role$: of(null)} as unknown as UserService, {} as NotificationService);
+    const failed = jasmine.createSpy('failed');
+    service.saveGlobalSettings({retries: 1}).subscribe({error: failed});
+    expect(failed).toHaveBeenCalled();
+    expect(http.saveGlobalSettings).not.toHaveBeenCalled();
+  });
+
+  it('sends the runtime settings back when saving other global settings', () => {
+    const runtime = {proxy_geo_refresh_timer: {days: 0, hours: 6, minutes: 0, seconds: 0}};
+    spyOn(UserService, 'isLoggedIn').and.returnValue(true);
+    spyOn(UserService, 'isAdmin').and.returnValue(true);
+    const http = jasmine.createSpyObj<HttpService>('HttpService', ['getGlobalSettings', 'getUserSettings', 'saveGlobalSettings']);
+    http.getGlobalSettings.and.returnValue(of({runtime} as GlobalSettings));
+    http.getUserSettings.and.returnValue(of({} as UserSettings));
+    http.saveGlobalSettings.and.returnValue(of({message: 'Saved'}));
+    const service = new SettingsService(http, {role$: of('admin')} as unknown as UserService, {} as NotificationService);
+
+    // Twice, because a save also becomes the base of the next one.
+    service.saveGlobalSettings({retries: 1}).subscribe();
+    service.saveGlobalSettings({retries: 2}).subscribe();
+    expect(http.saveGlobalSettings.calls.mostRecent().args[0].runtime).toEqual(runtime);
   });
 });

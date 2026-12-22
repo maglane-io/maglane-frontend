@@ -1,5 +1,6 @@
-import {ChangeDetectorRef, Component, OnDestroy, OnInit, signal} from '@angular/core';
-import {FormArray, FormBuilder, FormControl, FormGroup, ReactiveFormsModule, Validators} from '@angular/forms';
+import {DecimalPipe} from '@angular/common';
+import {ChangeDetectorRef, Component, OnDestroy, OnInit, signal, viewChild} from '@angular/core';
+import {AbstractControl, FormArray, FormBuilder, FormControl, FormGroup, ReactiveFormsModule} from '@angular/forms';
 import {HlmButton} from '@spartan-ng/helm/button';
 import {HlmCheckbox} from '@spartan-ng/helm/checkbox';
 import {HlmInput} from '@spartan-ng/helm/input';
@@ -10,94 +11,45 @@ import {filter, finalize, takeUntil} from 'rxjs/operators';
 import {GlobalSettings} from '../../models/GlobalSettings';
 import {NotificationService} from '../../services/notification-service.service';
 import {SettingsService} from '../../services/settings.service';
-import {formatApproximateDuration} from '../../shared/cadence-format';
+import {HasUnsavedChanges} from '../../settings/unsaved-changes/unsaved-changes.service';
+import {secondsToDuration} from '../../shared/duration-input/duration-input.component';
+import {SaveBarComponent} from '../../shared/save-bar/save-bar.component';
 import {ConfirmDialogComponent} from '../../shared/ui/confirm-dialog.component';
 import {ConfirmationService} from '../../shared/ui/confirmation.service';
-import {VisibleRowsDirective} from '../../shared/visible-rows.directive';
-
-export type AdminScraperTab = 'settings' | 'sources';
-
-export interface ScrapeSourceIssues {
-  entries: (string | null)[];
-  count: number;
-}
-
-function sourceHost(value: string): string | null {
-  try {
-    const url = new URL(value.trim());
-    return /^https?:$/.test(url.protocol) && url.hostname ? url.hostname.toLowerCase() : null;
-  } catch {
-    return null;
-  }
-}
-
-function blockedHost(value: string): string | null {
-  let trimmed = value.trim();
-  if (!trimmed || /\s/.test(trimmed)) {
-    return null;
-  }
-  if (!trimmed.includes('://')) {
-    trimmed = `https://${trimmed}`;
-  }
-  try {
-    const host = new URL(trimmed).hostname.toLowerCase().replace(/^\.+|\.+$/g, '');
-    return host || null;
-  } catch {
-    return null;
-  }
-}
-
-export function findScrapeSourceIssues(sources: string[], websiteBlacklist: string[] = []): ScrapeSourceIssues {
-  const blockedHosts = websiteBlacklist.map(blockedHost).filter((host): host is string => !!host);
-  const seen = new Set<string>();
-
-  const entries = sources.map(raw => {
-    const value = raw.trim();
-    if (!value) {
-      return null;
-    }
-    const host = sourceHost(value);
-    let problem: string | null = null;
-    if (!host) {
-      problem = 'Not an http or https URL';
-    } else if (seen.has(value)) {
-      problem = 'Listed twice';
-    } else if (blockedHosts.some(blocked => host === blocked || host.endsWith(`.${blocked}`))) {
-      problem = `${host} is on the website blacklist`;
-    }
-    seen.add(value);
-    return problem;
-  });
-
-  return {entries, count: entries.filter(Boolean).length};
-}
+import {formValue, MAX_THREADS, valuesToSave, wholeNumber} from '../../shared/number-fields';
+import {durationLabel} from '../duration-label';
+import {EntryListComponent} from '../entry-list/entry-list.component';
+import {countProblems, EntryProblems, findSourceProblems} from '../entry-list/entry-problems';
 
 @Component({
   selector: 'app-admin-scraper',
   standalone: true,
   imports: [
+    DecimalPipe,
     HlmButton,
     HlmInput,
     HlmSwitch,
     HlmCheckbox,
     ConfirmDialogComponent,
+    EntryListComponent,
     ReactiveFormsModule,
-    VisibleRowsDirective,
+    SaveBarComponent,
   ],
   providers: [ConfirmationService],
   templateUrl: './admin-scraper.component.html',
   styleUrl: './admin-scraper.component.scss',
 })
-export class AdminScraperComponent implements OnInit, OnDestroy {
-  settingsForm: FormGroup;
-  readonly newSource: FormControl<string>;
-  activeTab: AdminScraperTab = 'settings';
+export class AdminScraperComponent implements OnInit, OnDestroy, HasUnsavedChanges {
+  readonly settingsForm: FormGroup;
   readonly saving = signal(false);
+  readonly requeueing = signal(false);
+  readonly maxThreads = MAX_THREADS;
   settingsLoaded = false;
-  isRequeueingSources = false;
-  sourceIssues: ScrapeSourceIssues = {entries: [], count: 0};
+  sourceProblems: EntryProblems = [];
 
+  private readonly sourceList = viewChild(EntryListComponent);
   private savedSettings?: GlobalSettings;
+  private savedValue = '';
   private destroy$ = new Subject<void>();
 
   constructor(
@@ -108,12 +60,12 @@ export class AdminScraperComponent implements OnInit, OnDestroy {
     private confirmationService: ConfirmationService,
   ) {
     this.settingsForm = this.createDefaultForm();
-    this.newSource = this.fb.nonNullable.control('');
   }
 
   ngOnInit(): void {
-    this.scrapeSites.valueChanges.pipe(takeUntil(this.destroy$)).subscribe(() => {
-      this.updateSourceIssues();
+    this.settingsForm.valueChanges.pipe(takeUntil(this.destroy$)).subscribe(() => {
+      this.syncDependentFields();
+      this.updateSourceProblems();
     });
 
     this.settingsService.settings$
@@ -121,42 +73,14 @@ export class AdminScraperComponent implements OnInit, OnDestroy {
         filter((settings): settings is GlobalSettings => !!settings),
         takeUntil(this.destroy$),
       )
-      .subscribe({
-        next: settings => {
-          this.savedSettings = settings;
-          if (!this.settingsLoaded || !this.settingsForm.dirty) {
-            this.updateFormWithSettings(settings);
-          } else {
-            this.updateSourceIssues();
-          }
-          this.settingsLoaded = true;
-          this.changeDetector.markForCheck();
-        },
-        error: err => {
-          const reason = err?.error?.message ?? err?.message ?? 'Unknown error';
-          this.notification.showError('Could not get scraper settings: ' + reason);
-        },
+      .subscribe(settings => {
+        this.savedSettings = settings;
+        if (!this.hasUnsavedChanges()) {
+          this.updateFormWithSettings(settings);
+        }
+        this.updateSourceProblems();
+        this.settingsLoaded = true;
       });
-
-    const dynamicCtrl = this.settingsForm.get('scraper_dynamic_threads')!;
-    const unlimitedCtrl = this.settingsForm.get('unlimited_monthly_scrapes')!;
-    const proxyLimitCtrl = this.settingsForm.get('proxy_limit_enabled')!;
-
-    dynamicCtrl.valueChanges.pipe(takeUntil(this.destroy$)).subscribe(isDynamic => {
-      this.updateThreadControlState(!!isDynamic);
-    });
-
-    unlimitedCtrl.valueChanges.pipe(takeUntil(this.destroy$)).subscribe(isUnlimited => {
-      this.updateMonthlyScrapesState(!!isUnlimited);
-    });
-
-    proxyLimitCtrl.valueChanges.pipe(takeUntil(this.destroy$)).subscribe(enabled => {
-      this.updateProxyLimitState(!!enabled);
-    });
-
-    this.updateThreadControlState(!!dynamicCtrl.value);
-    this.updateMonthlyScrapesState(!!unlimitedCtrl.value);
-    this.updateProxyLimitState(!!proxyLimitCtrl.value);
   }
 
   ngOnDestroy(): void {
@@ -164,345 +88,150 @@ export class AdminScraperComponent implements OnInit, OnDestroy {
     this.destroy$.complete();
   }
 
+  hasUnsavedChanges(): boolean {
+    return this.settingsForm.dirty && (formValue(this.settingsForm) !== this.savedValue || !!this.sourceList()?.hasDraft());
+  }
+
   private createDefaultForm(): FormGroup {
+    const threads = wholeNumber(1, MAX_THREADS);
     return this.fb.group({
       scraper_dynamic_threads: [true],
-      scraper_threads: [{value: 250, disabled: true}, [Validators.required, Validators.min(1), Validators.max(10000)]],
-      scraper_max_threads: [500, [Validators.required, Validators.min(1), Validators.max(10000)]],
-      scraper_retries: [2, [Validators.required, Validators.min(0), Validators.max(100)]],
-      scraper_timeout: [7500, [Validators.required, Validators.min(1000), Validators.max(60000)]],
+      scraper_threads: [{value: 250, disabled: true}, threads],
+      scraper_max_threads: [500, threads],
+      scraper_retries: [2, wholeNumber(0, 100)],
+      scraper_timeout: [7500, wholeNumber(1000, 60000)],
       scraper_respect_robots_txt: [true],
-      monthly_scrapes_per_workspace: [3000, [Validators.required, Validators.min(1)]],
+      monthly_scrapes_per_workspace: [3000, wholeNumber(1)],
       unlimited_monthly_scrapes: [false],
       scrape_sites: this.fb.array<FormControl<string>>([]),
       proxy_limit_enabled: [false],
-      proxy_limit_max_per_user: [{value: 0, disabled: true}, [Validators.required, Validators.min(0), Validators.max(1000000)]],
+      proxy_limit_max_per_user: [{value: 0, disabled: true}, wholeNumber(0, 1000000)],
       proxy_limit_exclude_admins: [{value: true, disabled: true}],
     });
   }
 
   private updateFormWithSettings(settings: GlobalSettings): void {
+    const {scraper, proxy_limits} = settings;
     this.settingsForm.patchValue(
       {
-        scraper_dynamic_threads: settings.scraper.dynamic_threads,
-        scraper_threads: settings.scraper.threads,
-        scraper_max_threads: settings.scraper.max_threads ?? settings.scraper.threads ?? 500,
-        scraper_retries: settings.scraper.retries,
-        scraper_timeout: settings.scraper.timeout,
-        scraper_respect_robots_txt: settings.scraper.respect_robots_txt ?? true,
-        monthly_scrapes_per_workspace: settings.scraper.monthly_scrapes_per_workspace ?? 3000,
-        unlimited_monthly_scrapes: settings.scraper.unlimited_monthly_scrapes ?? false,
-        proxy_limit_enabled: settings.proxy_limits.enabled,
-        proxy_limit_max_per_user: settings.proxy_limits.max_per_user,
-        proxy_limit_exclude_admins: settings.proxy_limits.exclude_admins,
+        scraper_dynamic_threads: scraper.dynamic_threads,
+        scraper_threads: scraper.threads,
+        scraper_max_threads: scraper.max_threads ?? scraper.threads ?? 500,
+        scraper_retries: scraper.retries,
+        scraper_timeout: scraper.timeout,
+        scraper_respect_robots_txt: scraper.respect_robots_txt ?? true,
+        monthly_scrapes_per_workspace: scraper.monthly_scrapes_per_workspace ?? 3000,
+        unlimited_monthly_scrapes: scraper.unlimited_monthly_scrapes ?? false,
+        proxy_limit_enabled: proxy_limits.enabled,
+        proxy_limit_max_per_user: proxy_limits.max_per_user,
+        proxy_limit_exclude_admins: proxy_limits.exclude_admins,
       },
       {emitEvent: false},
     );
 
-    this.resetScrapeSites(settings.scraper.scrape_sites);
-    this.updateThreadControlState(settings.scraper.dynamic_threads);
-    this.updateMonthlyScrapesState(settings.scraper.unlimited_monthly_scrapes ?? false);
-    this.updateProxyLimitState(settings.proxy_limits.enabled);
+    this.scrapeSites.clear({emitEvent: false});
+    (scraper.scrape_sites ?? [])
+      .filter(site => site.trim().length > 0)
+      .forEach(site => this.scrapeSites.push(this.fb.nonNullable.control(site), {emitEvent: false}));
+
+    this.syncDependentFields();
+    this.updateSourceProblems();
+    this.savedValue = formValue(this.settingsForm);
     this.settingsForm.markAsPristine();
-    this.updateSourceIssues();
   }
 
-  private updateThreadControlState(isDynamic: boolean): void {
-    const threadsCtrl = this.settingsForm.get('scraper_threads');
-    const maxThreadsCtrl = this.settingsForm.get('scraper_max_threads');
-    if (!threadsCtrl || !maxThreadsCtrl) {
-      return;
-    }
-
-    if (isDynamic) {
-      threadsCtrl.disable({emitEvent: false});
-      maxThreadsCtrl.enable({emitEvent: false});
-    } else {
-      threadsCtrl.enable({emitEvent: false});
-      maxThreadsCtrl.disable({emitEvent: false});
-    }
+  /** Fields the current choices hide are disabled, so a leftover value in them never blocks saving. */
+  private syncDependentFields(): void {
+    const setEnabled = (name: string, enabled: boolean) => {
+      const control = this.field(name);
+      if (control.enabled !== enabled) {
+        control[enabled ? 'enable' : 'disable']({emitEvent: false});
+      }
+    };
+    setEnabled('scraper_threads', !this.dynamicThreads);
+    setEnabled('scraper_max_threads', this.dynamicThreads);
+    setEnabled('scraper_retries', this.dynamicThreads);
+    setEnabled('monthly_scrapes_per_workspace', !this.unlimitedMonthlyScrapes);
+    setEnabled('proxy_limit_max_per_user', this.proxyLimitEnabled);
+    setEnabled('proxy_limit_exclude_admins', this.proxyLimitEnabled);
   }
 
-  private updateMonthlyScrapesState(isUnlimited: boolean): void {
-    const monthlyCtrl = this.settingsForm.get('monthly_scrapes_per_workspace');
-    if (!monthlyCtrl) {
-      return;
-    }
-
-    if (isUnlimited) {
-      monthlyCtrl.disable({emitEvent: false});
-    } else {
-      monthlyCtrl.enable({emitEvent: false});
-    }
-  }
-
-  private updateProxyLimitState(isEnabled: boolean): void {
-    const maxCtrl = this.settingsForm.get('proxy_limit_max_per_user');
-    const excludeCtrl = this.settingsForm.get('proxy_limit_exclude_admins');
-    if (!maxCtrl || !excludeCtrl) {
-      return;
-    }
-
-    if (isEnabled) {
-      maxCtrl.enable({emitEvent: false});
-      excludeCtrl.enable({emitEvent: false});
-    } else {
-      maxCtrl.disable({emitEvent: false});
-      excludeCtrl.disable({emitEvent: false});
-    }
-  }
-
-  private updateSourceIssues(): void {
-    this.sourceIssues = findScrapeSourceIssues(
-      this.scrapeSites.getRawValue(),
-      this.savedSettings?.website_blacklist ?? [],
-    );
+  private updateSourceProblems(): void {
+    this.sourceProblems = findSourceProblems(this.scrapeSites.getRawValue(), this.savedSettings?.website_blacklist ?? []);
     this.changeDetector.markForCheck();
   }
 
-  selectTab(tab: AdminScraperTab): void {
-    this.activeTab = tab;
+  private field(name: string): AbstractControl {
+    return this.settingsForm.get(name)!;
   }
 
-  setDynamicThreads(isDynamic: boolean): void {
-    if (this.saving() || !this.settingsLoaded || this.dynamicThreads === isDynamic) {
-      return;
-    }
-    const ctrl = this.settingsForm.get('scraper_dynamic_threads');
-    ctrl?.setValue(isDynamic);
-    ctrl?.markAsDirty();
+  numberError(name: string): string | null {
+    return this.field(name).errors?.['wholeNumber'] ?? null;
   }
 
-  setUnlimitedMonthlyScrapes(isUnlimited: boolean): void {
-    if (this.saving() || !this.settingsLoaded || this.unlimitedMonthlyScrapes === isUnlimited) {
-      return;
+  choose(name: 'scraper_dynamic_threads' | 'unlimited_monthly_scrapes', value: boolean): void {
+    const control = this.field(name);
+    if (control.value !== value) {
+      control.markAsDirty();
+      control.setValue(value);
     }
-    const ctrl = this.settingsForm.get('unlimited_monthly_scrapes');
-    ctrl?.setValue(isUnlimited);
-    ctrl?.markAsDirty();
   }
 
   get dynamicThreads(): boolean {
-    return this.settingsForm.get('scraper_dynamic_threads')?.value === true;
+    return this.field('scraper_dynamic_threads').value === true;
   }
 
   get scrapeSites(): FormArray<FormControl<string>> {
-    return this.settingsForm.get('scrape_sites') as FormArray<FormControl<string>>;
+    return this.field('scrape_sites') as FormArray<FormControl<string>>;
   }
 
   get unlimitedMonthlyScrapes(): boolean {
-    return this.settingsForm.get('unlimited_monthly_scrapes')?.value === true;
+    return this.field('unlimited_monthly_scrapes').value === true;
   }
 
   get proxyLimitEnabled(): boolean {
-    return this.settingsForm.get('proxy_limit_enabled')?.value === true;
+    return this.field('proxy_limit_enabled').value === true;
   }
 
-  get monthlyScrapesLabel(): string {
-    if (this.unlimitedMonthlyScrapes) {
-      return 'No limit';
-    }
-    const value = Number(this.settingsForm.get('monthly_scrapes_per_workspace')?.value ?? 0);
-    return Number.isFinite(value) && value > 0 ? `${Math.round(value).toLocaleString()} scrapes` : 'Not set';
+  get monthlyScrapes(): number {
+    return Number(this.field('monthly_scrapes_per_workspace').value);
   }
 
-  /** Example cadence for ten sources in a 30-day month, at the 15-minute floor. */
-  get scraperCadenceExample(): string {
-    const value = Number(this.settingsForm.get('monthly_scrapes_per_workspace')?.value ?? 0);
-    if (!Number.isFinite(value) || value <= 0) {
-      return '';
-    }
-    const seconds = Math.max(15 * 60, (30 * 24 * 3600 * 10) / value);
-    return `Ten sources are scraped about ${formatApproximateDuration(seconds)}.`;
-  }
-
-  get scraperThreadLimit(): number {
-    const controlName = this.dynamicThreads ? 'scraper_max_threads' : 'scraper_threads';
-    const value = Number(this.settingsForm.get(controlName)?.value ?? 0);
-    return Math.max(0, Math.round(Number.isFinite(value) ? value : 0));
-  }
-
-  get scraperTotalAttempts(): number {
-    const retries = Number(this.settingsForm.get('scraper_retries')?.value ?? 0);
-    return Math.max(1, Math.round(Number.isFinite(retries) ? retries : 0) + 1);
-  }
-
-  get scraperAttemptWindow(): string {
-    const timeout = Number(this.settingsForm.get('scraper_timeout')?.value ?? 0);
-    const totalMilliseconds = Math.max(0, Number.isFinite(timeout) ? timeout : 0) * this.scraperTotalAttempts;
-
-    if (totalMilliseconds < 1000) {
-      return `${Math.round(totalMilliseconds)} ms`;
-    }
-
-    const seconds = totalMilliseconds / 1000;
-    return seconds < 60
-      ? `${Number(seconds.toFixed(seconds >= 10 ? 0 : 1))} sec`
-      : `${Number((seconds / 60).toFixed(1))} min`;
-  }
-
-  get threadsInvalid(): boolean {
-    const ctrl = this.settingsForm.get(this.dynamicThreads ? 'scraper_max_threads' : 'scraper_threads');
-    return !!ctrl?.invalid;
-  }
-
-  get timeoutInvalid(): boolean {
-    return !!this.settingsForm.get('scraper_timeout')?.invalid;
-  }
-
-  get retriesInvalid(): boolean {
-    return !!this.settingsForm.get('scraper_retries')?.invalid;
-  }
-
-  get monthlyScrapesInvalid(): boolean {
-    return !this.unlimitedMonthlyScrapes && !!this.settingsForm.get('monthly_scrapes_per_workspace')?.invalid;
-  }
-
-  get proxyLimitMaxInvalid(): boolean {
-    return this.proxyLimitEnabled && !!this.settingsForm.get('proxy_limit_max_per_user')?.invalid;
+  /** How often the allowance covers ten sources in a 30-day month, at the 15-minute floor. */
+  get monthlyScrapesInterval(): string {
+    const seconds = Math.max(15 * 60, (30 * 24 * 3600 * 10) / this.monthlyScrapes);
+    const step = seconds < 24 * 3600 ? 60 : 3600;
+    return durationLabel(secondsToDuration(Math.round(seconds / step) * step));
   }
 
   get hasProblems(): boolean {
-    return this.settingsForm.invalid || this.sourceIssues.count > 0;
-  }
-
-  get canSave(): boolean {
-    return this.settingsForm.dirty && !this.hasProblems && !this.saving() && this.settingsLoaded;
-  }
-
-  get validationSummary(): string {
-    if (this.threadsInvalid) {
-      return 'Concurrency must be between 1 and 10,000 threads';
-    }
-    if (this.timeoutInvalid) {
-      return 'Timeout must be between 1,000 and 60,000 ms';
-    }
-    if (this.retriesInvalid) {
-      return 'Retries must be between 0 and 100';
-    }
-    if (this.monthlyScrapesInvalid) {
-      return 'Monthly scrape allowance must be at least 1';
-    }
-    if (this.proxyLimitMaxInvalid) {
-      return 'Active proxy limit must be between 0 and 1,000,000';
-    }
-    if (this.sourceIssues.count > 0) {
-      const count = this.sourceIssues.count;
-      return `${count} ${count === 1 ? 'source needs' : 'sources need'} fixing before you can save`;
-    }
-    return 'Check the scraper settings before saving';
-  }
-
-  get unsavedSummary(): string {
-    const dirtySections: string[] = [];
-    const engineKeys = [
-      'scraper_dynamic_threads',
-      'scraper_threads',
-      'scraper_max_threads',
-      'scraper_timeout',
-      'scraper_retries',
-      'scraper_respect_robots_txt',
-    ];
-    const defaultsKeys = [
-      'unlimited_monthly_scrapes',
-      'monthly_scrapes_per_workspace',
-      'proxy_limit_enabled',
-      'proxy_limit_max_per_user',
-      'proxy_limit_exclude_admins',
-    ];
-
-    if (engineKeys.some(key => this.settingsForm.get(key)?.dirty)) {
-      dirtySections.push('Scraper engine');
-    }
-    if (defaultsKeys.some(key => this.settingsForm.get(key)?.dirty)) {
-      dirtySections.push('Workspace defaults');
-    }
-    if (this.scrapeSites.dirty) {
-      dirtySections.push('Default sources');
-    }
-
-    if (dirtySections.length === 0) {
-      return 'Unsaved global scraper changes';
-    }
-    if (dirtySections.length === 1) {
-      return `Unsaved changes to ${dirtySections[0]}`;
-    }
-    return `Unsaved changes to ${dirtySections.slice(0, -1).join(', ')} and ${dirtySections[dirtySections.length - 1]}`;
-  }
-
-  addScrapeSite(): void {
-    const value = this.newSource.value.trim();
-    if (!value) {
-      return;
-    }
-
-    this.scrapeSites.push(this.createScrapeSiteControl(value));
-    this.newSource.reset('');
-    this.scrapeSites.markAsDirty();
-    this.settingsForm.markAsDirty();
-    this.updateSourceIssues();
-  }
-
-  removeScrapeSite(index: number): void {
-    if (index < 0 || index >= this.scrapeSites.length) {
-      return;
-    }
-
-    this.scrapeSites.removeAt(index);
-    this.scrapeSites.markAsDirty();
-    this.settingsForm.markAsDirty();
-    this.updateSourceIssues();
+    return this.settingsForm.invalid || countProblems(this.sourceProblems) > 0;
   }
 
   discardChanges(): void {
-    if (this.saving()) {
-      return;
-    }
     if (this.savedSettings) {
       this.updateFormWithSettings(this.savedSettings);
     }
-    this.newSource.reset('');
-    this.changeDetector.markForCheck();
-  }
-
-  private resetScrapeSites(sites: string[] | null | undefined): void {
-    this.scrapeSites.clear({emitEvent: false});
-    (sites ?? [])
-      .filter(site => site.trim().length > 0)
-      .forEach(site => this.scrapeSites.push(this.createScrapeSiteControl(site), {emitEvent: false}));
-    this.scrapeSites.markAsPristine();
-  }
-
-  private createScrapeSiteControl(value = ''): FormControl<string> {
-    return this.fb.nonNullable.control(value);
+    this.sourceList()?.clearDraft();
   }
 
   onSubmit(): void {
-    if (this.saving() || !this.settingsLoaded) {
-      return;
-    }
-    if (this.hasProblems) {
-      this.notification.showError(this.validationSummary);
+    if (this.saving() || !this.settingsLoaded || this.hasProblems) {
       return;
     }
 
     this.saving.set(true);
     this.settingsService
-      .saveGlobalSettings(this.settingsForm.getRawValue())
+      .saveGlobalSettings(valuesToSave(this.settingsForm))
       .pipe(
         takeUntil(this.destroy$),
-        finalize(() => {
-          this.saving.set(false);
-          this.changeDetector.markForCheck();
-        }),
+        finalize(() => this.saving.set(false)),
       )
       .subscribe({
         next: resp => {
           this.notification.showSuccess(resp.message);
-          this.settingsForm.markAsPristine();
-          if (this.savedSettings) {
-            this.updateFormWithSettings(this.savedSettings);
-          }
+          // The service has already pushed the saved settings back through settings$.
+          this.updateFormWithSettings(this.savedSettings!);
         },
         error: err => {
           console.error('Error saving settings:', err);
@@ -513,30 +242,24 @@ export class AdminScraperComponent implements OnInit, OnDestroy {
   }
 
   confirmRequeueAllScrapeSources(): void {
-    if (this.isRequeueingSources || !this.settingsLoaded) {
-      return;
-    }
-
     this.confirmationService.confirm({
-      message: 'Requeue every currently queued scrape source using the latest scraper cadence?',
-      header: 'Confirm Requeue',
-      acceptLabel: 'Requeue',
+      header: 'Requeue all sources?',
+      message: 'Every queued source in every workspace gets a new scrape time from the saved settings. '
+        + 'That can be sooner or later than planned now.',
+      acceptLabel: 'Requeue all sources',
+      destructive: false,
       accept: () => this.requeueAllScrapeSources(),
     });
   }
 
   private requeueAllScrapeSources(): void {
-    this.isRequeueingSources = true;
-    this.changeDetector.markForCheck();
+    this.requeueing.set(true);
 
     this.settingsService
       .requeueAllScrapeSources()
       .pipe(
         takeUntil(this.destroy$),
-        finalize(() => {
-          this.isRequeueingSources = false;
-          this.changeDetector.markForCheck();
-        }),
+        finalize(() => this.requeueing.set(false)),
       )
       .subscribe({
         next: resp => {

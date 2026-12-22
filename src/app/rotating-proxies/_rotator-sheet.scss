@@ -1,0 +1,93 @@
+// Rules shared by the rotator side sheets.
+@mixin sheet {
+  .sheet {
+    display: grid;
+    gap: 20px;
+  }
+
+  // Heading of a sheet about one rotating proxy: what it does, then the name.
+  .title, .subtitle { display: block; }
+
+  .subtitle {
+    margin-top: 2px;
+    color: var(--ui-text-3);
+    font-size: var(--ui-fs-sm);
+    font-weight: 400;
+    overflow-wrap: anywhere;
+  }
+
+  .note {
+    margin: 0;
+    color: var(--ui-text-3);
+    font-size: var(--ui-fs-sm);
+    line-height: 1.5;
+
+    strong { color: var(--ui-text-2); font-weight: 500; }
+  }
+}
+
+@mixin fields {
+  p, fieldset { margin: 0; }
+
+  fieldset {
+    min-width: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  // Grid gaps do not reach a legend.
+  legend.field-label { margin-bottom: 6px; }
+
+  .field {
+    display: grid;
+    min-width: 0;
+    align-content: start;
+    gap: 6px;
+  }
+
+  .field-error {
+    color: var(--status-bad-text);
+    font-size: var(--ui-fs-xs);
+  }
+
+  .field-hint { line-height: 1.45; }
+}
+
+@mixin link {
+  .link {
+    justify-self: start;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--ui-accent);
+    font-size: var(--ui-fs-sm);
+    cursor: pointer;
+
+    &:hover { text-decoration: underline; }
+
+    &:focus-visible {
+      outline: 2px solid var(--theme-primary-300);
+      outline-offset: 2px;
+    }
+  }
+}
+
+@mixin alert {
+  .form-alert {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    padding: 10px 12px;
+    border: 1px solid var(--status-warn-line);
+    border-radius: var(--ui-radius-sm);
+    background: var(--status-warn-soft);
+    color: var(--status-warn-fg);
+    font-size: var(--ui-fs-sm);
+    line-height: 1.45;
+
+    .icon {
+      flex-shrink: 0;
+      transform: translateY(2px);
+    }
+  }
+}

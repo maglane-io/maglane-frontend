@@ -60,10 +60,10 @@ export const judgeUrlValidator: ValidatorFn = (control: AbstractControl): Valida
 };
 
 /** Requires a usable pattern only while the judge uses a regex check. */
-export const judgeRegexValidator: ValidatorFn = (group: AbstractControl): ValidationErrors | null => {
-  if (group.get('mode')?.value !== 'regex') {
+export const judgeRegexValidator: ValidatorFn = (control: AbstractControl): ValidationErrors | null => {
+  if (control.parent?.get('mode')?.value !== 'regex') {
     return null;
   }
-  const message = judgeRegexError(String(group.get('regex')?.value ?? ''));
+  const message = judgeRegexError(String(control.value ?? ''));
   return message ? {judgeRegex: message} : null;
 };

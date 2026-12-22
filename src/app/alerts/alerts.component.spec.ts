@@ -1,14 +1,12 @@
 import {ComponentFixture, TestBed} from '@angular/core/testing';
 import {signal} from '@angular/core';
 import {HttpErrorResponse} from '@angular/common/http';
-import {By} from '@angular/platform-browser';
-import {BrnHoverCard, BrnHoverCardContentService} from '@spartan-ng/brain/hover-card';
 import {of, Subject, throwError} from 'rxjs';
 import {AlertsComponent} from './alerts.component';
 import {AlertsService} from '../services/alerts.service';
 import {WorkspaceService} from '../services/workspace.service';
 import {NotificationService} from '../services/notification-service.service';
-import {AlertIncident, AlertRotator, AlertRule, AlertsPage} from '../models/Alert';
+import {AlertDelivery, AlertDestination, AlertIncident, AlertRotator, AlertRule, AlertsPage} from '../models/Alert';
 import {Workspace} from '../models/Workspace';
 import {provideRouter, Router} from '@angular/router';
 
@@ -23,6 +21,13 @@ describe('AlertsComponent', () => {
   const workspace = {id: 7, name: 'Production'} as Workspace;
   const rule: AlertRule = {id: 1, revision: 1, name: 'Minimum routes', rotator_id: null, metric: 'usable_routes', threshold: 50, enabled: true, destination_ids: [2], status: 'unknown', unknown_reason: 'Waiting for evaluation', last_value: null, sample_count: 0, last_evaluated_at: null, breach_since: null, recovery_since: null, active_incident_id: null};
   const incident = (id: number): AlertIncident => ({id, rule_id: 1, rule_revision: 1, rule_name: `Incident ${id}`, scope_name: 'Production', metric: 'usable_routes', threshold: 50, opening_value: 0, closing_value: null, opened_at: '2026-10-17T09:00:00Z', closed_at: null, close_reason: ''});
+
+  const text = (selector: string, root: ParentNode = fixture.nativeElement) =>
+    root.querySelector(selector)?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+  const show = async (changes: Partial<AlertsPage> = {}) => {
+    page = {...page, ...changes}; component.load(); await settle();
+  };
+  const settle = async () => { fixture.detectChanges(); await fixture.whenStable(); fixture.detectChanges(); };
 
   beforeEach(async () => {
     current = signal<Workspace | null>(workspace); canOperate = signal(true); canAdminister = signal(true);
@@ -52,6 +57,11 @@ describe('AlertsComponent', () => {
     await fixture.whenStable();
     expect(router.url).toBe('/');
     expect(component.activeSection()).toBe('rules');
+    for (const [url, section] of [['/?section=destinations', 'destinations'], ['/?section=unknown', 'rules'], ['/?section=history&other=1', 'history']]) {
+      await router.navigateByUrl(url); fixture.detectChanges();
+      expect(component.activeSection()).toBe(section);
+      expect(fixture.nativeElement.querySelector(`[hlmTabsContent="alerts-${section}"]`).hidden).toBeFalse();
+    }
   });
 
   it('waits for history data before scrolling to, focusing, and highlighting the exact incident', async () => {
@@ -218,7 +228,7 @@ describe('AlertsComponent', () => {
   it('gives viewers read-only incident and rule access', () => {
     canOperate.set(false); canAdminister.set(false); fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('Minimum routes');
-    expect(fixture.nativeElement.querySelectorAll('form').length).toBe(0);
+    expect(fixture.nativeElement.querySelectorAll('form, [role="switch"], .row-actions, [data-action]').length).toBe(0);
     component.rule = {...rule}; component.saveRule(); component.saveDestination();
     expect(api.saveRule).not.toHaveBeenCalled(); expect(api.saveDestination).not.toHaveBeenCalled();
   });
@@ -234,28 +244,325 @@ describe('AlertsComponent', () => {
     component.rule = {...rule}; component.saveRule(); expect(api.saveRule).toHaveBeenCalled();
   });
 
-  it('creates and edits rules in a dialog and discards the draft when it is dismissed', async () => {
-    fixture.detectChanges();
+  it('creates and edits rules in a side sheet with the usual values filled in', async () => {
     expect(document.querySelector('form[aria-label="Alert rule"]')).toBeNull();
     (fixture.nativeElement.querySelector('[data-action="new-rule"]') as HTMLButtonElement).click();
-    fixture.detectChanges(); await fixture.whenStable();
+    await settle();
     expect(component.ruleDialogOpen()).toBeTrue();
-    expect(document.querySelector('form[aria-label="Alert rule"]')).not.toBeNull();
-    expect(document.querySelector('.alert-dialog__title')?.textContent).toContain('New alert rule');
-    component.rule.threshold = 10;
-    component.ruleDialogVisibilityChanged(false);
-    expect(component.ruleDialogOpen()).toBeFalse(); expect(component.rule.threshold).toBeNull();
+    expect(document.querySelector('.side-sheet form[aria-label="Alert rule"]')).not.toBeNull();
+    expect(text('.alert-dialog__title', document)).toBe('New alert');
+    expect(component.rule).toEqual(jasmine.objectContaining({metric: 'usable_routes', threshold: 50, rotator_id: null, enabled: true, destination_ids: [2]}));
+    expect(text('.condition', document)).toContain('drop below');
+    component.changeMetric('latency_ms'); expect(component.rule.threshold).toBe(1500);
+    component.changeMetric('success_rate'); expect(component.rule.threshold).toBe(80);
+    component.cancelRule();
 
-    component.editRule(rule); fixture.detectChanges(); await fixture.whenStable();
-    expect(document.querySelector('.alert-dialog__title')?.textContent).toContain('Edit alert rule');
+    component.editRule(rule); await settle();
+    expect(text('.alert-dialog__title', document)).toBe('Edit alert');
+    component.changeMetric('latency_ms'); component.changeMetric('usable_routes'); expect(component.rule.threshold).toBe(50);
     component.saveRule();
     expect(api.saveRule).toHaveBeenCalledWith(1, jasmine.objectContaining({name: 'Minimum routes'}));
     expect(component.ruleDialogOpen()).toBeFalse(); expect(component.editingRuleId).toBeNull();
   });
 
+  it('asks before a dismissed editor loses input', async () => {
+    const press = async (label: string) => {
+      Array.from(document.querySelectorAll<HTMLButtonElement>('.app-dialog-panel[data-state="open"] button'))
+        .filter(button => button.textContent!.trim() === label).at(-1)!.click();
+      await settle();
+    };
+    const asked = () => document.body.textContent!.includes('Discard your changes?');
+    const type = async (selector: string, value: string) => {
+      const field = document.querySelector<HTMLInputElement>(selector)!;
+      field.value = value; field.dispatchEvent(new Event('input')); await settle();
+    };
+    component.newRule(); await settle();
+    await press('Cancel');
+    expect(asked()).toBeFalse(); expect(component.ruleDialogOpen()).toBeFalse();
+
+    component.newRule(); await settle();
+    await type('#alert-rule-threshold', '10'); await press('Cancel');
+    expect(asked()).toBeTrue(); await press('Keep editing');
+    expect(component.ruleDialogOpen()).toBeTrue(); expect(component.rule.threshold).toBe(10);
+    await press('Cancel'); await press('Discard');
+    expect(component.ruleDialogOpen()).toBeFalse(); expect(component.rule.threshold).toBeNull();
+
+    // A destination that was started from an alert goes back to that alert.
+    component.newRule(); await settle(); await type('#alert-rule-threshold', '11');
+    component.newDestinationFromRule(); await settle();
+    await type('#alert-destination-target', 'ops@example.com');
+    await press('Back to alert'); await press('Keep editing');
+    expect(component.destination.target).toBe('ops@example.com'); expect(component.destinationDialogOpen()).toBeTrue();
+    await press('Back to alert'); await press('Discard');
+    expect(component.destination.target).toBe(''); expect(component.ruleDialogOpen()).toBeTrue(); expect(component.rule.threshold).toBe(11);
+  });
+
+  it('points at the field that stops a save instead of disabling the button', async () => {
+    component.newRule(); component.rule.threshold = null; await settle();
+    const form = document.querySelector('form[aria-label="Alert rule"]')!;
+    expect(text('#alert-rule-hint', form)).not.toBe('Enter a number.');
+    expect((document.querySelector('button[form="alert-rule-form"]') as HTMLButtonElement).disabled).toBeFalse();
+    form.dispatchEvent(new Event('submit')); await settle();
+    expect(api.saveRule).not.toHaveBeenCalled();
+    expect(text('#alert-rule-hint', form)).toBe('Enter a number.');
+    expect(document.activeElement?.id).toBe('alert-rule-threshold');
+    component.cancelRule();
+
+    component.newDestination(); component.changeChannel('discord'); component.destination.target = 'https://discord.com/api/webhooks/1/x';
+    component.destination.mention_mode = 'role'; await settle();
+    component.saveDestination(); await settle();
+    expect(api.saveDestination).not.toHaveBeenCalled();
+    expect(text('#alert-mention-hint', document)).toBe('Enter the numeric role ID.');
+    expect(document.activeElement?.id).toBe('alert-mention-id');
+    expect(document.querySelector<HTMLDetailsElement>('.more-options')!.open).toBeTrue();
+  });
+
+  it('offers to add a destination inside the alert editor when none exists', async () => {
+    await show({destinations: [], rules: []});
+    expect(text('.empty h2')).toBe('No alerts yet');
+    component.newRule(); await settle();
+    const form = document.querySelector('form[aria-label="Alert rule"]')!;
+    expect(component.rule.destination_ids).toEqual([]);
+    expect(form.textContent).toContain('You have no destinations yet.');
+    Array.from(form.querySelectorAll('button')).find(button => button.textContent?.includes('Add destination'))!.click();
+    expect(component.destinationDialogOpen()).toBeTrue(); expect(component.resumesRule()).toBeTrue();
+    component.cancelDestination(); canAdminister.set(false); await settle();
+    expect(document.querySelector('form[aria-label="Alert rule"]')!.textContent).toContain('An admin can add one.');
+    expect(document.querySelector('form[aria-label="Alert rule"]')!.textContent).not.toContain('Add destination');
+  });
+
+  it('describes every condition and measurement in one sentence', () => {
+    const conditions = [
+      {metric: 'usable_routes' as const, threshold: 1250, sentence: 'Alive proxies below 1,250 for 2 min', past: 35, within: 1250,
+        measured: 'Alive proxies at 35, below the limit of 1,250', recovered: 'Alive proxies at 1,250, back within the limit of 1,250'},
+      {metric: 'success_rate' as const, threshold: 90, sentence: 'Success rate below 90% for 2 min', past: 76.3, within: 98,
+        measured: 'Success rate at 76.3%, below the limit of 90%', recovered: 'Success rate at 98%, back within the limit of 90%'},
+      {metric: 'latency_ms' as const, threshold: 1200, sentence: 'Latency above 1,200\u00a0ms for 2 min', past: 1480.5, within: 420,
+        measured: 'Latency at 1,480.5\u00a0ms, above the limit of 1,200\u00a0ms', recovered: 'Latency at 420\u00a0ms, back within the limit of 1,200\u00a0ms'},
+    ];
+    for (const condition of conditions) {
+      expect(component.conditionSentence(condition)).toBe(condition.sentence);
+      expect(component.measuredSentence(condition, condition.past)).toBe(condition.measured);
+      expect(component.measuredSentence(condition, condition.within)).toBe(condition.recovered);
+    }
+    expect(component.measuredSentence(rule, 35, ' now')).toBe('Alive proxies at 35 now, below the limit of 50');
+    expect(component.measuredSentence(rule, null)).toBe('Alive proxies not measured right now, the limit is 50');
+  });
+
+  it('shows open incidents first, in red with an icon, the measured value, and the start', async () => {
+    await show({
+      rules: [
+        {...rule, id: 1, name: 'Healthy', status: 'healthy', last_value: 60},
+        {...rule, id: 3, name: 'Older incident', status: 'breaching', last_value: 35, active_incident_id: 8},
+        {...rule, id: 4, name: 'Newer incident', status: 'healthy', last_value: 70, active_incident_id: 9, recovery_since: '2026-10-17T10:00:00Z'},
+      ],
+      incidents: [incident(9), incident(8)],
+    });
+    expect(text('.firing h2')).toBe('2 open incidents');
+    const rows: HTMLElement[] = Array.from(fixture.nativeElement.querySelectorAll('.firing-row'));
+    expect(rows.map(row => text('h3', row))).toEqual(['Newer incident', 'Older incident']);
+    expect(rows.map(row => text('.firing-row__since', row).startsWith('Recovering · '))).toEqual([true, false]);
+    expect(rows[1].textContent).toContain('Alive proxies at 35 now, below the limit of 50');
+    expect(rows[1].querySelector('time')!.getAttribute('datetime')).toBe('2026-10-17T09:00:00Z');
+    expect(fixture.nativeElement.querySelector('.quiet-summary')).toBeNull();
+    // An older history page does not list the open incident, but its start is still known.
+    api.load.and.returnValue(of({...page, incidents: [incident(1)]})); component.load(2); await settle();
+    expect(fixture.nativeElement.querySelectorAll('.firing-row time').length).toBe(2);
+  });
+
+  it('opens the incident of a firing alert in the history', async () => {
+    spyOn(HTMLElement.prototype, 'scrollIntoView');
+    await show({rules: [{...rule, status: 'breaching', last_value: 35, active_incident_id: 9}], incidents: [incident(9)]});
+    (fixture.nativeElement.querySelector('.firing-row button') as HTMLButtonElement).click();
+    await settle();
+    expect(component.activeSection()).toBe('history'); expect(component.highlightedIncidentId()).toBe(9);
+    expect(TestBed.inject(Router).url).toBe('/?section=history');
+  });
+
+  it('describes an open incident with the same state in the list and the history, and tells its values apart', async () => {
+    const breaching = {...rule, status: 'breaching', last_value: 35, active_incident_id: 9};
+    const open = {...incident(9), opening_value: 20};
+    const status = (row: string) => text(`${row} .status`);
+    await show({rules: [breaching], incidents: [open]});
+    expect([status('.rule-row'), status('.incident')]).toEqual(['Open', 'Open']);
+    expect(text('.firing-row p')).toBe('Alive proxies at 35 now, below the limit of 50');
+    expect(text('.incident__copy p')).toBe('Alive proxies at 20 when it opened, below the limit of 50, now 35');
+    await show({rules: [{...breaching, status: 'healthy', last_value: 60, recovery_since: '2026-10-17T10:00:00Z'}]});
+    expect([status('.rule-row'), status('.incident')]).toEqual(['Recovering', 'Recovering']);
+    await show({rules: [{...breaching, status: 'unknown', last_value: null}]});
+    expect(text('.incident__copy p')).toBe('Alive proxies at 20 when it opened, below the limit of 50');
+  });
+
+  it('outlines a linked incident without changing its colour', async () => {
+    spyOn(HTMLElement.prototype, 'scrollIntoView');
+    // The page's colours come from the global stylesheet, which is not loaded here.
+    for (const [token, colour] of [['--ui-text-2', 'rgb(200, 200, 200)'], ['--status-bad-soft', 'rgb(40, 10, 10)']]) fixture.nativeElement.style.setProperty(token, colour);
+    await show({incidents: [incident(9), incident(8)]});
+    await TestBed.inject(Router).navigateByUrl('/?section=history&incident=9'); await settle();
+    const [linked, other] = [9, 8].map(id => getComputedStyle(fixture.nativeElement.querySelector('#alert-incident-' + id)));
+    expect(linked.outlineStyle).toBe('solid'); expect(other.outlineStyle).toBe('none');
+    expect(linked.backgroundColor).toBe('rgb(40, 10, 10)'); expect(linked.animationName).toBe('none');
+  });
+
+  it('says once when no alert can send a message, and why', async () => {
+    const [on] = page.destinations, off = {...on, id: 3, name: 'Spare', enabled: false};
+    const uses = (...ids: number[]) => ({...rule, destination_ids: ids});
+    const note = () => text('.silent-note p');
+    for (const [changes, expected] of [
+      [{rules: [uses(3), uses()], destinations: [off]}, 'No messages are sent: all destinations are off.'],
+      [{rules: [uses()], destinations: []}, 'No messages are sent: there are no destinations.'],
+      [{rules: [uses(3), uses(99)], destinations: [on, off]}, 'No messages are sent: no alert uses a destination that is on.'],
+      [{rules: [uses(3), uses(2, 3)], destinations: [on, off]}, ''],
+      [{rules: [uses()], destinations: [on]}, ''],
+      [{rules: [{...uses(3), enabled: false, status: 'disabled'}], destinations: [off]}, ''],
+      [{rules: [], destinations: [off]}, ''],
+    ] as [Partial<AlertsPage>, string][]) {
+      await show(changes);
+      expect(note()).toBe(expected);
+    }
+  });
+
+  it('leads from the note in the incident panel to the destinations', async () => {
+    await show({rules: [{...rule, status: 'breaching', last_value: 35, active_incident_id: 9}], destinations: [{...page.destinations[0], enabled: false}], incidents: [incident(9)]});
+    expect(fixture.nativeElement.querySelectorAll('.silent-note').length).toBe(1);
+    (fixture.nativeElement.querySelector('.firing .silent-note button') as HTMLButtonElement).click(); await settle();
+    expect(component.activeSection()).toBe('destinations');
+    expect(document.activeElement).toBe(fixture.nativeElement.querySelector('[role="tab"][aria-selected="true"]'));
+  });
+
+  it('says why an alert has no data, and when each value was measured', async () => {
+    const reason = 'Fewer than 20 check samples in the last 15 minutes', measured = '2026-10-17T09:00:00Z';
+    await show({rules: [{...rule, unknown_reason: reason, last_evaluated_at: measured}]});
+    expect(text('.rule-row .status')).toBe('No data'); expect(text('.rule-row .unknown-reason')).toBe(reason);
+    expect(fixture.nativeElement.querySelector('.col-now time').getAttribute('datetime')).toBe(measured);
+  });
+
+  it('answers a quiet page in one line that names missing data', async () => {
+    const healthy = {...rule, status: 'healthy', last_value: 60};
+    await show({rules: [healthy]});
+    expect(text('.quiet-summary')).toBe('No open incidents.'); expect(fixture.nativeElement.querySelector('.firing')).toBeNull();
+    await show({rules: [healthy, {...rule, id: 3}, {...rule, id: 4, status: 'breaching', breach_since: '2026-10-17T09:00:00Z'}]});
+    expect(text('.quiet-summary')).toBe('No open incidents. 1 alert is past the limit. 1 alert has no data.');
+    await show({rules: [{...rule, enabled: false, status: 'disabled'}]});
+    expect(text('.quiet-summary')).toBe('All alerts are switched off.');
+  });
+
+  it('lists history open first, then newest first, with a status in words', async () => {
+    const closed = (id: number, day: number, changes: Partial<AlertIncident> = {}) => ({
+      ...incident(id), opened_at: `2026-10-${day}T09:00:00Z`, closed_at: `2026-10-${day}T10:00:00Z`, close_reason: 'recovered', closing_value: 64, ...changes,
+    });
+    await show({incidents: [closed(12, 14), closed(11, 16, {close_reason: 'configuration_changed', closing_value: null}), {...incident(10), opened_at: '2026-10-10T09:00:00Z'}, closed(9, 15), incident(8)]});
+    const rows: HTMLElement[] = Array.from(fixture.nativeElement.querySelectorAll('.incident'));
+    expect(rows.map(row => row.id)).toEqual(['alert-incident-8', 'alert-incident-10', 'alert-incident-11', 'alert-incident-9', 'alert-incident-12']);
+    expect(rows.map(row => text('.status', row))).toEqual(['Open', 'Open', 'Closed', 'Recovered', 'Recovered']);
+    expect(rows.map(row => row.querySelector('.status .icon-triangle-alert') !== null)).toEqual([true, true, false, false, false]);
+    expect(rows[2].textContent).toContain('Closed because the alert was changed.');
+    expect(rows[3].textContent).toContain('Alive proxies at 0, below the limit of 50, recovered at 64');
+  });
+
+  it('sums up message deliveries and opens failures of an open incident', async () => {
+    const delivery = (id: number, incidentId: number, changes: Partial<AlertDelivery> = {}): AlertDelivery =>
+      ({id, incident_id: incidentId, destination_id: 2, destination_name: 'Ops', kind: 'email', event: 'opened', status: 'sent', attempts: 1, last_error: '', sent_at: null, ...changes});
+    expect(component.deliverySummary([delivery(1, 9)])).toEqual({failed: false, text: '1 message sent'});
+    expect(component.deliverySummary([delivery(1, 9), delivery(2, 9, {status: 'processing'})]).text).toBe('1 of 2 messages waiting');
+    expect(component.deliverySummary([delivery(1, 9, {status: 'canceled'})]).text).toBe('1 message canceled');
+    await show({
+      incidents: [incident(9), {...incident(8), closed_at: '2026-10-17T10:00:00Z', close_reason: 'recovered'}],
+      deliveries: [delivery(1, 9), delivery(2, 9, {status: 'failed', last_error: 'SMTP delivery failed'}), delivery(3, 8, {status: 'failed'})],
+    });
+    const [open, closed]: HTMLDetailsElement[] = Array.from(fixture.nativeElement.querySelectorAll('.deliveries'));
+    expect(text('summary', open)).toBe('1 of 2 messages failed'); expect(open.open).toBeTrue();
+    expect(open.textContent).toContain('SMTP delivery failed'); expect(closed.open).toBeFalse();
+  });
+
+  it('switches a rule off and on without touching its other settings', async () => {
+    await show({rules: [{...rule, destination_ids: [2, 99], active_incident_id: 9}]});
+    const pending = new Subject<AlertRule>(); api.saveRule.and.returnValue(pending);
+    const toggle = () => fixture.nativeElement.querySelector('.rule-row [role="switch"]') as HTMLButtonElement;
+    expect(toggle().getAttribute('aria-checked')).toBe('true');
+    toggle().click(); await settle();
+    expect(api.saveRule).toHaveBeenCalledOnceWith(1, {name: 'Minimum routes', rotator_id: null, metric: 'usable_routes', threshold: 50, enabled: false, destination_ids: [2]});
+    expect(toggle().getAttribute('aria-checked')).toBe('false');
+    page = {...page, rules: [{...rule, enabled: false, status: 'disabled'}]};
+    pending.next(page.rules[0]); pending.complete(); await settle();
+    expect(toggle().getAttribute('aria-checked')).toBe('false'); expect(text('.rule-row .status')).toBe('Off');
+    expect(TestBed.inject(NotificationService).showSuccess).toHaveBeenCalledWith('Alert switched off and its open incident closed.');
+  });
+
+  it('ignores another click on a switch while it is being saved, and keeps the focus on it', async () => {
+    await fixture.whenStable();
+    const pending = new Subject<AlertRule>(); api.saveRule.and.returnValue(pending);
+    const toggle = fixture.nativeElement.querySelector('.rule-row [role="switch"]') as HTMLButtonElement;
+    toggle.focus(); toggle.click(); await settle();
+    toggle.click(); await settle();
+    expect(toggle.getAttribute('aria-checked')).toBe('false'); expect(document.activeElement).toBe(toggle);
+    page = {...page, rules: [{...rule, enabled: false, status: 'disabled'}]};
+    pending.next(page.rules[0]); pending.complete(); await settle();
+    expect(api.saveRule).toHaveBeenCalledTimes(1);
+    expect(toggle.getAttribute('aria-checked')).toBe('false'); expect(document.activeElement).toBe(toggle);
+  });
+
+  it('switches a destination on and off in its row without sending its saved settings', async () => {
+    const pager: AlertDestination = {...page.destinations[0], name: 'Pager', kind: 'discord', enabled: false, mention_mode: 'role', mention_id: '165511591545143296'};
+    // The alert has the same ID, but only the destination may move.
+    await show({destinations: [pager], rules: [{...rule, id: 2, enabled: false}]});
+    const pending = new Subject<AlertDestination>(); api.saveDestination.and.returnValue(pending);
+    const toggle = (row = '.destination-row') => fixture.nativeElement.querySelector(row + ' [role="switch"]') as HTMLButtonElement;
+    toggle().click(); await settle();
+    expect(api.saveDestination).toHaveBeenCalledOnceWith(2, {name: 'Pager', kind: 'discord', enabled: true});
+    expect(toggle().getAttribute('aria-checked')).toBe('true'); expect(toggle('.rule-row').getAttribute('aria-checked')).toBe('false');
+    page = {...page, destinations: [{...pager, enabled: true}]};
+    pending.next(page.destinations[0]); pending.complete(); await settle();
+    expect(toggle().getAttribute('aria-checked')).toBe('true'); expect(text('.destination-row .status')).toBe('On');
+
+    const failing = new Subject<AlertDestination>(); api.saveDestination.and.returnValue(failing);
+    toggle().click(); await settle();
+    failing.error(new HttpErrorResponse({status: 400, error: {error: 'Not allowed.'}})); await settle();
+    expect(toggle().getAttribute('aria-checked')).toBe('true'); expect(text('.inline-notice--error')).toContain('Not allowed.');
+    canAdminister.set(false); fixture.detectChanges();
+    expect(toggle()).toBeNull();
+  });
+
+  it('puts a switch back and says why when saving it fails', async () => {
+    const pending = new Subject<AlertRule>(); api.saveRule.and.returnValue(pending);
+    const toggle = fixture.nativeElement.querySelector('.rule-row [role="switch"]') as HTMLButtonElement;
+    toggle.click(); await settle();
+    pending.error(new HttpErrorResponse({status: 400, error: {error: 'Rotator is gone.'}})); await settle();
+    expect(toggle.getAttribute('aria-checked')).toBe('true'); expect(api.load).toHaveBeenCalledTimes(1);
+    expect(text('.inline-notice--error')).toContain('Rotator is gone.');
+  });
+
+  it('names the item and the consequence before deleting it', async () => {
+    const dialogText = () => Array.from(document.querySelectorAll('.app-dialog-panel')).at(-1)?.textContent?.replace(/\s+/g, ' ') ?? '';
+    const confirm = () => Array.from(document.querySelectorAll('.app-dialog-footer button')).at(-1) as HTMLButtonElement;
+    await show({rules: [
+      {...rule, active_incident_id: 9},
+      {...rule, id: 3, name: 'Latency', destination_ids: [2, 4]},
+    ], destinations: [...page.destinations, {...page.destinations[0], id: 4, name: 'Spare'}, {...page.destinations[0], id: 5, name: 'Unused'}]});
+
+    component.requestDelete('rule', 1, 'Minimum routes'); await settle();
+    expect(dialogText()).toContain('Delete alert “Minimum routes”?');
+    expect(dialogText()).toContain('Its open incident closes without a recovery message.');
+    expect(confirm().textContent).toContain('Delete alert'); expect(api.deleteRule).not.toHaveBeenCalled();
+    confirm().click(); await settle();
+    expect(api.deleteRule).toHaveBeenCalledOnceWith(1); expect(component.confirmDelete()).toBeNull();
+    expect(component.deleteConsequences({kind: 'rule', id: 3})).toEqual(['Past incidents stay in the history.']);
+
+    component.requestDelete('destination', 2, 'Ops'); await settle();
+    expect(dialogText()).toContain('Delete destination “Ops”?');
+    expect(dialogText()).toContain('2 alerts send messages here: Minimum routes, Latency.');
+    expect(dialogText()).toContain('1 of them has no other destination and will only appear in the history.');
+    expect(dialogText()).toContain('Messages still waiting to be sent are canceled.');
+    confirm().click(); await settle();
+    expect(api.deleteDestination).toHaveBeenCalledOnceWith(2);
+    expect(component.deleteConsequences({kind: 'destination', id: 5})).toEqual(['No alert uses it.']);
+  });
+
   it('names a rule after its condition when the name is blank', () => {
     api.rotators.and.returnValue(of([{id: 12, name: 'Production pool', protocol: 'http'}])); component.loadRotators();
     component.newRule();
+    expect(component.canSaveRule()).toBeTrue();
+    component.rule.threshold = null;
     expect(component.canSaveRule()).toBeFalse();
     component.changeMetric('success_rate'); component.rule.threshold = 120;
     expect(component.thresholdError()).toContain('0 to 100'); expect(component.canSaveRule()).toBeFalse();
@@ -267,6 +574,24 @@ describe('AlertsComponent', () => {
     component.newRule(); component.rule.threshold = 5; component.rule.rotator_id = 12;
     component.rotators.set([{id: 12, name: 'é'.repeat(200), protocol: 'http'}]);
     expect(new TextEncoder().encode(component.suggestedRuleName()).length).toBeLessThanOrEqual(120);
+  });
+
+  it('keeps an automatic rule name in step with an edited condition, and a chosen name as it is', () => {
+    component.editRule({...rule, name: 'Alive proxies below 50 · Whole workspace'});
+    expect(component.rule.name).toBe('');
+    component.rule.threshold = 80; component.saveRule();
+    expect(api.saveRule).toHaveBeenCalledWith(1, jasmine.objectContaining({name: 'Alive proxies below 80 · Whole workspace'}));
+    component.editRule(rule); component.rule.threshold = 80; component.saveRule();
+    expect(api.saveRule).toHaveBeenCalledWith(1, jasmine.objectContaining({name: 'Minimum routes'}));
+  });
+
+  it('numbers automatic destination names that are already used', async () => {
+    const webhook = {...page.destinations[0], kind: 'webhook' as const};
+    await show({destinations: [{...webhook, id: 2, name: 'Webhook · hooks.test'}, {...webhook, id: 3, name: 'Webhook · hooks.test 2'}]});
+    component.newDestination(); component.changeChannel('webhook'); component.destination.target = 'https://hooks.test/a';
+    expect(component.suggestedDestinationName()).toBe('Webhook · hooks.test 3');
+    component.destination.target = 'https://other.test/a';
+    expect(component.suggestedDestinationName()).toBe('Webhook · other.test');
   });
 
   it('keeps the rule draft while creating a destination and selects the new destination', () => {
@@ -296,6 +621,8 @@ describe('AlertsComponent', () => {
     component.changeChannel('slack'); component.destination.target = 'https://example.com/services/x';
     expect(component.targetError()).toContain('hooks.slack.com'); component.saveDestination(); expect(api.saveDestination).not.toHaveBeenCalled();
     component.destination.target = 'https://hooks.slack.com/services/T/B/x'; expect(component.targetError()).toBe('');
+    component.revealTarget = true; component.changeChannel('email');
+    expect(component.destination.target).toBe(''); expect(component.revealTarget).toBeFalse();
     component.changeChannel('discord'); component.destination.target = 'https://discord.com/api/webhooks/1/x#frag';
     expect(component.targetError()).toContain('fragment');
     component.changeChannel('webhook'); component.destination.target = 'https://alerts.example.com/hook';
@@ -314,34 +641,20 @@ describe('AlertsComponent', () => {
     expect(component.confirmDelete()).toBeNull();
   });
 
-  it('shows only attached destinations, including disabled and missing entries, on keyboard focus', async () => {
+  it('lists the attached destinations, including disabled and missing entries, on a click', async () => {
     canOperate.set(false); canAdminister.set(false);
-    component.page.set({...page, rules: [{...rule, destination_ids: [2, 3, 99]}], destinations: [
+    await show({rules: [{...rule, destination_ids: [2, 3, 99]}], destinations: [
       ...page.destinations,
       {...page.destinations[0], id: 3, name: 'Maintenance webhook', kind: 'webhook', enabled: false},
       {...page.destinations[0], id: 4, name: 'Unattached destination'},
     ]});
-    fixture.detectChanges();
     const trigger = fixture.nativeElement.querySelector('.delivery-count--trigger') as HTMLButtonElement;
-    const hoverCard = fixture.debugElement.query(By.directive(BrnHoverCard)).injector.get(BrnHoverCardContentService);
-    try {
-      trigger.focus();
-      await new Promise(resolve => setTimeout(resolve, 250));
-      fixture.detectChanges();
-      const content = document.querySelector('.destination-hover-card') as HTMLElement;
-      expect(content).not.toBeNull();
-      expect(content.id).toBe(trigger.getAttribute('aria-describedby')!);
-      expect(content.textContent).toContain('Ops');
-      expect(content.textContent).toContain('Email');
-      expect(content.textContent).toContain('Maintenance webhook');
-      expect(content.textContent).toContain('Disabled');
-      expect(content.textContent).toContain('Destination #99');
-      expect(content.textContent).toContain('No longer configured');
-      expect(content.textContent).not.toContain('Unattached destination');
-      expect(api.load).toHaveBeenCalledTimes(1);
-    } finally {
-      trigger.blur(); hoverCard.hide();
-    }
+    expect(text('.delivery-count--trigger')).toBe('Ops+2');
+    trigger.click(); await settle();
+    const entries = Array.from(document.querySelectorAll('.destination-popover li')).map(entry => entry.textContent?.replace(/\s+/g, ' ').trim());
+    expect(entries).toEqual(['OpsEmail', 'Maintenance webhookWebhookOff', 'Destination #99No longer configured']);
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+    trigger.click(); await settle();
   });
 
   it('omits blank destination secrets when editing', () => {

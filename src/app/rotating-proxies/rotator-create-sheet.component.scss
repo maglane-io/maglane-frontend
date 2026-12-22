@@ -1,0 +1,116 @@
+@use 'rotator-sheet';
+@include rotator-sheet.sheet;
+@include rotator-sheet.fields;
+@include rotator-sheet.link;
+@include rotator-sheet.alert;
+
+.resumed .link { font-size: inherit; }
+
+.field-heading {
+  display: flex;
+  min-height: 20px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.segments {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--ui-line-strong);
+  border-radius: var(--ui-radius);
+
+  label {
+    position: relative;
+    display: flex;
+    min-height: 30px;
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--ui-radius-sm);
+    color: var(--ui-text-2);
+    font-size: var(--ui-fs);
+    font-weight: 500;
+
+    &:hover { background: var(--ui-hover); color: var(--ui-text); }
+
+    &:has(:checked) {
+      background: var(--ui-accent-bg);
+      color: var(--ui-accent);
+    }
+
+    &:has(:focus-visible) {
+      outline: 2px solid var(--theme-primary-300);
+      outline-offset: 1px;
+    }
+  }
+
+  // The whole segment is the radio button, so arrow keys and taps need no script.
+  input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+}
+
+// Optional settings: one line each, details only on request.
+.lines {
+  border-block: 1px solid var(--ui-line);
+
+  > details { border-top: 1px solid var(--ui-line); }
+}
+
+.line {
+  display: flex;
+  min-height: 48px;
+  align-items: center;
+  gap: 12px;
+  color: var(--ui-text);
+  font-size: var(--ui-fs);
+  font-weight: 500;
+}
+
+.line--switch { justify-content: space-between; }
+
+summary.line {
+  list-style: none;
+  cursor: pointer;
+
+  &::-webkit-details-marker { display: none; }
+  &:hover .line__action { text-decoration: underline; }
+  &:focus-visible { outline: 2px solid var(--theme-primary-300); outline-offset: 2px; }
+}
+
+.line__value {
+  min-width: 0;
+  flex: 1;
+  padding-block: 6px;
+  color: var(--ui-text-2);
+  font-size: var(--ui-fs-sm);
+  font-weight: 400;
+  overflow-wrap: anywhere;
+  text-align: right;
+
+  &.field-error { color: var(--status-bad-text); }
+}
+
+.line__action {
+  color: var(--ui-accent);
+  font-size: var(--ui-fs-sm);
+  font-weight: 400;
+}
+
+.line-body {
+  display: grid;
+  gap: 16px;
+  padding: 4px 0 20px;
+}
+
+@media (pointer: coarse), (max-width: 48rem) {
+  .segments label { min-height: 44px; }
+}

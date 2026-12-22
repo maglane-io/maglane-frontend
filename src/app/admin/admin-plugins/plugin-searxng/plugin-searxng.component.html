@@ -1,363 +1,293 @@
-<div class="plugin-page">
-  <form class="settings-stage" [formGroup]="form" (ngSubmit)="onSubmit()">
-    <a routerLink="/plugins" class="plugin-back"
-      ><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M7.5 2.5 4 6l3.5 3.5" /></svg>Plugins</a
-    >
-    <header class="admin-context plugin-context">
-      <div class="plugin-identity">
-        <span class="plugin-logo"
-          ><img src="assets/brand-icons/searxng.svg" alt=""
-        /></span>
-        <div class="plugin-title">
-          <h1>SearXNG</h1>
-          @if (saved()) {
-            <span class="state-pill" [class.is-bad]="state().tone === 'bad'">
-              <span class="state-dot" [class.is-good]="state().tone === 'good'" [class.is-bad]="state().tone === 'bad'" aria-hidden="true"></span>
-              {{ state().label }}
-            </span>
-          }
-        </div>
-      </div>
-      <label class="enabled-toggle" for="searxng-enabled">
-        {{ form.controls.enabled.value ? "Enabled" : "Disabled" }}
-        <hlm-switch inputId="searxng-enabled" formControlName="enabled" aria-label="Enable SearXNG" />
-      </label>
-    </header>
+<div class="settings-stage">
+  <app-plugin-header plugin="searxng" />
 
-    <section class="settings-card settings-list" aria-label="SearXNG status">
-      <dl class="status-strip">
-        <div class="status-cell status-cell--lead">
-          <dt>Discovered sources</dt>
-          @if (status(); as info) {
-            <dd>{{ info.active_discovered_sources | number }} <small>/ {{ info.max_active_sources | number }}</small></dd>
-            <div
-              class="plugin-meter"
-              [class.is-full]="sourcesUsedPercent() >= 100"
-              role="progressbar"
-              aria-label="Source limit used"
-              aria-valuemin="0"
-              aria-valuemax="100"
-              [attr.aria-valuenow]="sourcesUsedPercent()"
-            ><span [style.width.%]="sourcesUsedPercent()"></span></div>
-          } @else {
-            <dd>—</dd>
-          }
-        </div>
-        <div class="status-cell">
-          <dt>Last run</dt>
-          <dd [attr.title]="status()?.last_run_at ? timestamp(status()!.last_run_at) : null">
-            {{ status() ? timeAgo(status()!.last_run_at) : "—" }}
-          </dd>
-        </div>
-        <div class="status-cell">
-          <dt>Next run</dt>
-          <dd>{{ !status() ? "—" : !saved()?.enabled ? "Paused" : status()!.next_run_at ? timestamp(status()!.next_run_at) : "Soon" }}</dd>
-        </div>
-        <div class="status-cell">
-          <dt>Last result</dt>
-          <dd>
-            @if (status()?.last_run_at) {
-              {{ status()!.last_sources_added | number }} added · {{ status()!.last_sources_pruned | number }} removed
-            } @else {
-              —
-            }
-          </dd>
-        </div>
-      </dl>
-      @if (statusError()) {
-        <p class="strip-note is-bad" role="alert">{{ statusError() }}</p>
-      } @else if (saved() && !saved()!.enabled) {
-        <p class="strip-note">No searches are made. Sources the plugin already added stay subscribed.</p>
-      } @else if (status()?.last_status === "error" && status()?.last_error) {
-        <p class="strip-note is-bad" role="alert"><strong>Latest run failed.</strong> {{ status()!.last_error }}</p>
-      } @else if (status()?.last_status === "partial" && status()?.last_error) {
-        <p class="strip-note is-bad" role="alert"><strong>Some searches failed.</strong> {{ status()!.last_error }}</p>
-      } @else if (status()?.last_status === "capped") {
-        <p class="strip-note">The source limit is reached. Searches resume once pruning frees a slot.</p>
-      }
-      <div class="strip-run">
-        <p>
-          @if (running()) {
-            Searching with the saved settings. The figures update when the run finishes.
-          } @else if (runBlockedReason) {
-            {{ runBlockedReason }}
-          } @else {
-            Search now instead of waiting for the next run.
-          }
-        </p>
-        <button
-          type="button"
-          hlmBtn
-          variant="outline"
-          size="sm"
-          [disabled]="running() || !!runBlockedReason"
-          (click)="runNow()"
-        >
-          @if (running()) {
-            <i class="icon icon-loader-circle icon-spin" aria-hidden="true"></i>
-            Running…
-          } @else {
-            <i class="icon icon-play" aria-hidden="true"></i>
-            Run now
-          }
-        </button>
-      </div>
-      <details class="strip-help">
-        <summary>How discovery works</summary>
-        <p>
-          Each run sends your queries to your SearXNG instance, expands GitHub and GitLab repositories, folders, and
-          Gists into raw proxy-list URLs, and probes candidates before subscribing to confirm they contain valid public
-          proxies. Candidates without enough valid proxies go straight into cooldown.
-        </p>
-        <p>
-          Discovered sources are probed and fetched from public addresses only, even if private network egress is
-          allowed, and proxies on private or reserved addresses are dropped. Pre-subscription probing follows the
-          plugin's robots.txt setting; scheduled scrapes follow the global scraper setting and website blacklist.
-        </p>
-        <p>
-          A source is removed after repeated empty or failed scrapes, or when every proxy it found is dead once the grace
-          period has passed. Removed URLs are not rediscovered during the cooldown. Sources you add yourself are never removed.
-        </p>
-      </details>
-    </section>
-
-    <section class="settings-card settings-list" aria-label="SearXNG settings">
-      <div class="form-section">
-        <header>
-          <h2>Instance</h2>
-          <p class="section-desc">Your self-hosted SearXNG with the JSON format turned on.</p>
-        </header>
-        <div class="form-fields">
-          <div class="form-field is-wide" [class.is-invalid]="missingBaseURL || form.controls.base_url.invalid">
-            <label for="searxng-url">SearXNG URL</label>
-            <input hlmInput id="searxng-url" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="http://searxng:8080" formControlName="base_url" aria-describedby="searxng-url-help" />
-            @if (missingBaseURL) {
-              <p class="field-hint is-bad" id="searxng-url-help">Required while SearXNG is on.</p>
-            } @else if (form.controls.base_url.invalid) {
-              <p class="field-hint is-bad" id="searxng-url-help">{{ baseURLError }}</p>
-            } @else {
-              <p class="field-hint" id="searxng-url-help">
-                Private and loopback addresses work, so a sidecar container is fine. Add <code>json</code> to
-                <code>search.formats</code> in its settings.yml.
-              </p>
+  <form [formGroup]="form" (ngSubmit)="onSubmit()">
+    <fieldset class="min-w-0" [disabled]="!loaded() || saving()">
+      <section class="settings-card settings-list" aria-labelledby="connection-heading">
+        <h2 id="connection-heading" class="sr-only">Connection</h2>
+        <div class="setting-row setting-row--switch">
+          <div class="setting-row__label">
+            <h3 id="searxng-enabled-label">Use SearXNG</h3>
+            @if (!form.controls.enabled.value) {
+              <p class="row-desc">While off, no searches are made. Sources it already added stay subscribed.</p>
             }
           </div>
-          <div class="form-field" [class.is-invalid]="form.controls.request_timeout_seconds.invalid">
-            <label for="searxng-timeout">Request timeout</label>
-            <div class="input-with-unit">
-              <input hlmInput id="searxng-timeout" type="number" inputmode="numeric" min="1" max="60" step="1" formControlName="request_timeout_seconds" aria-describedby="searxng-timeout-help" />
-              <span>seconds</span>
-            </div>
-            <p class="field-hint" id="searxng-timeout-help">1 to 60 · per search request.</p>
+          <hlm-switch inputId="searxng-enabled" formControlName="enabled" aria-labelledby="searxng-enabled-label" />
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-row__label">
+            <h3><label for="searxng-url">SearXNG URL</label></h3>
+            <p class="row-desc">Needs <code>json</code> in <code>search.formats</code> of its settings.yml. Private addresses work.</p>
           </div>
-          <div class="form-field is-wide" [class.is-invalid]="form.controls.github_token.invalid">
-            <label for="searxng-github-token">GitHub token</label>
-            <app-password
-              inputId="searxng-github-token"
-              formControlName="github_token"
+          <div class="setting-row__control">
+            <input
+              hlmInput
+              id="searxng-url"
+              type="url"
+              inputmode="url"
               autocomplete="off"
-              placeholder="Optional personal access token"
-              showLabel="Show GitHub token"
-              hideLabel="Hide GitHub token"
+              spellcheck="false"
+              placeholder="http://searxng:8080"
+              formControlName="base_url"
+              [forceInvalid]="missingBaseURL"
             />
-            @if (form.controls.github_token.invalid) {
-              <p class="field-hint is-bad">{{ githubTokenError }}</p>
-            } @else {
-              <p class="field-hint">
-                Optional · raises GitHub repo, folder, and Gist expansion from 60 to 5,000 requests/hour. Leave blank
-                to use the <code>SEARXNG_GITHUB_TOKEN</code> backend environment variable or anonymous requests.
-              </p>
+            @if (missingBaseURL) {
+              <p class="field-error">Needed to turn the plugin on.</p>
+            } @else if (form.controls.base_url.invalid) {
+              <p class="field-error">{{ baseURLError }}</p>
             }
           </div>
         </div>
-      </div>
 
-      <div class="form-section">
-        <header>
-          <h2>Destination</h2>
-          <p class="section-desc">Where discovered sources are added.</p>
-        </header>
-        <div class="form-fields">
-          <div class="form-field" [class.is-invalid]="missingTarget || targetIneligible()">
-            <label for="searxng-workspace">Target workspace</label>
-            <app-select
-              inputId="searxng-workspace"
-              formControlName="target_workspace_id"
-              [options]="workspaceOptions()"
-              optionLabel="label"
-              optionValue="id"
-              placeholder="Choose a workspace"
-            />
-            @if (workspacesError()) {
-              <p class="field-hint is-bad">{{ workspacesError() }}</p>
-            } @else if (missingTarget) {
-              <p class="field-hint is-bad">Required while SearXNG is on.</p>
-            } @else if (targetIneligible()) {
-              <p class="field-hint is-bad">A member or invitee is not an admin, so runs stop. Choose another workspace.</p>
-            } @else if (workspaces()?.length === 0) {
-              <p class="field-hint is-bad">No workspace qualifies. Create one whose members are all admins.</p>
-            } @else {
-              <p class="field-hint">Only workspaces whose members are all admins qualify.</p>
-            }
-          </div>
-          <div class="form-field" [class.is-invalid]="tooManyTags">
-            <label for="searxng-tags">Tags for new sources</label>
-            <app-select
-              inputId="searxng-tags"
-              formControlName="auto_tag_ids"
-              [options]="tagOptions()"
-              optionLabel="name"
-              optionValue="id"
-              [multiple]="true"
-              [filter]="tagOptions().length > 8"
-              [showClear]="form.controls.auto_tag_ids.value.length > 0"
-              [placeholder]="selectedWorkspaceId() ? (tagOptions().length ? 'No tags' : 'This workspace has no tags') : 'Choose a workspace first'"
-            />
-            <p class="field-hint" [class.is-bad]="tooManyTags">
-              {{ tooManyTags ? "Choose at most 20 tags." : "Applied to proxies scraped from discovered sources." }}
-            </p>
-          </div>
-        </div>
-      </div>
-
-      <div class="form-section">
-        <header>
-          <h2>Search</h2>
-          <p class="section-desc">What each run asks SearXNG.</p>
-        </header>
-        <div class="form-fields">
-          <div class="form-field is-wide" [class.is-invalid]="missingQueries || form.controls.queries.invalid">
-            <label for="searxng-queries">Queries</label>
-            <textarea hlmInput id="searxng-queries" class="query-box" rows="5" spellcheck="false" formControlName="queries" aria-describedby="searxng-queries-help"></textarea>
-            @if (missingQueries) {
-              <p class="field-hint is-bad" id="searxng-queries-help">Add at least one query while SearXNG is on.</p>
-            } @else if (form.controls.queries.invalid) {
-              <p class="field-hint is-bad" id="searxng-queries-help">{{ queriesError }}</p>
-            } @else {
-              <p class="field-hint" id="searxng-queries-help">One per line · {{ queryCount }} of 20 · SearXNG search syntax.</p>
-            }
-          </div>
-          <div class="form-field is-wide" [class.is-invalid]="form.controls.engines.invalid">
-            <label for="searxng-engines">Engines</label>
-            <input hlmInput id="searxng-engines" type="text" autocomplete="off" spellcheck="false" placeholder="Instance defaults" formControlName="engines" aria-describedby="searxng-engines-help" />
-            <p class="field-hint" [class.is-bad]="form.controls.engines.invalid" id="searxng-engines-help">
-              {{ form.controls.engines.invalid ? enginesError : "Optional, comma-separated, e.g. google, bing, duckduckgo." }}
-            </p>
-          </div>
-          <div class="form-field">
-            <label for="searxng-time-range">Result age</label>
-            <app-select
-              inputId="searxng-time-range"
-              formControlName="time_range"
-              [options]="timeRanges"
-              optionLabel="label"
-              optionValue="value"
-            />
-          </div>
-          <div class="form-field" [class.is-invalid]="form.controls.pages_per_query.invalid">
-            <label for="searxng-pages">Result pages</label>
-            <div class="input-with-unit">
-              <input hlmInput id="searxng-pages" type="number" inputmode="numeric" min="1" max="5" step="1" formControlName="pages_per_query" aria-describedby="searxng-pages-help" />
-              <span>per query</span>
+        @if (showOptions) {
+          <div class="setting-row">
+            <div class="setting-row__label">
+              <h3><label for="searxng-workspace">Add sources to</label></h3>
+              <p class="row-desc">Only workspaces whose members are all admins can be used.</p>
             </div>
-            <p class="field-hint" id="searxng-pages-help">1 to 5.</p>
-          </div>
-          <label class="check-row" for="searxng-respect-robots">
-            <span>
-              <strong>Check robots.txt</strong>
-              <span class="check-row__desc">
-                Skip candidates whose robots.txt disallows scraping before subscribing them. Scheduled scrapes still follow the global scraper setting.
-              </span>
-            </span>
-            <hlm-switch inputId="searxng-respect-robots" formControlName="respect_robots_txt" aria-label="Check robots.txt before subscribing" />
-          </label>
-        </div>
-      </div>
-
-      <div class="form-section">
-        <header>
-          <h2>Limits</h2>
-          <p class="section-desc">How often it runs and how many sources it keeps.</p>
-        </header>
-        <div class="form-fields">
-          <div class="form-field" [class.is-invalid]="form.controls.interval_minutes.invalid">
-            <label for="searxng-interval">Run every</label>
-            <div class="input-with-unit">
-              <input hlmInput id="searxng-interval" type="number" inputmode="numeric" min="15" max="10080" step="1" formControlName="interval_minutes" aria-describedby="searxng-interval-help" />
-              <span>minutes</span>
+            <div class="setting-row__control">
+              <app-select
+                inputId="searxng-workspace"
+                formControlName="target_workspace_id"
+                [options]="workspaceOptions()"
+                optionLabel="label"
+                optionValue="id"
+                placeholder="Choose a workspace"
+                [attr.aria-invalid]="missingTarget || null"
+              />
+              @if (workspacesError()) {
+                <p class="field-error">{{ workspacesError() }}</p>
+              } @else if (targetIneligible()) {
+                <p class="field-error">A member or invitee is not an admin, so runs stop. Choose another workspace.</p>
+              } @else if (workspaces()?.length === 0) {
+                <p class="field-error">No workspace qualifies. Create one whose members are all admins.</p>
+              } @else if (missingTarget) {
+                <p class="field-error">Needed to turn the plugin on.</p>
+              }
             </div>
-            <p class="field-hint" id="searxng-interval-help">15 to 10,080 (one week).</p>
           </div>
-          <div class="form-field" [class.is-invalid]="form.controls.max_active_sources.invalid">
-            <label for="searxng-max-active">Source limit</label>
-            <div class="input-with-unit">
-              <input hlmInput id="searxng-max-active" type="number" inputmode="numeric" min="1" max="1000" step="1" formControlName="max_active_sources" aria-describedby="searxng-max-active-help" />
-              <span>sources</span>
-            </div>
-            <p class="field-hint" id="searxng-max-active-help">1 to 1,000 discovered sources at once.</p>
-          </div>
-          <div class="form-field" [class.is-invalid]="form.controls.max_new_sources_per_run.invalid">
-            <label for="searxng-max-new">New sources per run</label>
-            <div class="input-with-unit">
-              <input hlmInput id="searxng-max-new" type="number" inputmode="numeric" min="1" max="200" step="1" formControlName="max_new_sources_per_run" aria-describedby="searxng-max-new-help" />
-              <span>sources</span>
-            </div>
-            <p class="field-hint" id="searxng-max-new-help">1 to 200.</p>
-          </div>
-        </div>
-      </div>
-
-      <div class="form-section">
-        <header>
-          <h2>Pruning</h2>
-          <p class="section-desc">When discovered sources are removed again.</p>
-        </header>
-        <div class="form-fields">
-          <div class="form-field" [class.is-invalid]="form.controls.prune_empty_failures.invalid">
-            <label for="searxng-prune-empty">Empty or failed scrapes</label>
-            <div class="input-with-unit">
-              <input hlmInput id="searxng-prune-empty" type="number" inputmode="numeric" min="1" max="50" step="1" formControlName="prune_empty_failures" aria-describedby="searxng-prune-empty-help" />
-              <span>in a row</span>
-            </div>
-            <p class="field-hint" id="searxng-prune-empty-help">1 to 50 · then the source is removed.</p>
-          </div>
-          <div class="form-field" [class.is-invalid]="form.controls.prune_after_hours.invalid">
-            <label for="searxng-prune-dead">Dead proxy grace period</label>
-            <div class="input-with-unit">
-              <input hlmInput id="searxng-prune-dead" type="number" inputmode="numeric" min="1" max="720" step="1" formControlName="prune_after_hours" aria-describedby="searxng-prune-dead-help" />
-              <span>hours</span>
-            </div>
-            <p class="field-hint" id="searxng-prune-dead-help">1 to 720 · after discovery, a source whose proxies are all dead is removed.</p>
-          </div>
-          <div class="form-field" [class.is-invalid]="form.controls.cooldown_hours.invalid">
-            <label for="searxng-cooldown">Cooldown</label>
-            <div class="input-with-unit">
-              <input hlmInput id="searxng-cooldown" type="number" inputmode="numeric" min="1" max="2160" step="1" formControlName="cooldown_hours" aria-describedby="searxng-cooldown-help" />
-              <span>hours</span>
-            </div>
-            <p class="field-hint" id="searxng-cooldown-help">1 to 2,160 · a removed URL is skipped this long.</p>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <footer class="save-dock">
-      <div class="save-state" [class.is-blocked]="!!blockedReason" aria-live="polite">
-        <span class="save-state__dot" [class.is-dirty]="form.dirty" aria-hidden="true"></span>
-        <p>{{ blockedReason || (form.dirty ? unsavedSummary : "All changes saved") }}</p>
-      </div>
-      <div class="save-dock__actions">
-        @if (form.dirty) {
-          <button type="button" hlmBtn variant="ghost" (click)="discardChanges()">Discard</button>
         }
-        <button
-          type="submit"
-          hlmBtn
-          variant="default"
-          class="save-settings-button"
-          [disabled]="!form.dirty || invalid() || saving()"
-        >{{ saving() ? "Saving…" : "Save SearXNG settings" }}</button>
-      </div>
-    </footer>
+      </section>
+
+      @if (showOptions) {
+        <section class="settings-card settings-list" aria-labelledby="runs-heading">
+          <div class="group-heading"><h2 id="runs-heading">Runs</h2></div>
+          <ng-container *ngTemplateOutlet="numberRow; context: {$implicit: fields.interval}" />
+
+          @if (saved()?.enabled) {
+            <div class="setting-row">
+              <div class="setting-row__label">
+                <h3>Last run</h3>
+                <p class="row-desc">
+                  @if (running()) {
+                    Searching with the saved settings. This updates when the run finishes.
+                  } @else if (status(); as info) {
+                    @if (info.last_run_at) {
+                      {{ timeAgo(info.last_run_at) }}: {{ info.last_sources_added | number }} added, {{ info.last_sources_pruned | number }} removed.
+                    } @else {
+                      Never.
+                    }
+                    @if (info.next_run_at) { Next run {{ info.next_run_at | date }}. }
+                    @if (info.last_status === 'capped') { The source limit is reached, so searches wait until a source is removed. }
+                  }
+                  {{ runBlockedReason }}
+                </p>
+              </div>
+              <div class="setting-row__control">
+                <button type="button" hlmBtn variant="outline" [disabled]="running() || !!runBlockedReason" (click)="runNow()">
+                  {{ running() ? 'Running…' : 'Run now' }}
+                </button>
+              </div>
+            </div>
+
+            @if (status(); as info) {
+              <div class="setting-row">
+                <div class="setting-row__label"><h3>Active sources</h3></div>
+                <div class="setting-row__control">
+                  <app-plugin-usage
+                    label="Active sources"
+                    [value]="info.active_discovered_sources"
+                    [limit]="info.max_active_sources"
+                  />
+                </div>
+              </div>
+              @if (info.last_error && info.last_status === 'error') {
+                <p class="plugin-alert" role="alert">The last run failed: {{ info.last_error }}</p>
+              } @else if (info.last_error && info.last_status === 'partial') {
+                <p class="plugin-alert" role="alert">Some searches failed: {{ info.last_error }}</p>
+              }
+            }
+            @if (statusError()) {
+              <p class="plugin-alert" role="alert">{{ statusError() }}</p>
+            }
+          }
+        </section>
+
+        <section class="settings-card settings-list" aria-labelledby="queries-heading">
+          <div class="setting-row setting-row--stacked">
+            <div class="setting-row__label">
+              <h2 id="queries-heading"><label for="searxng-queries">Search queries</label></h2>
+              <p class="row-desc">One per line, {{ queryCount }} of 20 used. Found lists are only added when they contain valid public proxies.</p>
+            </div>
+            <div class="setting-row__control">
+              <textarea
+                id="searxng-queries"
+                rows="6"
+                spellcheck="false"
+                formControlName="queries"
+                [attr.aria-invalid]="missingQueries || form.controls.queries.invalid"
+              ></textarea>
+              @if (missingQueries) {
+                <p class="field-error">Add at least one.</p>
+              } @else if (form.controls.queries.invalid) {
+                <p class="field-error">{{ queriesError }}</p>
+              }
+            </div>
+          </div>
+        </section>
+
+        <details class="settings-card settings-list settings-more">
+          <summary>
+            <h2>Advanced</h2>
+            <p class="row-desc">
+              @if (advancedInvalid) {
+                A value needs fixing
+              } @else {
+                Keeps up to {{ form.value.max_active_sources | number }} sources, adds up to {{ form.value.max_new_sources_per_run | number }} per run,
+                removes one after {{ form.value.prune_empty_failures | number }} failed scrapes
+              }
+            </p>
+          </summary>
+
+          <div class="row-group" role="group" aria-labelledby="searxng-new-sources">
+            <p class="row-group__title" id="searxng-new-sources">New sources</p>
+            <ng-container *ngTemplateOutlet="numberRow; context: {$implicit: fields.sourceLimit}" />
+            <ng-container *ngTemplateOutlet="numberRow; context: {$implicit: fields.newPerRun}" />
+            <div class="setting-row">
+              <div class="setting-row__label">
+                <h3><label for="searxng-tags">Tags</label></h3>
+                <p class="row-desc">Given to every proxy from these sources.</p>
+              </div>
+              <div class="setting-row__control">
+                <app-select
+                  inputId="searxng-tags"
+                  formControlName="auto_tag_ids"
+                  [options]="tagOptions()"
+                  optionLabel="name"
+                  optionValue="id"
+                  [multiple]="true"
+                  [filter]="tagOptions().length > 8"
+                  [showClear]="form.controls.auto_tag_ids.value.length > 0"
+                  [placeholder]="selectedWorkspaceId() ? (tagOptions().length ? 'No tags' : 'This workspace has no tags') : 'Choose a workspace first'"
+                  [attr.aria-invalid]="tooManyTags || null"
+                />
+                @if (tooManyTags) {
+                  <p class="field-error">Choose at most 20 tags.</p>
+                }
+              </div>
+            </div>
+            <div class="setting-row setting-row--switch">
+              <div class="setting-row__label">
+                <h3 id="searxng-robots-label">Respect robots.txt</h3>
+                <p class="row-desc">Skips sources that do not want to be scraped. Later scrapes follow the global scraper setting.</p>
+              </div>
+              <hlm-switch inputId="searxng-respect-robots" formControlName="respect_robots_txt" aria-labelledby="searxng-robots-label" />
+            </div>
+          </div>
+
+          <div class="row-group" role="group" aria-labelledby="searxng-removal">
+            <p class="row-group__title" id="searxng-removal">Removing sources (never the ones you added yourself)</p>
+            <ng-container *ngTemplateOutlet="numberRow; context: {$implicit: fields.failures}" />
+            <ng-container *ngTemplateOutlet="numberRow; context: {$implicit: fields.grace}" />
+            <ng-container *ngTemplateOutlet="numberRow; context: {$implicit: fields.cooldown}" />
+          </div>
+
+          <div class="row-group" role="group" aria-labelledby="searxng-requests">
+            <p class="row-group__title" id="searxng-requests">Search requests</p>
+            <div class="setting-row">
+              <div class="setting-row__label">
+                <h3><label for="searxng-engines">Search engines</label></h3>
+                <p class="row-desc">Separated by commas, such as google, bing.</p>
+              </div>
+              <div class="setting-row__control">
+                <input hlmInput id="searxng-engines" type="text" autocomplete="off" spellcheck="false" placeholder="Defaults of your instance" formControlName="engines" />
+                @if (form.controls.engines.invalid) {
+                  <p class="field-error">{{ enginesError }}</p>
+                }
+              </div>
+            </div>
+            <div class="setting-row">
+              <div class="setting-row__label"><h3><label for="searxng-time-range">Result age</label></h3></div>
+              <div class="setting-row__control">
+                <app-select inputId="searxng-time-range" formControlName="time_range" [options]="timeRanges" optionLabel="label" optionValue="value" />
+              </div>
+            </div>
+            <ng-container *ngTemplateOutlet="numberRow; context: {$implicit: fields.pages}" />
+            <ng-container *ngTemplateOutlet="numberRow; context: {$implicit: fields.timeout}" />
+            <div class="setting-row">
+              <div class="setting-row__label">
+                <h3><label for="searxng-github-token">GitHub token</label></h3>
+                <p class="row-desc">
+                  Optional. Raises GitHub's limit from {{ 60 | number }} to {{ 5000 | number }} requests an hour.
+                  When empty, the backend uses <code>SEARXNG_GITHUB_TOKEN</code> if it is set.
+                </p>
+              </div>
+              <div class="setting-row__control">
+                <app-password
+                  inputId="searxng-github-token"
+                  formControlName="github_token"
+                  autocomplete="off"
+                  showLabel="Show GitHub token"
+                  hideLabel="Hide GitHub token"
+                />
+                @if (form.controls.github_token.invalid) {
+                  <p class="field-error">{{ githubTokenError }}</p>
+                }
+              </div>
+            </div>
+          </div>
+        </details>
+      }
+
+      <ng-template #numberRow let-field>
+        <div class="setting-row">
+          <div class="setting-row__label">
+            <h3><label [for]="'searxng-' + field.control">{{ field.label }}</label></h3>
+            @if (field.hint) {
+              <p class="row-desc">{{ field.hint }}</p>
+            }
+          </div>
+          <div class="setting-row__control">
+            <div class="input-with-unit">
+              <input
+                hlmInput
+                type="number"
+                inputmode="numeric"
+                step="1"
+                [id]="'searxng-' + field.control"
+                [min]="field.min"
+                [max]="field.max"
+                [formControlName]="field.control"
+              />
+              <span>{{ field.unit }}</span>
+            </div>
+            @if (form.get(field.control)?.invalid) {
+              <p class="field-error">Enter a whole number from {{ field.min | number }} to {{ field.max | number }}.</p>
+            } @else if (inWords(field)) {
+              <p class="field-hint">{{ inWords(field) }}</p>
+            }
+          </div>
+        </div>
+      </ng-template>
+    </fieldset>
+
+    <app-save-bar
+      [dirty]="form.dirty"
+      [invalid]="invalid()"
+      [invalidMessage]="blockedReason"
+      [saving]="saving()"
+      (discard)="discardChanges()"
+    />
   </form>
 </div>

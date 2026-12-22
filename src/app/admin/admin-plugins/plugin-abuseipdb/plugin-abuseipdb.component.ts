@@ -1,71 +1,36 @@
-import {DecimalPipe, formatDate} from '@angular/common';
-import {TIMESTAMP_FORMAT} from '../../../shared/date-formats';
-import {HlmButton} from '@spartan-ng/helm/button';
+import {ChangeDetectorRef, Component, OnDestroy, OnInit, signal} from '@angular/core';
+import {DatePipe} from '@angular/common';
+import {FormBuilder, ReactiveFormsModule, Validators} from '@angular/forms';
 import {HlmInput} from '@spartan-ng/helm/input';
 import {HlmSwitch} from '@spartan-ng/helm/switch';
-import {PasswordComponent} from '../../../shared/ui/password.component';
-import {ChangeDetectorRef, Component, OnDestroy, OnInit, computed, signal, inject, LOCALE_ID} from '@angular/core';
-import {RouterLink} from '@angular/router';
-import {FormBuilder, FormGroup, ReactiveFormsModule, Validators} from '@angular/forms';
-import {Subject, interval} from 'rxjs';
+import {interval, Subject} from 'rxjs';
 import {filter, startWith, takeUntil} from 'rxjs/operators';
 
 import {GlobalSettings} from '../../../models/GlobalSettings';
-import {SettingsService} from '../../../services/settings.service';
 import {NotificationService} from '../../../services/notification-service.service';
-import {PluginState, hasText, unsavedSummary, usedPercent} from '../plugin-detail';
+import {SettingsService} from '../../../services/settings.service';
+import {HasUnsavedChanges} from '../../../settings/unsaved-changes/unsaved-changes.service';
+import {SaveBarComponent} from '../../../shared/save-bar/save-bar.component';
+import {PasswordComponent} from '../../../shared/ui/password.component';
+import {PluginHeaderComponent} from '../plugin-header/plugin-header.component';
+import {PluginUsageComponent} from '../plugin-usage.component';
 
 type AbuseIPDBSettings = GlobalSettings['plugins']['abuseipdb'];
 
 @Component({
   selector: 'app-plugin-abuseipdb',
   standalone: true,
-  imports: [DecimalPipe, HlmButton, HlmInput, HlmSwitch, PasswordComponent,
-    RouterLink,
-    ReactiveFormsModule,
+  imports: [
+    DatePipe, HlmInput, HlmSwitch, PasswordComponent, PluginHeaderComponent, PluginUsageComponent,
+    ReactiveFormsModule, SaveBarComponent,
   ],
   templateUrl: './plugin-abuseipdb.component.html',
   styleUrl: '../plugin-detail.scss'
 })
-export class PluginAbuseIPDBComponent implements OnInit, OnDestroy {
-  private readonly locale = inject(LOCALE_ID);
-  form: FormGroup;
+export class PluginAbuseIPDBComponent implements OnInit, OnDestroy, HasUnsavedChanges {
+  readonly form;
   saved = signal<AbuseIPDBSettings | null>(null);
   saving = signal(false);
-
-  quotaLimit = computed(() => this.saved()?.daily_limit || null);
-  quotaRemaining = computed(() => {
-    const saved = this.saved();
-    return saved?.daily_limit ? Math.max(0, saved.daily_remaining) : null;
-  });
-  quotaUsedPercent = computed(() => {
-    const limit = this.quotaLimit();
-    const remaining = this.quotaRemaining();
-    return limit && remaining !== null ? usedPercent(limit - remaining, limit) : 0;
-  });
-  quotaResetLabel = computed(() => this.formatTimestamp(this.saved()?.daily_reset_at, 'Unknown'));
-  lastCheckedLabel = computed(() => this.formatTimestamp(this.saved()?.last_checked_at, 'Never'));
-  lastError = computed(() => this.saved()?.last_error?.trim() ?? '');
-
-  state = computed<PluginState>(() => {
-    const saved = this.saved();
-    if (!saved?.enabled) {
-      return {tone: 'off', label: 'Off'};
-    }
-    if (!saved.api_key?.trim()) {
-      return {tone: 'bad', label: 'Needs an API key'};
-    }
-    if (this.lastError()) {
-      return {tone: 'bad', label: 'Last check failed'};
-    }
-    return {tone: 'good', label: 'Running'};
-  });
-
-  private readonly changeLabels = {
-    enabled: 'enabled',
-    api_key: 'API key',
-    max_age_in_days: 'report max age'
-  };
   private destroy$ = new Subject<void>();
 
   constructor(
@@ -74,9 +39,9 @@ export class PluginAbuseIPDBComponent implements OnInit, OnDestroy {
     private notification: NotificationService,
     private cdr: ChangeDetectorRef
   ) {
-    this.form = this.fb.group({
-      enabled: [false],
-      api_key: [''],
+    this.form = this.fb.nonNullable.group({
+      enabled: false,
+      api_key: '',
       max_age_in_days: [30, [Validators.required, Validators.min(1), Validators.max(365)]]
     });
   }
@@ -92,7 +57,7 @@ export class PluginAbuseIPDBComponent implements OnInit, OnDestroy {
     interval(60 * 60 * 1000)
       .pipe(startWith(0), takeUntil(this.destroy$))
       .subscribe(() => {
-        this.settingsService.refreshGlobalSettings().subscribe({ error: () => {} });
+        this.settingsService.refreshGlobalSettings().subscribe({error: () => {}});
       });
   }
 
@@ -101,36 +66,27 @@ export class PluginAbuseIPDBComponent implements OnInit, OnDestroy {
     this.destroy$.complete();
   }
 
-  get enabled(): boolean {
-    return !!this.form.get('enabled')?.value;
+  hasUnsavedChanges(): boolean {
+    return this.form.dirty;
   }
 
   get missingKey(): boolean {
-    return this.enabled && !hasText(this.form.get('api_key'));
+    return this.form.value.enabled === true && !this.form.value.api_key?.trim();
   }
 
-  get unsavedSummary(): string {
-    return unsavedSummary(this.form, this.changeLabels);
+  /** Hidden while the plugin is off, unless a value in there keeps the form from being saved. */
+  get showOptions(): boolean {
+    return this.form.value.enabled === true || this.form.invalid;
   }
 
   onSubmit(): void {
-    if (this.form.invalid || this.saving()) {
+    if (!this.saved() || this.form.invalid || this.saving()) {
       return;
     }
 
     const raw = this.form.getRawValue();
-    const payload = {
-      plugins: {
-        abuseipdb: {
-          enabled: !!raw.enabled,
-          api_key: typeof raw.api_key === 'string' ? raw.api_key.trim() : '',
-          max_age_in_days: raw.max_age_in_days ?? 30
-        }
-      }
-    };
-
     this.saving.set(true);
-    this.settingsService.saveGlobalSettings(payload).subscribe({
+    this.settingsService.saveGlobalSettings({plugins: {abuseipdb: {...raw, api_key: raw.api_key.trim()}}}).subscribe({
       next: (resp) => {
         this.saving.set(false);
         this.notification.showSuccess(resp.message ?? 'Settings saved');
@@ -140,7 +96,7 @@ export class PluginAbuseIPDBComponent implements OnInit, OnDestroy {
       error: (err) => {
         this.saving.set(false);
         console.error('Error saving AbuseIPDB settings:', err);
-        this.notification.showError('Failed to save AbuseIPDB settings: ' + (err?.error?.message ?? 'Unknown error'));
+        this.notification.showError('Failed to save AbuseIPDB settings: ' + (err?.error?.message ?? err?.error?.error ?? 'Unknown error'));
       }
     });
   }
@@ -167,20 +123,7 @@ export class PluginAbuseIPDBComponent implements OnInit, OnDestroy {
       enabled: abuseipdb.enabled ?? false,
       api_key: abuseipdb.api_key ?? '',
       max_age_in_days: abuseipdb.max_age_in_days ?? 30
-    }, { emitEvent: false });
+    }, {emitEvent: false});
     this.cdr.markForCheck();
-  }
-
-  private formatTimestamp(timestamp: string | null | undefined, fallback: string): string {
-    if (!timestamp) {
-      return fallback;
-    }
-
-    const parsed = new Date(timestamp);
-    if (isNaN(parsed.getTime())) {
-      return timestamp;
-    }
-
-    return formatDate(parsed, TIMESTAMP_FORMAT, this.locale);
   }
 }

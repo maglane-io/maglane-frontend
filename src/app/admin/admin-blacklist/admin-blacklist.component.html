@@ -1,196 +1,61 @@
-<app-admin-settings-shell class="admin-blacklist-page">
-  <form [formGroup]="form" class="settings-stage" (ngSubmit)="onSubmit()">
-    <app-admin-settings-header
-      icon="icon icon-ban"
-      title="Global blacklist"
-      description=""
-    ></app-admin-settings-header>
+<div class="settings-stage">
+  <header class="settings-context"><h1>Global blacklist</h1></header>
 
-    <div class="blacklist-cards">
+  <form [formGroup]="form" (ngSubmit)="onSubmit()">
+    <fieldset class="min-w-0" [disabled]="saving() || !loadedSettings()">
       <section class="settings-card settings-list" aria-labelledby="sources-heading">
-        <header class="list-card-head">
-          <div>
-            <h2 id="sources-heading">IP blacklist sources</h2>
-            <p class="row-desc">Plain-text lists of IPv4, IPv6, or CIDR entries. Proxies on these lists are removed from every workspace.</p>
-          </div>
-          <span class="entry-total">{{ sources.length }} {{ sources.length === 1 ? 'source' : 'sources' }}</span>
-        </header>
+        <div class="group-heading">
+          <h2 id="sources-heading">Blocked IPs</h2>
+          <p class="row-desc">
+            Public text lists of IP addresses and CIDR ranges. Proxies on them are removed from every workspace.
+            Hostnames in a list are not resolved.
+          </p>
+        </div>
+        <app-entry-list
+          idPrefix="blacklist-source"
+          noun="list"
+          placeholder="https://example.com/drop.txt"
+          [emptyText]="loadedSettings() ? 'No lists.' : ''"
+          [entries]="form.controls.blacklist_sources"
+          [problems]="sourceProblems"
+        />
 
-        <div class="setting-row" formGroupName="blacklist_timer">
+        <div class="setting-row">
           <div class="setting-row__label">
-            <h3 id="refresh-interval-label">Refresh interval</h3>
-            <p class="row-desc">{{ refreshIntervalSummary }}</p>
-          </div>
-          <div class="duration-fields" role="group" aria-labelledby="refresh-interval-label">
-            @for (unit of timerUnits; track unit.control) {
-              <label class="input-with-unit">
-                <input
-                  type="number"
-                  inputmode="numeric"
-                  min="0"
-                  [max]="unit.max"
-                  [formControlName]="unit.control"
-                  [attr.aria-label]="unit.label"
-                />
-                <span aria-hidden="true">{{ unit.short }}</span>
-              </label>
+            <h3 id="refresh-interval-label"><label for="refresh-interval">Download the lists again every</label></h3>
+            @if (refreshIntervalHint) {
+              <p class="row-desc">{{ refreshIntervalHint }}</p>
             }
           </div>
-          @if (form.get('blacklist_timer')?.invalid) {
-            <p class="entry-error duration-error">Use up to 30 days, 23 hours, 59 minutes, and 59 seconds.</p>
-          }
-        </div>
-
-        <div class="list-label">
-          <h3>Sources</h3>
-          @if (issues.sourceCount) {
-            <span class="entry-error">{{ issues.sourceCount }} {{ issues.sourceCount === 1 ? 'problem' : 'problems' }}</span>
-          }
-        </div>
-
-        @if (sources.length) {
-          <ul class="entry-list" formArrayName="blacklist_sources" [appVisibleRows]="9.5">
-            @for (source of sources.controls; track source; let i = $index) {
-              <li class="entry" [class.has-error]="issues.sources[i]">
-                <input
-                  id="blacklist-source-{{ i }}"
-                  type="url"
-                  class="entry-input"
-                  [formControlName]="i"
-                  spellcheck="false"
-                  autocomplete="off"
-                  [attr.aria-label]="'IP blacklist source ' + (i + 1)"
-                  [attr.aria-invalid]="!!issues.sources[i]"
-                  [attr.aria-describedby]="issues.sources[i] ? 'blacklist-source-error-' + i : null"
-                />
-                <button
-                  type="button"
-                  class="remove-entry"
-                  (click)="removeSource(i)"
-                  [attr.aria-label]="'Remove IP blacklist source ' + (i + 1)"
-                ><i class="icon icon-x" aria-hidden="true"></i></button>
-                @if (issues.sources[i]; as problem) {
-                  <span class="entry-error" id="blacklist-source-error-{{ i }}">{{ problem }}</span>
-                }
-              </li>
-            }
-          </ul>
-        } @else {
-          <p class="entry-empty">No IP sources. Add a plain-text list of IPv4, IPv6, or CIDR entries.</p>
-        }
-
-        <div class="add-entry">
-          <input
-            type="url"
-            class="add-entry__input"
-            [formControl]="newSource"
-            placeholder="https://example.com/drop.txt"
-            spellcheck="false"
-            autocomplete="off"
-            aria-label="New IP blacklist source URL"
-            (keydown.enter)="$event.preventDefault(); addSource()"
-          />
-          <button type="button" hlmBtn variant="outline" (click)="addSource()">Add source</button>
-        </div>
-
-        <div class="list-notes">
-          <p>Hostnames inside a list are not resolved. New sources are downloaded as soon as you save.</p>
+          <div class="setting-row__control">
+            <app-duration-input inputId="refresh-interval" labelledBy="refresh-interval-label" formControlName="blacklist_timer" />
+          </div>
         </div>
       </section>
 
       <section class="settings-card settings-list" aria-labelledby="websites-heading">
-        <header class="list-card-head">
-          <div>
-            <h2 id="websites-heading">Website blacklist</h2>
-            <p class="row-desc">Maglane never sends a request to these hosts or their subdomains.</p>
-          </div>
-          <span class="entry-total">{{ blockedSites.length }} {{ blockedSites.length === 1 ? 'website' : 'websites' }}</span>
-        </header>
-
-        <div class="list-label list-label--plain">
-          @if (issues.siteCount) {
-            <span class="entry-error">{{ issues.siteCount }} {{ issues.siteCount === 1 ? 'problem' : 'problems' }}</span>
-          }
+        <div class="group-heading">
+          <h2 id="websites-heading">Blocked websites</h2>
+          <p class="row-desc">Judges and scrape sources on these hosts or their subdomains are not used.</p>
         </div>
-
-        @if (blockedSites.length) {
-          <ul class="entry-list" formArrayName="website_blacklist" [appVisibleRows]="9.5">
-            @for (site of blockedSites.controls; track site; let i = $index) {
-              <li class="entry" [class.has-error]="issues.sites[i]">
-                <input
-                  id="blocked-site-{{ i }}"
-                  type="text"
-                  class="entry-input"
-                  [formControlName]="i"
-                  spellcheck="false"
-                  autocomplete="off"
-                  [attr.aria-label]="'Blocked website ' + (i + 1)"
-                  [attr.aria-invalid]="!!issues.sites[i]"
-                  [attr.aria-describedby]="issues.sites[i] ? 'blocked-site-error-' + i : null"
-                />
-                <button
-                  type="button"
-                  class="remove-entry"
-                  (click)="removeBlockedSite(i)"
-                  [attr.aria-label]="'Remove blocked website ' + (i + 1)"
-                ><i class="icon icon-x" aria-hidden="true"></i></button>
-                @if (issues.sites[i]; as problem) {
-                  <span class="entry-error" id="blocked-site-error-{{ i }}">{{ problem }}</span>
-                }
-              </li>
-            }
-          </ul>
-        } @else {
-          <p class="entry-empty">No blocked websites. Maglane may contact any host.</p>
-        }
-
-        <div class="add-entry">
-          <input
-            type="text"
-            class="add-entry__input"
-            [formControl]="newSite"
-            placeholder="example.com"
-            spellcheck="false"
-            autocomplete="off"
-            aria-label="New blocked website"
-            (keydown.enter)="$event.preventDefault(); addBlockedSite()"
-          />
-          <button type="button" hlmBtn variant="outline" (click)="addBlockedSite()">Add website</button>
-        </div>
-
-        <div class="list-notes">
-          <p>Blocking <code>example.com</code> also blocks <code>api.example.com</code>, including through scraper redirects.</p>
-          <p>Saving removes judges and scrape sources on blocked hosts from every workspace. Global judges, scrape sources, IP sources, and the IP lookup URL cannot use a blocked host.</p>
-        </div>
+        <app-entry-list
+          idPrefix="blocked-site"
+          noun="website"
+          type="text"
+          placeholder="example.com"
+          [emptyText]="loadedSettings() ? 'No blocked websites.' : ''"
+          [entries]="form.controls.website_blacklist"
+          [problems]="websiteProblems"
+        />
       </section>
-    </div>
+    </fieldset>
 
-    <footer class="save-dock blacklist-save-dock">
-      <div class="save-state" aria-live="polite">
-        <span class="save-state__dot" [class.is-dirty]="form.dirty" [class.has-problems]="issues.total" aria-hidden="true"></span>
-        <p>
-          @if (issues.total) {
-            {{ issues.total }} {{ issues.total === 1 ? 'entry needs' : 'entries need' }} fixing before you can save
-          } @else if (form.dirty) {
-            Unsaved changes. New IP sources are downloaded as soon as you save.
-          } @else {
-            All changes saved
-          }
-        </p>
-      </div>
-
-      <div class="save-dock__actions">
-        @if (form.dirty) {
-          <button type="button" hlmBtn variant="ghost" class="discard-button" [disabled]="saving()" (click)="discardChanges()">Discard</button>
-        }
-        <button
-          type="submit"
-          hlmBtn
-          variant="default"
-          class="save-settings-button"
-          [disabled]="!canSave"
-        >Save global blacklist</button>
-      </div>
-    </footer>
+    <app-save-bar
+      [dirty]="hasUnsavedChanges()"
+      [invalid]="problemCount > 0"
+      [saving]="saving()"
+      [message]="saveMessage"
+      (discard)="discardChanges()"
+    />
   </form>
-</app-admin-settings-shell>
+</div>

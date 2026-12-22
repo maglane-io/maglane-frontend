@@ -32,7 +32,46 @@
   }
 
   .app-workspace > main {
+    // Keeps absolutely positioned content, such as .sr-only labels, inside the scrolling area.
+    position: relative;
     padding: 0;
+
+    // A focused field stops above the save bar instead of under it.
+    &:has(.save-bar) { scroll-padding-bottom: 96px; }
+
+    @media (max-width: 48rem) {
+      &:has(.save-bar) { scroll-padding-bottom: 136px; }
+    }
+  }
+
+  // Many buttons drop their shadow, and Spartan draws the focus ring with it.
+  [hlmBtn]:focus-visible {
+    outline: 2px solid var(--theme-primary-300);
+    outline-offset: 2px;
+  }
+
+  [data-sonner-toaster] { font-family: var(--ui-font); }
+  [data-sonner-toast][data-type="error"] [data-icon] { color: var(--status-bad-fg); }
+  [data-sonner-toast][data-type="warning"] [data-icon] { color: var(--status-warn-fg); }
+  [data-sonner-toast][data-type="success"] [data-icon] { color: var(--status-good-fg); }
+
+  [data-sonner-toast] [data-close-button] {
+    --brn-sonner-toast-close-button-background: var(--ui-panel);
+    --brn-sonner-toast-close-button-color: var(--ui-text-2);
+    --brn-sonner-toast-close-button-border: 1px solid var(--ui-line-strong);
+    --brn-sonner-toast-close-button-hover-background: var(--ui-panel);
+    --brn-sonner-toast-close-button-hover-color: var(--ui-text);
+    --brn-sonner-toast-close-button-hover-border-color: var(--ui-text-3);
+  }
+
+  // Next to an open side sheet (30rem), so a toast never covers its fields.
+  @media (min-width: 900px) {
+    body:has(.side-sheet) [data-sonner-toaster][data-x-position="center"] { left: calc((100vw - 30rem) / 2); }
+  }
+
+  // Toasts ignore their offset on phones and would cover the top bar.
+  @media (max-width: 600px) {
+    [data-sonner-toaster][data-y-position="top"] { top: 64px; }
   }
 
   :not(.sidebar-collapsed) > app-navbar {
@@ -77,8 +116,7 @@
     padding: 10px 8px 16px;
   }
 
-  .navbar-item,
-  .nav-cluster > summary {
+  .navbar-item {
     min-height: 34px;
     gap: 10px;
     padding: 0 10px;
@@ -89,8 +127,7 @@
     font-weight: 500;
   }
 
-  .navbar-item:hover,
-  .nav-cluster > summary:hover {
+  .navbar-item:hover {
     background: var(--ui-hover);
     color: var(--ui-text);
     transform: none;
@@ -105,32 +142,11 @@
     font-size: 13px;
   }
 
-  .navbar-item:hover .navbar-item__icon,
-  .nav-cluster > summary:hover .navbar-item__icon {
+  .navbar-item:hover .navbar-item__icon {
     transform: none;
   }
 
-  .navbar-item--nested {
-    min-height: 32px;
-    font-size: var(--ui-fs);
-
-    .navbar-item__icon {
-      width: 14px;
-      height: 14px;
-      font-size: 12px;
-    }
-  }
-
-  .nav-cluster { margin-top: 6px; }
-  .nav-section--workspace { margin-top: 6px; }
-
-  .nav-cluster__items {
-    margin: 1px 0 0 17px;
-    padding-left: 8px;
-    border-left: 1px solid var(--ui-line);
-  }
-
-  .nav-cluster__chevron { font-size: 10px; }
+  .nav-section--settings { margin-top: 12px; }
 
   .account-section {
     padding: 8px;
@@ -145,6 +161,12 @@
     background: var(--ui-topbar);
     box-shadow: none;
     backdrop-filter: none;
+  }
+
+  // Phone controls are 44px tall, and the page title needs the room beside them.
+  @media (max-width: 48rem) {
+    .topbar { height: 56px; }
+    .workspace-switcher { max-width: 8rem; }
   }
 
   .topbar-icon-button {
@@ -173,6 +195,11 @@
   }
 
   .topbar-breadcrumb__link { color: var(--ui-text-3); }
+
+  // On phones it stands alone as the page name, see the topbar component.
+  @media (max-width: 38rem) {
+    .is-settings > .topbar-breadcrumb__link { color: var(--ui-text); }
+  }
 
   .topbar-breadcrumb__current {
     color: var(--ui-text);

@@ -1,139 +1,95 @@
-<div class="plugin-page">
-  <form [formGroup]="form" (ngSubmit)="onSubmit()" class="settings-stage">
-    <a routerLink="/plugins" class="plugin-back"
-      ><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M7.5 2.5 4 6l3.5 3.5" /></svg>Plugins</a
-    >
-    <header class="admin-context plugin-context">
-      <div class="plugin-identity">
-        <span class="plugin-logo"
-          ><img src="https://www.google.com/s2/favicons?domain=abuseipdb.com&amp;sz=64" alt=""
-        /></span>
-        <div class="plugin-title">
-          <h1>AbuseIPDB</h1>
-          @if (saved()) {
-            <span class="state-pill" [class.is-bad]="state().tone === 'bad'">
-              <span class="state-dot" [class.is-good]="state().tone === 'good'" [class.is-bad]="state().tone === 'bad'" aria-hidden="true"></span>
-              {{ state().label }}
-            </span>
-          }
-        </div>
-      </div>
-      <label class="enabled-toggle" for="abuseipdb-enabled">
-        {{ enabled ? "Enabled" : "Disabled" }}
-        <hlm-switch inputId="abuseipdb-enabled" formControlName="enabled" aria-label="Enable AbuseIPDB" />
-      </label>
-    </header>
+<div class="settings-stage">
+  <app-plugin-header plugin="abuseipdb" />
 
-    <section class="settings-card settings-list" aria-label="AbuseIPDB status">
-      <dl class="status-strip">
-        <div class="status-cell status-cell--lead">
-          <dt>Requests left today</dt>
-          <dd>
-            @if (quotaLimit(); as limit) {
-              {{ quotaRemaining() | number }} <small>/ {{ limit | number }}</small>
-            } @else {
-              <span title="The quota appears after the first check">—</span>
+  <form [formGroup]="form" (ngSubmit)="onSubmit()">
+    <fieldset class="min-w-0" [disabled]="!saved() || saving()">
+      <section class="settings-card settings-list" aria-labelledby="access-heading">
+        <h2 id="access-heading" class="sr-only">Access and usage</h2>
+        <div class="setting-row setting-row--switch">
+          <div class="setting-row__label">
+            <h3 id="abuseipdb-enabled-label">Use AbuseIPDB</h3>
+            @if (!form.value.enabled) {
+              <p class="row-desc">While off, reputation scores are calculated without abuse reports.</p>
             }
-          </dd>
-          @if (quotaLimit()) {
-            <div
-              class="plugin-meter"
-              [class.is-full]="quotaUsedPercent() >= 100"
-              role="progressbar"
-              aria-label="Daily requests used"
-              aria-valuemin="0"
-              aria-valuemax="100"
-              [attr.aria-valuenow]="quotaUsedPercent()"
-            ><span [style.width.%]="quotaUsedPercent()"></span></div>
-          }
+          </div>
+          <hlm-switch inputId="abuseipdb-enabled" formControlName="enabled" aria-labelledby="abuseipdb-enabled-label" />
         </div>
-        <div class="status-cell">
-          <dt>Quota resets</dt>
-          <dd>{{ quotaResetLabel() }}</dd>
-        </div>
-        <div class="status-cell">
-          <dt>Last API check</dt>
-          <dd>{{ lastCheckedLabel() }}</dd>
-        </div>
-      </dl>
-      @if (saved() && !saved()!.enabled) {
-        <p class="strip-note">Reputation scores are calculated without abuse reports.</p>
-      } @else if (lastError()) {
-        <p class="strip-note is-bad" role="alert"><strong>Latest check failed.</strong> {{ lastError() }}</p>
-      }
-    </section>
 
-    <section class="settings-card settings-list" aria-label="AbuseIPDB settings">
-      <div class="form-section">
-        <header>
-          <h2>Access</h2>
-          <p class="section-desc">Your AbuseIPDB account.</p>
-        </header>
-        <div class="form-fields">
-          <div class="form-field is-wide" [class.is-invalid]="missingKey">
-            <label for="abuseipdb-api-key">API key</label>
+        <div class="setting-row">
+          <div class="setting-row__label">
+            <h3><label for="abuseipdb-api-key">API key</label></h3>
+            @if (missingKey) {
+              <p class="plugin-warning">No IP is checked until you add a key.</p>
+            }
+          </div>
+          <div class="setting-row__control">
             <app-password
               inputId="abuseipdb-api-key"
               formControlName="api_key"
               autocomplete="off"
-              placeholder="Enter your API key"
               showLabel="Show AbuseIPDB API key"
               hideLabel="Hide AbuseIPDB API key"
             />
-            @if (missingKey) {
-              <p class="field-hint is-bad">Required while AbuseIPDB is on.</p>
-            } @else {
-              <p class="field-hint">Used only for IP check requests.</p>
-            }
           </div>
         </div>
-      </div>
 
-      <div class="form-section">
-        <header>
-          <h2>Limits</h2>
-          <p class="section-desc">How far back abuse reports count.</p>
-        </header>
-        <div class="form-fields">
-          <div class="form-field" [class.is-invalid]="form.get('max_age_in_days')?.invalid">
-            <label for="abuseipdb-max-age">Report max age</label>
-            <div class="input-with-unit">
-              <input
-                hlmInput
-                id="abuseipdb-max-age"
-                type="number"
-                inputmode="numeric"
-                formControlName="max_age_in_days"
-                min="1"
-                max="365"
-              />
-              <span>days</span>
+        @if (saved(); as info) {
+          @if (info.enabled && info.api_key && form.value.enabled) {
+            <div class="setting-row">
+              <div class="setting-row__label">
+                <h3>Checks left today</h3>
+                <p class="row-desc">
+                  @if (info.last_checked_at) {
+                    Last check {{ info.last_checked_at | date }}.
+                    @if (info.daily_reset_at) { Resets {{ info.daily_reset_at | date }}. }
+                  } @else {
+                    Known after the first check.
+                  }
+                </p>
+              </div>
+              @if (info.daily_limit) {
+                <div class="setting-row__control">
+                  <app-plugin-usage
+                    label="Checks left today"
+                    [value]="info.daily_remaining > 0 ? info.daily_remaining : 0"
+                    [limit]="info.daily_limit"
+                  />
+                </div>
+              }
             </div>
-            <p class="field-hint" [class.is-bad]="form.get('max_age_in_days')?.invalid">
-              {{ form.get('max_age_in_days')?.invalid ? "Enter 1 to 365 days." : "Reports older than this are ignored." }}
-            </p>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <footer class="save-dock">
-      <div class="save-state" aria-live="polite">
-        <span class="save-state__dot" [class.is-dirty]="form.dirty" aria-hidden="true"></span>
-        <p>{{ form.dirty ? unsavedSummary : "All changes saved" }}</p>
-      </div>
-      <div class="save-dock__actions">
-        @if (form.dirty) {
-          <button type="button" hlmBtn variant="ghost" (click)="discardChanges()">Discard</button>
+            @if (info.last_error) {
+              <p class="plugin-alert" role="alert">The last check failed: {{ info.last_error }}</p>
+            }
+          }
         }
-        <button
-          type="submit"
-          hlmBtn
-          variant="default"
-          class="save-settings-button"
-          [disabled]="!form.dirty || form.invalid || saving()"
-        >Save AbuseIPDB settings</button>
-      </div>
-    </footer>
+      </section>
+
+      @if (showOptions) {
+        <details class="settings-card settings-list settings-more">
+          <summary>
+            <h2>Advanced</h2>
+            <p class="row-desc">
+              @if (form.controls.max_age_in_days.invalid) { A value needs fixing } @else { Counts reports from the last {{ form.value.max_age_in_days }} days }
+            </p>
+          </summary>
+          <div class="setting-row">
+            <div class="setting-row__label">
+              <h3><label for="abuseipdb-max-age">Ignore reports older than</label></h3>
+            </div>
+            <div class="setting-row__control">
+              <div class="input-with-unit">
+                <input hlmInput id="abuseipdb-max-age" type="number" inputmode="numeric" formControlName="max_age_in_days" min="1" max="365" />
+                <span>days</span>
+              </div>
+              @if (form.controls.max_age_in_days.invalid) {
+                <p class="field-error">Enter 1 to 365 days.</p>
+              }
+            </div>
+          </div>
+        </details>
+      }
+    </fieldset>
+
+    <app-save-bar [dirty]="form.dirty" [invalid]="form.invalid" [saving]="saving()" (discard)="discardChanges()" />
   </form>
 </div>

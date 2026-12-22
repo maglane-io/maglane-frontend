@@ -1,49 +1,20 @@
-// SearXNG-only pieces on top of plugin-detail.scss: the run row in the status card and the
-// multi-line query box.
-
-.strip-run {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px 16px;
-  padding: 10px 18px;
-  border-top: 1px solid var(--row-line);
-
-  p {
-    margin: 0;
-    color: var(--muted);
-    font-size: var(--ui-fs-sm, 13px);
-    line-height: 1.45;
-  }
-
-  button { flex-shrink: 0; }
-}
-
-// hlmInput sets a single-line height; the skin's field rule is more specific than this one.
-.query-box {
-  min-height: 7.5rem;
-  height: auto !important;
-  padding-top: 8px;
-  padding-bottom: 8px;
-  font-family: var(--ui-font-mono, "Geist Mono Variable", "SFMono-Regular", Consolas, monospace);
-  font-size: var(--ui-fs-sm, 13px);
+textarea {
+  padding: 8px 12px;
   line-height: 1.55;
   resize: vertical;
 }
 
-.field-hint code {
-  font-family: var(--ui-font-mono, "Geist Mono Variable", "SFMono-Regular", Consolas, monospace);
-  font-size: 0.95em;
+code {
+  color: var(--ui-text-2);
+  font-family: var(--ui-font-mono);
+  font-size: var(--ui-fs-xs);
 }
 
-@container plugin-detail (max-width: 640px) {
-  // The last result sits alone on its row; give it the room so it is not cut off.
-  .status-cell:nth-child(4):last-child { grid-column: 1 / -1; }
+.row-group + .row-group { border-top: 1px solid var(--ui-line-soft); }
 
-  .strip-run {
-    flex-wrap: wrap;
-    padding: 10px 16px;
-
-    button { width: 100%; justify-content: center; }
-  }
+.row-group__title {
+  margin: 0;
+  padding: 16px var(--ui-pad-x) 2px;
+  color: var(--ui-text-3);
+  font-size: var(--ui-fs-xs);
 }

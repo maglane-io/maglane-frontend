@@ -1,0 +1,102 @@
+:host {
+  display: block;
+  container: settings / inline-size;
+}
+
+.settings-layout {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+}
+
+.settings-nav {
+  position: sticky;
+  top: 0;
+  align-self: start;
+  max-height: calc(100dvh - var(--ui-topbar-h));
+  padding: 32px 0 32px 24px;
+  overflow-y: auto;
+}
+
+.settings-nav__group + .settings-nav__group { margin-top: 20px; }
+
+.settings-nav__group h2 {
+  margin: 0 0 4px;
+  padding: 0 10px;
+  color: var(--ui-text-3);
+  font-size: var(--ui-fs-xs);
+  font-weight: 500;
+}
+
+.settings-nav__group ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.settings-nav__item {
+  display: flex;
+  min-height: 32px;
+  align-items: center;
+  padding: 0 10px;
+  border-radius: var(--ui-radius-sm);
+  color: var(--ui-text-2);
+  font-size: var(--ui-fs);
+  text-decoration: none;
+
+  &:hover { background: var(--ui-hover); color: var(--ui-text); }
+  &:focus-visible { outline: 2px solid var(--theme-primary-300); outline-offset: -2px; }
+
+  &.is-active {
+    background: var(--ui-hover);
+    color: var(--ui-text);
+    font-weight: 500;
+  }
+}
+
+.settings-picker { display: none; }
+
+.settings-page { min-width: 0; }
+
+// No room for a second column: the navigation becomes one select above the page.
+@container settings (max-width: 860px) {
+  .settings-layout { grid-template-columns: minmax(0, 1fr); }
+
+  .settings-nav { display: none; }
+
+  .settings-picker {
+    position: relative;
+    display: block;
+    padding: 16px 32px 0;
+
+    select {
+      width: 100%;
+      min-height: 40px;
+      padding: 0 36px 0 12px;
+      border: 1px solid var(--ui-line-strong);
+      border-radius: var(--ui-radius-sm);
+      background: var(--ui-field-bg);
+      color: var(--ui-text);
+      font-size: var(--ui-fs);
+      appearance: none;
+
+      &:focus-visible { outline: 2px solid var(--theme-primary-300); outline-offset: 1px; }
+    }
+
+    > .icon {
+      position: absolute;
+      right: 44px;
+      bottom: 14px;
+      color: var(--ui-text-3);
+      font-size: 12px;
+      pointer-events: none;
+    }
+  }
+}
+
+@container settings (max-width: 640px) {
+  .settings-picker {
+    padding: 12px 16px 0;
+
+    > .icon { right: 28px; }
+  }
+}

@@ -1,0 +1,33 @@
+:host {
+  display: grid;
+  width: 150px;
+  gap: 8px;
+  color: var(--ui-text-2);
+  font-size: var(--ui-fs-sm);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+
+  strong {
+    color: var(--ui-text);
+    font-size: var(--ui-fs);
+    font-weight: 500;
+  }
+}
+
+.usage__meter {
+  height: 4px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--ui-hover);
+
+  span {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--theme-primary-400);
+  }
+}
+
+@container settings-page (max-width: 640px) {
+  :host { text-align: left; }
+}

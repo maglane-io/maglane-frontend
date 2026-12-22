@@ -1,102 +1,126 @@
-@let prefix = editing() ? 'edit-' : 'create-';
 @let fields = form().controls;
-@let selected = summary();
-<details [open]="editing()" [formGroup]="form()">
-  <summary>
-    <strong>Upstream filters</strong>
-    @if (form().invalid) {
-      <span class="error">Review filters</span>
-    } @else if (selected.length) {
-      <span class="count">{{ selected.length }} active</span>
-    } @else {
-      <span>Location, ISP, tags, speed and more</span>
-    }
-  </summary>
-  <div class="toolbar">
-    <p>Proxies must match every filter. Leave a field empty to allow any value.</p>
-    <button type="button" (click)="clear()" [disabled]="form().disabled || !selected.length">Clear filters</button>
-  </div>
-  <div class="fields">
-    <div>
-      <label [for]="prefix + 'poolCountries'">Whole countries</label>
-      <app-select [inputId]="prefix + 'poolCountries'" formControlName="countries" [multiple]="true" [filter]="true"
-        [showClear]="true" [options]="options()?.countries ?? []" placeholder="Any country"/>
-      <button type="button" [disabled]="form().disabled || fields.areas.length >= 256" (click)="addArea()">+ Add a city or region</button>
-    </div>
-    <div>
-      <label [for]="prefix + 'poolIsps'">ISP contains</label>
-      <input hlmInput [id]="prefix + 'poolIsps'" formControlName="isps" placeholder="Telekom, Comcast"/>
-      @if (fields.isps.invalid) {
-        <p class="error">Enter up to 32 names of 1–128 characters each.</p>
-      } @else {
-        <p>Match any name. Separate with commas and use \, for a literal comma.</p>
-      }
-    </div>
-    <div>
-      <label [for]="prefix + 'poolTags'">Required tags</label>
-      <app-select [inputId]="prefix + 'poolTags'" formControlName="tagIDs" [multiple]="true" [filter]="true"
-        [showClear]="true" [options]="options()?.tags ?? []" optionLabel="name" optionValue="id" placeholder="Any tags"/>
-      @if (fields.tagIDs.invalid) {
-        <p class="error">Choose up to 64 tags.</p>
-      } @else {
-        <p>Every selected tag is required.</p>
-      }
-    </div>
-  </div>
+@let prefix = idPrefix();
+<div class="field">
+  <label class="field-label" [for]="prefix + 'countries'">Countries</label>
+  <app-select [inputId]="prefix + 'countries'" [formControl]="fields.countries" [multiple]="true" [filter]="true"
+    [showClear]="true" [options]="choices().countries" placeholder="Any country"/>
   @if (fields.areas.length) {
-    <section formArrayName="areas">
-      <p>Match any whole country above or one of these locations. City and region names require enriched data.</p>
-      <datalist [id]="prefix + 'poolCountryNames'">
-        @for (country of options()?.countries; track country) { <option [value]="country"></option> }
-      </datalist>
-      @for (row of fields.areas.controls; track row; let i = $index) {
-        <div class="area" [formGroupName]="i">
-          <label>Country<input hlmInput [attr.list]="prefix + 'poolCountryNames'" formControlName="country" maxlength="128" placeholder="Austria"/></label>
-          <label>Region<input hlmInput formControlName="region" maxlength="128" placeholder="Any region"/></label>
-          <label>City<input hlmInput formControlName="city" maxlength="128" placeholder="Any city"/></label>
-          <button type="button" [disabled]="form().disabled" (click)="fields.areas.removeAt(i)" [attr.aria-label]="'Remove location ' + (i + 1)">Remove</button>
-        </div>
-        @if (row.invalid) { <p class="error">Enter a country and at least one city or region.</p> }
+    <datalist [id]="prefix + 'country-names'">
+      @for (country of choices().countries; track country) { <option [value]="country"></option> }
+    </datalist>
+    @for (row of fields.areas.controls; track row; let i = $index) {
+      <fieldset class="area" [formGroup]="row">
+        <legend class="sr-only">City or region {{ i + 1 }}</legend>
+        <label class="field-label">Country<input hlmInput [attr.list]="prefix + 'country-names'" [formControl]="row.controls.country" maxlength="128" placeholder="Austria"/></label>
+        <label class="field-label">Region<input hlmInput [formControl]="row.controls.region" maxlength="128" placeholder="Any"/></label>
+        <label class="field-label">City<input hlmInput [formControl]="row.controls.city" maxlength="128" placeholder="Any"/></label>
+        <button type="button" class="area__remove" (click)="removeArea(i)" [attr.aria-label]="'Remove city or region ' + (i + 1)">
+          <i class="icon icon-x" aria-hidden="true"></i>
+        </button>
+      </fieldset>
+      @if (row.invalid && (row.dirty || row.touched)) {
+        <p class="field-error">Enter a country and at least one city or region.</p>
       }
-    </section>
+    }
+    <p class="field-hint">A proxy needs to match one of these countries or places. Only proxies with location data have a region and city.</p>
   }
-  @if (form().hasError('tooManyLocations')) { <p class="error">Choose up to 256 locations.</p> }
-  <div class="fields">
-    <div>
-      <label [for]="prefix + 'poolType'">Proxy type</label>
-      <app-select [inputId]="prefix + 'poolType'" formControlName="types" [multiple]="true" [showClear]="true"
-        [options]="options()?.types ?? []" placeholder="Any type"/>
-    </div>
-    <div>
-      <label [for]="prefix + 'poolAnonymity'">Anonymity</label>
-      <app-select [inputId]="prefix + 'poolAnonymity'" formControlName="anonymity" [multiple]="true"
-        [options]="editing() ? options()?.anonymityLevels ?? anonymity : anonymity" [showClear]="true" placeholder="Any level"/>
-    </div>
-    <div>
-      <label [for]="prefix + 'poolAuth'">Upstream credentials</label>
-      <app-select [inputId]="prefix + 'poolAuth'" formControlName="auth" [options]="authOptions" optionValue="value"/>
-    </div>
-    <div>
-      <label [for]="prefix + 'poolPorts'">Upstream ports</label>
-      <input hlmInput [id]="prefix + 'poolPorts'" formControlName="ports" placeholder="8080, 3128"/>
-      @if (fields.ports.invalid) { <p class="error">Enter up to 128 comma-separated ports from 1 to 65535.</p> }
-    </div>
-    @for (limit of limits; track limit.key) {
-      <div>
-        <label [for]="prefix + limit.key">{{ limit.label }}</label>
-        <input hlmInput type="number" [id]="prefix + limit.key" [formControlName]="limit.key"
-          [min]="limit.min" [max]="limit.max" step="1" placeholder="Any"/>
-        @if (fields[limit.key].invalid) {
-          <p class="error">Enter a whole number from {{ limit.min }} to {{ limit.max }}.</p>
-        }
+  @if (form().hasError('tooManyLocations')) { <p class="field-error">Choose up to 256 locations.</p> }
+  @if (fields.areas.length < 256) {
+    <button type="button" class="link area-add" (click)="addArea()">Add a city or region</button>
+  }
+</div>
+
+<div class="field">
+  <label class="field-label" [for]="prefix + 'types'">Proxy type</label>
+  <app-select [inputId]="prefix + 'types'" [formControl]="fields.types" [multiple]="true" [showClear]="true"
+    [options]="choices().types" placeholder="Any type"/>
+</div>
+
+@if (quality(); as quality) {
+  @let uptime = quality.controls.uptimePercentage;
+  @let labels = quality.controls.reputationLabels;
+  <div class="field">
+    <label class="field-label" [for]="prefix + 'uptime'">Uptime</label>
+    <div class="uptime">
+      <label class="sr-only" [for]="prefix + 'uptime-comparison'">Uptime comparison</label>
+      <app-select [inputId]="prefix + 'uptime-comparison'" [formControl]="quality.controls.uptimeFilterType"
+        [options]="comparisons" optionValue="value"/>
+      <div class="input-with-unit">
+        <input type="number" [id]="prefix + 'uptime'" [formControl]="uptime" min="0" max="100" step="0.1" placeholder="Any"/>
+        <span>%</span>
       </div>
-    }
+    </div>
+    @if (uptime.invalid) { <p class="field-error">Use a percentage from 0 to 100.</p> }
   </div>
-</details>
-@if (form().valid && selected.length) {
-  <ul aria-label="Selected upstream filters">
-    @for (row of selected; track row.label) {
-      <li>{{ row.label }} <strong>{{ row.value }}</strong></li>
-    }
-  </ul>
+  <fieldset class="field">
+    <legend class="field-label">Reputation</legend>
+    <div class="checks">
+      @for (choice of reputations; track choice.value) {
+        <label>
+          <input type="checkbox" [checked]="labels.value.includes(choice.value)" (change)="toggleReputation(labels, choice.value)"/>
+          {{ choice.label }}
+        </label>
+      }
+    </div>
+    @if (!labels.value.length) { <p class="field-hint">None selected allows any reputation.</p> }
+  </fieldset>
 }
+
+<div class="field">
+  <label class="field-label" [for]="prefix + 'tags'">Tags</label>
+  <app-select [inputId]="prefix + 'tags'" [formControl]="fields.tagIDs" [multiple]="true" [filter]="true"
+    [showClear]="true" [options]="choices().tags" optionLabel="name" optionValue="id" placeholder="Any tags"/>
+  @if (fields.tagIDs.invalid) {
+    <p class="field-error">Choose up to 64 tags.</p>
+  } @else if (fields.tagIDs.value.length > 1) {
+    <p class="field-hint">A proxy needs all of these tags.</p>
+  }
+</div>
+
+<div class="field">
+  <label class="field-label" [for]="prefix + 'isps'">ISP</label>
+  <input hlmInput [id]="prefix + 'isps'" [formControl]="fields.isps" placeholder="Any, or part of a name"/>
+  @if (fields.isps.invalid) {
+    <p class="field-error">Enter up to 32 names of 1–128 characters each.</p>
+  } @else if (fields.isps.value) {
+    <p class="field-hint">Separate names with commas. Write \, for a comma inside a name.</p>
+  }
+</div>
+
+<div class="pair">
+  <div class="field">
+    <label class="field-label" [for]="prefix + 'anonymity'">Anonymity</label>
+    <app-select [inputId]="prefix + 'anonymity'" [formControl]="fields.anonymity" [multiple]="true"
+      [options]="choices().anonymityLevels" [showClear]="true" placeholder="Any level"/>
+  </div>
+  <div class="field">
+    <label class="field-label" [for]="prefix + 'auth'">Proxy login</label>
+    <app-select [inputId]="prefix + 'auth'" [formControl]="fields.auth" [options]="loginChoices" optionValue="value"/>
+  </div>
+  <div class="field">
+    <label class="field-label" [for]="prefix + 'ports'">Proxy ports</label>
+    <input hlmInput [id]="prefix + 'ports'" [formControl]="fields.ports" placeholder="Any, or 8080, 3128"/>
+    @if (fields.ports.invalid) { <p class="field-error">Enter up to 128 comma-separated ports from 1 to 65535.</p> }
+  </div>
+  <div class="field">
+    <label class="field-label" [for]="prefix + 'score'">Min reputation score</label>
+    <input hlmInput type="number" [id]="prefix + 'score'" [formControl]="fields.minScore" min="0" max="100" step="1" placeholder="Any"/>
+    @if (fields.minScore.invalid) { <p class="field-error">Enter a whole number from 0 to 100.</p> }
+  </div>
+  <div class="field">
+    <label class="field-label" [for]="prefix + 'response'">Max response time</label>
+    <div class="input-with-unit">
+      <input type="number" [id]="prefix + 'response'" [formControl]="fields.maxResponse" min="1" max="65535" step="1" placeholder="Any"/>
+      <span>ms</span>
+    </div>
+    @if (fields.maxResponse.invalid) { <p class="field-error">Enter a whole number from 1 to 65535.</p> }
+  </div>
+  <div class="field">
+    <label class="field-label" [for]="prefix + 'age'">Last check within</label>
+    <div class="input-with-unit">
+      <input type="number" [id]="prefix + 'age'" [formControl]="fields.maxAge" min="1" max="525600" step="1" placeholder="Any"/>
+      <span>min</span>
+    </div>
+    @if (fields.maxAge.invalid) { <p class="field-error">Enter a whole number from 1 to 525600.</p> }
+  </div>
+</div>

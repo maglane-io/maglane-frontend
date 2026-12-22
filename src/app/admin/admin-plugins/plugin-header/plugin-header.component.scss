@@ -1,0 +1,41 @@
+@use '../plugin-logo';
+@include plugin-logo.plugin-logo;
+
+.plugin-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
+  color: var(--ui-text-3);
+  font-size: var(--ui-fs-sm);
+
+  svg {
+    width: 12px;
+    height: 12px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.6;
+  }
+
+  &:hover { color: var(--ui-text); }
+
+  &:focus-visible {
+    border-radius: 2px;
+    outline: 2px solid var(--theme-primary-300);
+    outline-offset: 2px;
+  }
+
+  @media (pointer: coarse), (max-width: 48rem) {
+    min-height: 44px;
+    margin: -10px 0 0;
+  }
+}
+
+.plugin-identity {
+  display: flex;
+  min-width: 0;
+  align-items: flex-start;
+  gap: 12px;
+
+  .plugin-logo { margin-top: 2px; }
+}

@@ -66,7 +66,7 @@ export class WorkspaceService {
     return this.loadRequest;
   }
 
-  switchTo(workspaceId: number, reload = true): Observable<void> {
+  switchTo(workspaceId: number): Observable<void> {
     const workspace = this.workspaces().find(candidate => candidate.id === workspaceId);
     if (!workspace || workspace.id === this.current()?.id) {
       return of(undefined);
@@ -76,9 +76,7 @@ export class WorkspaceService {
       tap(() => {
         this.persistWorkspaceId(workspace.id);
         this.current.set(workspace);
-        if (reload && typeof window !== 'undefined') {
-          window.location.reload();
-        }
+        this.reloadPage();
       }),
     );
   }
@@ -111,8 +109,18 @@ export class WorkspaceService {
     const selected = workspaces.find(workspace => workspace.id === storedId)
       ?? workspaces.find(workspace => workspace.is_default)
       ?? workspaces[0];
+    const previousId = this.current()?.id;
     this.current.set(selected);
     this.persistWorkspaceId(selected.id);
+    if (previousId !== undefined && previousId !== selected.id) {
+      // The user lost access to the open workspace, whose data other services still hold.
+      this.reloadPage();
+    }
+  }
+
+  /** Every service caches data of the open workspace, so a different one needs a fresh page. */
+  protected reloadPage(): void {
+    window.location.reload();
   }
 
   private isCurrentRequest(sessionVersion: number, requestId: number): boolean {

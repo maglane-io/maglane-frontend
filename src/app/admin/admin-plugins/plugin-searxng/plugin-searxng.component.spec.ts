@@ -65,7 +65,7 @@ describe('PluginSearXNGComponent', () => {
     expect(component.form.controls.pages_per_query.value).toBe(2);
     expect(parseQueries(component.form.controls.queries.value)).toEqual(SEARXNG_DEFAULTS.queries);
     expect(component.form.controls.request_timeout_seconds.value).toBe(15);
-    expect(component.state()).toEqual({tone: 'off', label: 'Off'});
+    expect(component.showOptions).toBeFalse();
     expect(component.runBlockedReason).toContain('Turn the plugin on');
   });
 
@@ -113,17 +113,17 @@ describe('PluginSearXNGComponent', () => {
       queries: ' proxy list \n\nproxy list\nsocks5 txt', engines: 'Google, bing', request_timeout_seconds: 20,
       respect_robots_txt: false, github_token: '  github_pat_example_123  '
     });
-    component.form.controls.respect_robots_txt.markAsDirty();
-    component.form.controls.github_token.markAsDirty();
-    expect(component.unsavedSummary).toContain('robots.txt check');
-    expect(component.unsavedSummary).toContain('GitHub token');
+    component.form.markAsDirty();
     component.onSubmit();
-    expect(save).toHaveBeenCalledWith({plugins: {searxng: jasmine.objectContaining({
+    expect(save).toHaveBeenCalledOnceWith({plugins: {searxng: {
       enabled: true, base_url: 'http://searxng:8080', target_workspace_id: 7, auto_tag_ids: [3],
       queries: ['proxy list', 'socks5 txt'], engines: ['google', 'bing'], request_timeout_ms: 20000,
-      respect_robots_txt: false, github_token: 'github_pat_example_123'
-    })}});
-    expect(component.form.pristine).toBeTrue();
+      respect_robots_txt: false, github_token: 'github_pat_example_123',
+      // Untouched and collapsed, but always sent.
+      time_range: '', pages_per_query: 2, interval_minutes: 360, max_active_sources: 100, max_new_sources_per_run: 20,
+      prune_empty_failures: 3, prune_after_hours: 48, cooldown_hours: 168
+    }}});
+    expect(component.hasUnsavedChanges()).toBeFalse();
   });
 
   it('preserves explicit values and defaults missing respect_robots_txt and github_token from older backends', () => {
@@ -208,5 +208,82 @@ describe('PluginSearXNGComponent', () => {
     component.form.markAsDirty();
     settings$.next({plugins: {searxng: activeSettings}} as unknown as GlobalSettings);
     expect(component.form.controls.base_url.value).toBe('http://draft:8080');
+  });
+
+  describe('page', () => {
+    const element = () => fixture.nativeElement as HTMLElement;
+    const load = async (searxng: object) => {
+      settings$.next({plugins: {searxng}} as unknown as GlobalSettings);
+      await fixture.whenStable();
+    };
+    const type = async (selector: string, value: string) => {
+      const input = element().querySelector<HTMLInputElement>(selector)!;
+      input.value = value;
+      input.dispatchEvent(new Event('input'));
+      await fixture.whenStable();
+    };
+    const click = async (selector: string) => {
+      element().querySelector<HTMLElement>(selector)!.click();
+      await fixture.whenStable();
+    };
+
+    it('only shows the switch and the URL while the plugin is off, and saves the rest unchanged', async () => {
+      await load({...activeSettings, enabled: false, cooldown_hours: 24, github_token: 'ghp_saved'});
+      expect(element().querySelector('#searxng-url')).not.toBeNull();
+      expect(element().querySelector('#searxng-queries')).toBeNull();
+      expect(element().querySelector('details')).toBeNull();
+
+      await type('#searxng-url', 'http://other:8080');
+      await click('button[type="submit"]');
+      expect(save).toHaveBeenCalledOnceWith({plugins: {searxng: {
+        ...activeSettings, enabled: false, base_url: 'http://other:8080', cooldown_hours: 24, github_token: 'ghp_saved'
+      }}});
+    });
+
+    it('keeps an invalid hidden value reachable after switching off', async () => {
+      await load(activeSettings);
+      await type('#searxng-max_active_sources', '0');
+      await click('#searxng-enabled');
+      expect(component.form.controls.enabled.value).toBeFalse();
+      expect(element().querySelector('#searxng-max_active_sources')).not.toBeNull();
+    });
+
+    it('sums up the collapsed limits and opens them when Save finds a problem inside', async () => {
+      await load(activeSettings);
+      const details = element().querySelector('details')!;
+      expect(details.open).toBeFalse();
+      expect(details.querySelector('summary')?.textContent).toMatch(/up to 100 sources, adds up to 20 per run,\s+removes one after 3 failed scrapes/);
+
+      await type('#searxng-cooldown_hours', '9999');
+      expect(details.querySelector('summary')?.textContent).toContain('A value needs fixing');
+      await click('button[type="submit"]');
+      expect(save).not.toHaveBeenCalled();
+      expect(details.open).toBeTrue();
+      expect(document.activeElement?.id).toBe('searxng-cooldown_hours');
+      expect(details.textContent).toContain('Enter a whole number from 1 to 2,160.');
+    });
+
+    it('points to what is missing before the plugin can be turned on', async () => {
+      await load(SEARXNG_DEFAULTS);
+      await click('#searxng-enabled');
+      expect(element().querySelector('app-save-bar')?.textContent).toContain('Add the SearXNG URL or turn the plugin off to save.');
+      await click('button[type="submit"]');
+      expect(document.activeElement?.id).toBe('searxng-url');
+
+      await type('#searxng-url', 'http://searxng:8080');
+      await click('button[type="submit"]');
+      expect(document.activeElement?.id).toBe('searxng-workspace');
+      expect(save).not.toHaveBeenCalled();
+    });
+
+    it('discards edits', async () => {
+      await load(activeSettings);
+      await type('#searxng-interval_minutes', '45');
+      expect(component.hasUnsavedChanges()).toBeTrue();
+      await click('app-save-bar button[type="button"]');
+      expect(component.hasUnsavedChanges()).toBeFalse();
+      expect(element().querySelector<HTMLInputElement>('#searxng-interval_minutes')?.value).toBe('360');
+      expect(element().textContent).toContain('6 hours');
+    });
   });
 });

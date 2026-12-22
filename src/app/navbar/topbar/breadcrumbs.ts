@@ -3,10 +3,10 @@ export interface TopbarBreadcrumb {
   routerLink?: string;
 }
 
-/**
- * Breadcrumbs use the same names as the sidebar. Group labels such as Checker
- * and Admin are not pages, so they are never links.
- */
+const SETTINGS: TopbarBreadcrumb = {label: 'Settings', routerLink: '/settings'};
+const PLUGINS: TopbarBreadcrumb = {label: 'Plugins', routerLink: '/plugins'};
+
+/** Breadcrumbs use the same names as the sidebar and the settings navigation. */
 const PAGE_BREADCRUMBS: Readonly<Record<string, readonly TopbarBreadcrumb[]>> = {
   '': [{label: 'Dashboard'}],
   'dashboard': [{label: 'Dashboard'}],
@@ -14,19 +14,21 @@ const PAGE_BREADCRUMBS: Readonly<Record<string, readonly TopbarBreadcrumb[]>> = 
   'scraper': [{label: 'Scrape sources'}],
   'rotating': [{label: 'Rotating proxies'}],
   'alerts': [{label: 'Alerts'}],
-  'checker/settings': [{label: 'Checker'}, {label: 'Settings'}],
-  'checker/judges': [{label: 'Checker'}, {label: 'Judges'}],
-  'global/checker': [{label: 'Admin'}, {label: 'Global checker'}],
-  'global/scraper': [{label: 'Admin'}, {label: 'Global scraper'}],
-  'global/blacklist': [{label: 'Admin'}, {label: 'Global blacklist'}],
-  'plugins': [{label: 'Admin'}, {label: 'Plugins'}],
-  'plugins/geolite': [{label: 'Admin'}, {label: 'Plugins', routerLink: '/plugins'}, {label: 'GeoLite'}],
-  'plugins/abuseipdb': [{label: 'Admin'}, {label: 'Plugins', routerLink: '/plugins'}, {label: 'AbuseIPDB'}],
-  'plugins/ipgeolocation': [{label: 'Admin'}, {label: 'Plugins', routerLink: '/plugins'}, {label: 'IPGeolocation.io'}],
-  'plugins/searxng': [{label: 'Admin'}, {label: 'Plugins', routerLink: '/plugins'}, {label: 'SearXNG'}],
-  'workspace': [{label: 'Workspace'}],
-  'invitations': [{label: 'Workspace invitations'}],
-  'account': [{label: 'Account'}],
+  'checker/settings': [SETTINGS, {label: 'Checker'}],
+  'checker/judges': [SETTINGS, {label: 'Judges'}],
+  'global/checker': [SETTINGS, {label: 'Global checker'}],
+  'global/scraper': [SETTINGS, {label: 'Global scraper'}],
+  'global/blacklist': [SETTINGS, {label: 'Global blacklist'}],
+  'plugins': [SETTINGS, {label: 'Plugins'}],
+  'plugins/geolite': [SETTINGS, PLUGINS, {label: 'GeoLite'}],
+  'plugins/abuseipdb': [SETTINGS, PLUGINS, {label: 'AbuseIPDB'}],
+  'plugins/ipgeolocation': [SETTINGS, PLUGINS, {label: 'IPGeolocation.io'}],
+  'plugins/searxng': [SETTINGS, PLUGINS, {label: 'SearXNG'}],
+  'workspace': [SETTINGS, {label: 'Usage'}],
+  'workspace/members': [SETTINGS, {label: 'Members'}],
+  'workspace/settings': [SETTINGS, {label: 'General'}],
+  'invitations': [SETTINGS, {label: 'Invitations'}],
+  'account': [SETTINGS, {label: 'Account'}],
   'notifications': [{label: 'Releases'}],
 };
 

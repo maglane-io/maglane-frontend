@@ -1,423 +1,183 @@
-<form
-  class="admin-scraper-page"
-  [formGroup]="settingsForm"
-  (ngSubmit)="onSubmit()"
->
-  <fieldset
-    class="settings-stage"
-    [disabled]="saving() || !settingsLoaded"
-  >
-    <header class="admin-context">
-      <h1>Global scraper</h1>
-      <button
-        type="button"
-        hlmBtn
-        variant="outline"
-        class="requeue-action"
-        [disabled]="isRequeueingSources || !settingsLoaded"
-        (click)="confirmRequeueAllScrapeSources()"
-      >
-        @if (isRequeueingSources) {
-          <i class="icon icon-loader-circle icon-spin" aria-hidden="true"></i>
-        } @else {
-          <i class="icon icon-refresh-cw" aria-hidden="true"></i>
-        }
-        Requeue all sources
-      </button>
-    </header>
+<div class="settings-stage">
+  <header class="settings-context"><h1>Global scraper</h1></header>
 
-    <nav class="section-tabs" aria-label="Global scraper sections">
-      <div class="section-tablist" data-slot="tabs-list" role="tablist" aria-label="Global scraper sections">
-        <button
-          type="button"
-          role="tab"
-          class="section-tab"
-          data-slot="tabs-trigger"
-          [attr.data-state]="activeTab === 'settings' ? 'active' : 'inactive'"
-          [attr.aria-selected]="activeTab === 'settings'"
-          (click)="selectTab('settings')"
-        >
-          Settings
-        </button>
-        <button
-          type="button"
-          role="tab"
-          class="section-tab"
-          data-slot="tabs-trigger"
-          [attr.data-state]="activeTab === 'sources' ? 'active' : 'inactive'"
-          [attr.aria-selected]="activeTab === 'sources'"
-          (click)="selectTab('sources')"
-        >
-          Default sources
-          <span class="tab-count">{{ scrapeSites.length }}</span>
-        </button>
-      </div>
-    </nav>
-
-    @if (activeTab === 'settings') {
-      <section class="settings-card settings-list" aria-labelledby="engine-heading">
-        <div class="group-heading">
-          <h2 id="engine-heading">Scraper engine</h2>
-          <p class="row-desc">Concurrency, request pacing and source policy rules.</p>
-        </div>
+  <form [formGroup]="settingsForm" (ngSubmit)="onSubmit()">
+    <fieldset class="min-w-0" [disabled]="saving() || !settingsLoaded">
+      <section class="settings-card settings-list" aria-labelledby="fetching-heading">
+        <div class="group-heading"><h2 id="fetching-heading">Fetching sources</h2></div>
 
         <div class="setting-row">
           <div class="setting-row__label">
-            <h3>
-              <label [for]="dynamicThreads ? 'scraper_max_threads' : 'scraper_threads'">Concurrency</label>
-            </h3>
-            <p class="row-desc">
-              @if (dynamicThreads) {
-                Scales concurrent source requests up to this ceiling based on demand.
-              } @else {
-                Runs a fixed number of concurrent source requests.
-              }
-            </p>
+            <h3><label [for]="dynamicThreads ? 'scraper_max_threads' : 'scraper_threads'">Requests at the same time</label></h3>
+            @if (dynamicThreads) {
+              <p class="row-desc">Adapts up to this limit to keep scrapes on schedule.</p>
+            }
           </div>
           <div class="setting-row__control">
-            <div class="control-inline">
-              <div class="mode-switch" role="group" aria-label="Concurrency mode">
-                <button
-                  type="button"
-                  [class.is-active]="dynamicThreads"
-                  [attr.aria-pressed]="dynamicThreads"
-                  (click)="setDynamicThreads(true)"
-                >
-                  Dynamic
-                </button>
-                <button
-                  type="button"
-                  [class.is-active]="!dynamicThreads"
-                  [attr.aria-pressed]="!dynamicThreads"
-                  (click)="setDynamicThreads(false)"
-                >
-                  Fixed
-                </button>
-              </div>
-              <div class="input-with-unit" [class.is-invalid]="threadsInvalid">
-                @if (dynamicThreads) {
-                  <input
-                    id="scraper_max_threads"
-                    type="number"
-                    hlmInput
-                    inputmode="numeric"
-                    formControlName="scraper_max_threads"
-                    min="1"
-                    max="10000"
-                  />
-                  <span>max</span>
-                } @else {
-                  <input
-                    id="scraper_threads"
-                    type="number"
-                    hlmInput
-                    inputmode="numeric"
-                    formControlName="scraper_threads"
-                    min="1"
-                    max="10000"
-                  />
-                  <span>threads</span>
-                }
-              </div>
+            <div class="mode-switch" role="group" aria-label="How the number of requests is set">
+              <button type="button" [attr.aria-pressed]="dynamicThreads" (click)="choose('scraper_dynamic_threads', true)">Dynamic</button>
+              <button type="button" [attr.aria-pressed]="!dynamicThreads" (click)="choose('scraper_dynamic_threads', false)">Fixed</button>
             </div>
-            @if (threadsInvalid) {
-              <p class="field-error">Enter between 1 and 10,000 threads.</p>
+            <div class="input-with-unit">
+              @if (dynamicThreads) {
+                <input id="scraper_max_threads" type="number" hlmInput inputmode="numeric" formControlName="scraper_max_threads" min="1" [max]="maxThreads" />
+                <span>max</span>
+              } @else {
+                <input id="scraper_threads" type="number" hlmInput inputmode="numeric" formControlName="scraper_threads" min="1" [max]="maxThreads" />
+              }
+            </div>
+            @if (numberError(dynamicThreads ? 'scraper_max_threads' : 'scraper_threads'); as error) {
+              <p class="field-error">{{ error }}</p>
             }
           </div>
         </div>
+
+        @if (dynamicThreads) {
+          <div class="setting-row">
+            <div class="setting-row__label">
+              <h3><label for="scraper_retries">Assumed retries</label></h3>
+              <p class="row-desc">Dynamic plans with this. A scrape is never retried.</p>
+            </div>
+            <div class="setting-row__control">
+              <div class="input-with-unit">
+                <input id="scraper_retries" type="number" hlmInput inputmode="numeric" formControlName="scraper_retries" min="0" max="100" />
+              </div>
+              @if (numberError('scraper_retries'); as error) { <p class="field-error">{{ error }}</p> }
+            </div>
+          </div>
+        }
 
         <div class="setting-row">
           <div class="setting-row__label">
             <h3><label for="scraper_timeout">Timeout</label></h3>
-            <p class="row-desc">How long one source fetch attempt may take.</p>
           </div>
           <div class="setting-row__control">
-            <div class="input-with-unit" [class.is-invalid]="timeoutInvalid">
-              <input
-                id="scraper_timeout"
-                type="number"
-                hlmInput
-                inputmode="numeric"
-                formControlName="scraper_timeout"
-                min="1000"
-                max="60000"
-                step="500"
-              />
+            <div class="input-with-unit">
+              <input id="scraper_timeout" type="number" hlmInput inputmode="numeric" formControlName="scraper_timeout" min="1000" max="60000" step="500" />
               <span>ms</span>
             </div>
-            @if (timeoutInvalid) {
-              <p class="field-error">Enter between 1,000 and 60,000 ms.</p>
-            }
-          </div>
-        </div>
-
-        <div class="setting-row">
-          <div class="setting-row__label">
-            <h3><label for="scraper_retries">Retries</label></h3>
-            <p class="row-desc">Extra attempts after a source fetch fails.</p>
-          </div>
-          <div class="setting-row__control">
-            <div class="input-with-unit" [class.is-invalid]="retriesInvalid">
-              <input
-                id="scraper_retries"
-                type="number"
-                hlmInput
-                inputmode="numeric"
-                formControlName="scraper_retries"
-                min="0"
-                max="100"
-              />
-              <span>retries</span>
-            </div>
-            @if (retriesInvalid) {
-              <p class="field-error">Enter between 0 and 100 retries.</p>
-            }
+            @if (numberError('scraper_timeout'); as error) { <p class="field-error">{{ error }}</p> }
           </div>
         </div>
 
         <div class="setting-row setting-row--switch">
           <div class="setting-row__label">
             <h3 id="respect-robots-label">Respect robots.txt</h3>
-            <p class="row-desc">Read each source policy and skip paths that disallow scraping.</p>
+            <p class="row-desc">Skips paths a site does not want scraped.</p>
           </div>
-          <hlm-switch
-            inputId="respect-robots"
-            formControlName="scraper_respect_robots_txt"
-            aria-labelledby="respect-robots-label"
-          />
+          <hlm-switch inputId="respect-robots" formControlName="scraper_respect_robots_txt" aria-labelledby="respect-robots-label" />
         </div>
-
-        <p class="attempt-summary">
-          {{ dynamicThreads ? 'Adapts up to' : 'Fixed at' }}
-          <strong>{{ scraperThreadLimit.toLocaleString() }} concurrent {{ scraperThreadLimit === 1 ? 'request' : 'requests' }}</strong>.
-          Each source makes up to <strong>{{ scraperTotalAttempts }} {{ scraperTotalAttempts === 1 ? 'attempt' : 'attempts' }}</strong>
-          and waits at most <strong>{{ scraperAttemptWindow }}</strong>.
-        </p>
       </section>
 
-      <section class="settings-card settings-list" aria-labelledby="defaults-heading">
+      <section class="settings-card settings-list" aria-labelledby="allowance-heading">
         <div class="group-heading">
-          <h2 id="defaults-heading">Workspace defaults</h2>
-          <p class="row-desc">Applied to workspaces without their own allowance, and to newly created workspaces.</p>
-        </div>
-
-        <div class="setting-row">
-          <div class="setting-row__label">
-            <h3>
-              <label [attr.for]="unlimitedMonthlyScrapes ? null : 'monthly_scrapes'">Monthly scrape allowance</label>
-            </h3>
-            <p class="row-desc">
-              One scrape fetches one source for one workspace. Spread across the month with a 15-minute floor.
-            </p>
-          </div>
-          <div class="setting-row__control">
-            <div class="control-inline">
-              <div class="mode-switch" role="group" aria-label="Monthly scrape allowance mode">
-                <button
-                  type="button"
-                  [class.is-active]="!unlimitedMonthlyScrapes"
-                  [attr.aria-pressed]="!unlimitedMonthlyScrapes"
-                  (click)="setUnlimitedMonthlyScrapes(false)"
-                >
-                  Limited
-                </button>
-                <button
-                  type="button"
-                  [class.is-active]="unlimitedMonthlyScrapes"
-                  [attr.aria-pressed]="unlimitedMonthlyScrapes"
-                  (click)="setUnlimitedMonthlyScrapes(true)"
-                >
-                  No limit
-                </button>
-              </div>
-              @if (!unlimitedMonthlyScrapes) {
-                <div class="input-with-unit" [class.is-invalid]="monthlyScrapesInvalid">
-                  <input
-                    id="monthly_scrapes"
-                    type="number"
-                    hlmInput
-                    inputmode="numeric"
-                    formControlName="monthly_scrapes_per_workspace"
-                    min="1"
-                    step="100"
-                  />
-                  <span>scrapes</span>
-                </div>
-              }
-            </div>
-            @if (unlimitedMonthlyScrapes) {
-              <p class="field-hint">
-                Workspaces choose a fixed interval on their Workspace page (default every hour, minimum 15 minutes).
-              </p>
-            } @else if (monthlyScrapesInvalid) {
-              <p class="field-error">Enter at least 1 scrape per workspace per month.</p>
-            } @else if (scraperCadenceExample) {
-              <p class="field-hint">{{ scraperCadenceExample }}</p>
-            }
-          </div>
+          <h2 id="allowance-heading">Monthly allowance</h2>
         </div>
 
         <div class="setting-row setting-row--switch">
           <div class="setting-row__label">
-            <h3 id="proxy-limit-label">Limit active proxies in new workspaces</h3>
+            <h3 id="monthly-allowance-label">Limit scrapes per month</h3>
             <p class="row-desc">
-              @if (proxyLimitEnabled) {
-                Extra scraped or imported proxies are stored as paused. Existing workspace limits stay unchanged.
+              @if (unlimitedMonthlyScrapes) {
+                Workspaces without their own allowance have no limit. They scrape at the fixed interval they choose
+                on their Usage page, and every hour until they choose one.
               } @else {
-                Off. New workspaces start with unlimited active proxies.
+                Applies to every workspace without its own allowance.
               }
             </p>
           </div>
           <hlm-switch
-            inputId="proxy-limit-enabled"
-            formControlName="proxy_limit_enabled"
-            aria-labelledby="proxy-limit-label"
+            inputId="monthly-allowance-switch"
+            [checked]="!unlimitedMonthlyScrapes"
+            (checkedChange)="choose('unlimited_monthly_scrapes', !$event)"
+            aria-labelledby="monthly-allowance-label"
           />
+
+          @if (!unlimitedMonthlyScrapes) {
+            <div class="setting-row__details allowance">
+              <div class="input-with-unit">
+                <input
+                  id="monthly_scrapes"
+                  type="number"
+                  hlmInput
+                  inputmode="numeric"
+                  formControlName="monthly_scrapes_per_workspace"
+                  min="1"
+                  step="100"
+                  aria-label="Scrapes per workspace per month"
+                  aria-describedby="monthly-scrapes-hint"
+                />
+                <span>per month</span>
+              </div>
+              @if (numberError('monthly_scrapes_per_workspace'); as error) {
+                <p class="field-error" id="monthly-scrapes-hint">{{ error }}</p>
+              } @else {
+                <p id="monthly-scrapes-hint">
+                  <strong>{{ monthlyScrapes | number: '1.0-0' }} scrapes</strong> cover ten sources about every
+                  {{ monthlyScrapesInterval }}. A source is scraped every 15 minutes at most.
+                </p>
+              }
+            </div>
+          }
+        </div>
+      </section>
+
+      <section class="settings-card settings-list" aria-labelledby="new-workspaces-heading">
+        <div class="group-heading">
+          <h2 id="new-workspaces-heading">New workspaces</h2>
+        </div>
+
+        <div class="setting-row setting-row--switch">
+          <div class="setting-row__label">
+            <h3 id="proxy-limit-label">Limit active proxies</h3>
+            <p class="row-desc">Proxies above the limit are stored as paused.</p>
+          </div>
+          <hlm-switch inputId="proxy-limit-enabled" formControlName="proxy_limit_enabled" aria-labelledby="proxy-limit-label" />
 
           @if (proxyLimitEnabled) {
-            <div class="limit-sentence">
-              <label for="proxy_limit_max_per_user">Cap new workspaces at</label>
-              <input
-                id="proxy_limit_max_per_user"
-                class="limit-sentence__count"
-                [class.is-invalid]="proxyLimitMaxInvalid"
-                type="number"
-                hlmInput
-                inputmode="numeric"
-                formControlName="proxy_limit_max_per_user"
-                min="0"
-                max="1000000"
-                step="50"
-              />
-              <span>active proxies</span>
-              <span class="limit-sentence__sep" aria-hidden="true"></span>
-              <label class="limit-sentence__check" for="proxy-limit-exclude-admins">
-                <hlm-checkbox
-                  formControlName="proxy_limit_exclude_admins"
-                  inputId="proxy-limit-exclude-admins"
-                />
-                <span>Exclude administrators</span>
+            <div class="setting-row__details proxy-limit">
+              <label for="proxy_limit_max_per_user">Active proxies</label>
+              <input id="proxy_limit_max_per_user" type="number" hlmInput inputmode="numeric" formControlName="proxy_limit_max_per_user" min="0" max="1000000" step="50" />
+              <label class="proxy-limit__exclude" for="proxy-limit-exclude-admins">
+                <hlm-checkbox formControlName="proxy_limit_exclude_admins" inputId="proxy-limit-exclude-admins" />
+                Not for administrators
               </label>
+              @if (numberError('proxy_limit_max_per_user'); as error) { <p class="field-error">{{ error }}</p> }
             </div>
-            @if (proxyLimitMaxInvalid) {
-              <p class="field-error limit-sentence__error">Enter between 0 and 1,000,000 active proxies.</p>
-            }
           }
         </div>
+
+        <div class="setting-row default-sources">
+          <div class="setting-row__label"><h3>Default sources</h3></div>
+        </div>
+        <app-entry-list
+          idPrefix="scrape-site"
+          noun="source"
+          placeholder="https://example.com/proxies.txt"
+          [emptyText]="settingsLoaded ? 'No default sources.' : ''"
+          [entries]="scrapeSites"
+          [problems]="sourceProblems"
+        />
       </section>
-    } @else {
-      <section class="settings-card settings-list" aria-labelledby="sources-heading">
-        <header class="list-card-head">
-          <div>
-            <h2 id="sources-heading">Default scrape sources</h2>
-            <p class="row-desc">Every new account starts with these proxy source URLs.</p>
-          </div>
-          <span class="entry-total">{{ scrapeSites.length }} {{ scrapeSites.length === 1 ? 'source' : 'sources' }}</span>
-        </header>
+    </fieldset>
 
-        <div class="list-label">
-          @if (sourceIssues.count) {
-            <span class="entry-error">{{ sourceIssues.count }} {{ sourceIssues.count === 1 ? 'problem' : 'problems' }}</span>
-          }
-        </div>
+    <app-save-bar [dirty]="hasUnsavedChanges()" [invalid]="hasProblems" [saving]="saving()" (discard)="discardChanges()" />
+  </form>
 
-        @if (scrapeSites.length) {
-          <ul class="entry-list" formArrayName="scrape_sites" [appVisibleRows]="9.5">
-            @for (site of scrapeSites.controls; track site; let i = $index) {
-              <li class="entry" [class.has-error]="sourceIssues.entries[i]">
-                <input
-                  id="scrape-site-{{ i }}"
-                  type="url"
-                  class="entry-input"
-                  [formControlName]="i"
-                  spellcheck="false"
-                  autocomplete="off"
-                  [attr.aria-label]="'Default scrape source ' + (i + 1)"
-                  [attr.aria-invalid]="!!sourceIssues.entries[i]"
-                  [attr.aria-describedby]="sourceIssues.entries[i] ? 'scrape-site-error-' + i : null"
-                />
-                <button
-                  type="button"
-                  class="remove-entry"
-                  (click)="removeScrapeSite(i)"
-                  [attr.aria-label]="'Remove source ' + (i + 1)"
-                ><i class="icon icon-x" aria-hidden="true"></i></button>
-                @if (sourceIssues.entries[i]; as problem) {
-                  <span class="entry-error" id="scrape-site-error-{{ i }}">{{ problem }}</span>
-                }
-              </li>
-            }
-          </ul>
-        } @else {
-          <p class="entry-empty">No default scrape sources. New accounts start with an empty source list.</p>
-        }
-
-        <div class="add-entry">
-          <input
-            type="url"
-            class="add-entry__input"
-            [formControl]="newSource"
-            placeholder="https://example.com/proxies.txt"
-            spellcheck="false"
-            autocomplete="off"
-            aria-label="New default scrape source URL"
-            (keydown.enter)="$event.preventDefault(); addScrapeSite()"
-          />
-          <button type="button" hlmBtn variant="outline" (click)="addScrapeSite()">Add source</button>
-        </div>
-
-        <div class="list-notes">
-          <p>URLs stay exactly as entered. Query parameters such as <code>?protocols=http,https</code> are preserved.</p>
-        </div>
-      </section>
-    }
-
-    <footer class="save-dock">
-      <div class="save-state" aria-live="polite">
-        <span
-          class="save-state__dot"
-          [class.is-dirty]="settingsForm.dirty"
-          [class.has-problems]="hasProblems && (settingsForm.dirty || sourceIssues.count > 0)"
-          aria-hidden="true"
-        ></span>
-        <p>
-          @if (!settingsLoaded) {
-            Loading global scraper settings...
-          } @else if (hasProblems && (settingsForm.dirty || sourceIssues.count > 0)) {
-            {{ validationSummary }}
-          } @else if (settingsForm.dirty) {
-            {{ unsavedSummary }}
-          } @else {
-            All changes saved
-          }
-        </p>
+  <section class="settings-card settings-list maintenance" aria-labelledby="maintenance-heading">
+    <div class="group-heading"><h2 id="maintenance-heading">Maintenance</h2></div>
+    <div class="setting-row">
+      <div class="setting-row__label">
+        <h3>Scrape queue</h3>
+        <p class="row-desc">Gives every queued source a new scrape time. Runs right away with the saved settings.</p>
       </div>
-
-      <div class="save-dock__actions">
-        @if (settingsForm.dirty) {
-          <button
-            type="button"
-            hlmBtn
-            variant="ghost"
-            class="discard-button"
-            [disabled]="saving()"
-            (click)="discardChanges()"
-          >
-            Discard
-          </button>
-        }
-        <button
-          type="submit"
-          hlmBtn
-          variant="default"
-          class="save-settings-button"
-          [disabled]="!canSave"
-        >
-          Save global settings
+      <div class="setting-row__control">
+        <button type="button" hlmBtn variant="outline" [disabled]="requeueing() || !settingsLoaded" (click)="confirmRequeueAllScrapeSources()">
+          {{ requeueing() ? 'Requeueing…' : 'Requeue all sources' }}
         </button>
       </div>
-    </footer>
-  </fieldset>
-</form>
+    </div>
+  </section>
+</div>
 
 <app-confirm-dialog />

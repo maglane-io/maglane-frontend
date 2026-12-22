@@ -1,0 +1,19 @@
+@mixin plugin-logo {
+  .plugin-logo {
+    display: inline-flex;
+    width: 32px;
+    height: 32px;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--ui-radius-sm);
+    // The provider logos are made for a light background.
+    background: #fafafa;
+
+    img {
+      width: 20px;
+      height: 20px;
+      object-fit: contain;
+    }
+  }
+}

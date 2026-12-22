@@ -14,7 +14,7 @@ import { SelectComponent } from './select.component';
       optionLabel="label"
       optionValue="value"
       [multiple]="multiple"
-      [filter]="multiple"
+      [filter]="filter ?? multiple"
       [showClear]="multiple"
     />
   `,
@@ -22,6 +22,7 @@ import { SelectComponent } from './select.component';
 class SelectHost {
   control = new FormControl<any>(0);
   multiple = false;
+  filter?: boolean;
   options = [
     { label: 'Any', value: null },
     { label: 'Zero', value: 0 },
@@ -88,6 +89,52 @@ describe('Spartan select form integration', () => {
     clear.click();
     await fixture.whenStable();
     expect(fixture.componentInstance.control.value).toEqual([]);
+  });
+  it('moves through and picks options from the search field without losing its place', async () => {
+    const fixture = await setup(true);
+    fixture.nativeElement.querySelector('button').click();
+    await fixture.whenStable();
+    const search = document.querySelector<HTMLInputElement>('input[type="search"]')!;
+    const press = async (key: string) => {
+      search.dispatchEvent(new KeyboardEvent('keydown', { key, keyCode: { ArrowDown: 40, ArrowUp: 38 }[key], bubbles: true, cancelable: true }));
+      await fixture.whenStable();
+    };
+    const active = () => document.querySelector('[data-highlighted]')?.textContent?.trim();
+    expect(document.activeElement).toBe(search);
+    // It starts at the option that is already selected.
+    expect(active()).toBe('TCP');
+    await press('ArrowUp');
+    expect(active()).toBe('Zero');
+    await press('Enter');
+    expect(fixture.componentInstance.control.value).toEqual(['tcp', 0]);
+    expect(active()).toBe('Zero');
+
+    search.value = 'udp';
+    search.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+    expect(active()).toBe('UDP');
+    search.value = 'nothing';
+    search.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+    await press('Enter');
+    expect(fixture.componentInstance.control.value).toEqual(['tcp', 0]);
+  });
+  it('leaves the focus on a dropdown without a search field and offers to clear only a selection', async () => {
+    const fixture = await setup(true);
+    fixture.componentInstance.filter = false;
+    fixture.componentInstance.control.setValue([]);
+    fixture.changeDetectorRef.markForCheck();
+    await fixture.whenStable();
+    const trigger = fixture.nativeElement.querySelector('button') as HTMLButtonElement;
+    trigger.focus();
+    trigger.click();
+    await fixture.whenStable();
+    const clear = [...document.querySelectorAll<HTMLButtonElement>('button')].find((el) => el.textContent?.trim() === 'Clear selection')!;
+    expect(clear.disabled).toBeTrue();
+    expect(document.activeElement).toBe(trigger);
+    option('UDP').click();
+    await fixture.whenStable();
+    expect(clear.disabled).toBeFalse();
   });
   it('reflects disabled state from the parent form', async () => {
     const fixture = await setup();

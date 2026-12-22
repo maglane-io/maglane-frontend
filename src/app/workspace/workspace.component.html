@@ -1,368 +1,203 @@
-<main class="workspace-page">
-  @if (workspaceError()) {
-    <section class="page-error" role="alert">
-      <span class="error-icon"
-        ><i class="icon icon-triangle-alert" aria-hidden="true"></i
-      ></span>
-      <div>
-        <strong>Workspace could not be loaded</strong
-        ><span>{{ workspaceError() }}</span>
-      </div>
-      <button
-        type="button"
-        class="button button--quiet"
-        (click)="loadWorkspace(true)"
-      >
-        Try again
-      </button>
-    </section>
-  } @else if (workspaces.loading() && !workspaces.current()) {
-    <div
-      class="workspace-stage workspace-skeleton"
-      aria-label="Loading workspace"
-    >
-      <div class="skeleton-heading">
-        <hlm-skeleton [style.width]="'14rem'" [style.height]="'1.9rem'" />
-      </div>
-      <div class="workspace-grid">
-        @for (_ of [1, 2, 3, 4]; track $index) {
-          <section class="workspace-card skeleton-section">
-            <hlm-skeleton [style.width]="'9rem'" [style.height]="'1rem'" />
-            <hlm-skeleton [style.width]="'100%'" [style.height]="'8rem'" />
-          </section>
-        }
-      </div>
+<section class="settings-stage">
+  <header class="settings-context">
+    <div>
+      <h1>{{ title() }}</h1>
+      @if (workspaces.current(); as workspace) {
+        <p>
+          {{ workspace.name }}
+          @if (section() === "members" && members().length > 0) {
+            · {{ members().length }} {{ members().length === 1 ? "member" : "members" }}
+          }
+        </p>
+      }
     </div>
-  } @else if (workspaces.current(); as workspace) {
-    <div class="workspace-stage">
-      <header class="workspace-context">
-        <div class="workspace-context__identity">
-          <span class="workspace-mark" aria-hidden="true">{{
-            workspace.name.slice(0, 1).toUpperCase()
-          }}</span>
-          <div>
-            <h1>{{ workspace.name }}</h1>
-            <ul class="workspace-meta" aria-label="Workspace details">
-              <li><i class="icon icon-sparkles" aria-hidden="true"></i>{{ workspace.subscription.plan_code | titlecase }} plan</li>
-              <li>
-                <i class="icon" [class.icon-user]="workspace.personal" [class.icon-users]="!workspace.personal" aria-hidden="true"></i>{{ workspace.personal ? "Personal" : "Shared" }}
-              </li>
-              <li><i class="icon icon-shield" aria-hidden="true"></i>{{ workspace.role | titlecase }}</li>
-            </ul>
-          </div>
-        </div>
-        @if (workspaces.canOperate() || isInstanceAdmin || workspaces.canAdminister()) {
-          <div class="workspace-context__actions">
-            @if (workspaces.canOperate() || isInstanceAdmin) {
-              <button type="button" class="button button--quiet" (click)="openSchedule()">
-                <i class="icon icon-clock" aria-hidden="true"></i>Schedule
-              </button>
-            }
-            @if (workspaces.canAdminister()) {
-              <button type="button" class="button button--primary" (click)="startInvite()">
-                <i class="icon icon-plus" aria-hidden="true"></i>Invite member
-              </button>
-            }
-          </div>
+    @if (section() === "members" && workspaces.current() && !workspaceError()) {
+      <div class="members-actions">
+        <label class="search-field">
+          <i class="icon icon-search" aria-hidden="true"></i>
+          <span class="sr-only">Search members and invitations</span>
+          <input hlmInput type="search" placeholder="Search by email" [ngModel]="memberSearch()" (ngModelChange)="memberSearch.set($event)" />
+        </label>
+        @if (workspaces.canAdminister()) {
+          <button hlmBtn type="button" class="create-button" (click)="startInvite()">
+            <i class="icon icon-plus" aria-hidden="true"></i>Invite member
+          </button>
         }
-      </header>
+      </div>
+    }
+  </header>
 
-      <hlm-tabs class="settings-section-tabs workspace-tabs" [tab]="'workspace-' + activeSection()"
-        (tabActivated)="selectSection($event)">
-        <hlm-tabs-list aria-label="Workspace sections">
-          @for (section of sections; track section.id) {
-            <button type="button" [hlmTabsTrigger]="'workspace-' + section.id">
-              <i [class]="'icon ' + section.icon" aria-hidden="true"></i>{{ section.label }}
-              @if (section.id === 'members' && !loadingMembers() && !membersError()) {
-                <span class="tab-member-count">{{ members().length }}</span>
-              }
-            </button>
-          }
-        </hlm-tabs-list>
-        <div class="workspace-tab-panels">
-      <section hlmTabsContent="workspace-overview" class="workspace-panel workspace-overview">
-        <div class="workspace-card workspace-strip">
-          @for (meter of allowanceMeters(); track meter.id) {
-            <div class="strip-cell">
-              <span class="strip-label"><span class="series-dot" [style.background]="meter.color" aria-hidden="true"></span>{{ meter.label }}</span>
-              <span class="strip-value">
-                <strong class="metric-value">{{ compactNumber(meter.used) }}</strong>
-                @if (meter.unlimited) {
-                  <span>this month</span>
-                } @else {
-                  <span>/ {{ compactNumber(meter.monthly) }}</span>
-                }
-              </span>
-              @if (!meter.unlimited) {
-                <div
-                  class="strip-bar"
-                  role="progressbar"
-                  [attr.aria-label]="meter.label + ' used this month'"
-                  aria-valuemin="0"
-                  aria-valuemax="100"
-                  [attr.aria-valuenow]="meter.percent"
-                >
-                  <span [style.width.%]="meter.percent" [style.background]="meter.color"></span>
-                </div>
-              }
-              <span class="strip-note" [class.strip-note--warn]="meter.outlookTone === 'warn' || meter.outlookTone === 'stopped' || meter.needsInterval">
-                @switch (meter.outlookTone) {
-                  @case ('stopped') { {{ meter.outlook }} }
-                  @case ('warn') { {{ meter.schedule }} · {{ meter.outlook }} }
-                  @default { {{ meter.schedule }} }
-                }
-              </span>
+  @if (workspaceError()) {
+    <app-page-load-error title="Workspace could not be loaded" [message]="workspaceError()!" (retry)="loadWorkspace(true)" />
+  } @else if (workspaces.current(); as workspace) {
+    @switch (section()) {
+      @case ("usage") {
+        <section class="settings-card settings-list allowance-card" aria-labelledby="allowance-title">
+          <div class="card-head">
+            <div>
+              <h2 id="allowance-title">Allowance</h2>
+              <p class="row-desc">
+                Checks and scrapes reset {{ periodDaysLeft() === 0 ? "today" : periodDaysLeft() === 1 ? "tomorrow" : "in " + periodDaysLeft() + " days" }},
+                on {{ workspace.allowances.period_end | date: "mediumDate" }}.
+              </p>
             </div>
-          }
-          <div class="strip-cell">
-            <span class="strip-label">Billing period</span>
-            <span class="strip-value"><strong class="metric-value">{{ periodDaysLeft() }}</strong><span>{{ periodDaysLeft() === 1 ? "day" : "days" }} left</span></span>
-            <div class="strip-bar" role="progressbar" aria-label="Billing period elapsed" aria-valuemin="0" aria-valuemax="100" [attr.aria-valuenow]="periodElapsedPercent()">
-              <span class="strip-bar__period" [style.width.%]="periodElapsedPercent()"></span>
-            </div>
-            <span class="strip-note">Usage resets {{ workspace.allowances.period_end | date: "mediumDate" }}</span>
+            @if (canAdjustSchedule()) {
+              <button hlmBtn type="button" variant="outline" class="schedule-button" (click)="openSchedule()">Adjust schedule</button>
+            }
           </div>
-          <div class="strip-cell">
-            <span class="strip-label">Members</span>
-            <span class="strip-value">
-              @if (loadingMembers()) {
-                <strong class="metric-value">…</strong>
-              } @else {
-                <strong class="metric-value">{{ members().length }}</strong>
-                @if (workspaces.canAdminister() && invitations().length > 0) {
-                  <span>+ {{ invitations().length }} pending</span>
+          <div class="meters">
+            @for (meter of allowanceMeters(); track meter.id) {
+              <div class="meter">
+                <h3><span class="series-dot" [style.background]="meter.color" aria-hidden="true"></span>{{ meter.label }}</h3>
+                <p class="meter__value" [title]="(meter.used | number) + (meter.unlimited ? '' : ' of ' + (meter.monthly | number))">
+                  <strong>{{ compactNumber(meter.used) }}</strong>
+                  <span>{{ meter.unlimited ? "this month, no limit" : "of " + compactNumber(meter.monthly) }}</span>
+                  @if (!meter.unlimited) {
+                    <span class="meter__percent">{{ meter.percent }}%</span>
+                  }
+                </p>
+                @if (!meter.unlimited) {
+                  <div
+                    class="meter__bar"
+                    role="progressbar"
+                    [attr.aria-label]="meter.label + ' used this month'"
+                    aria-valuemin="0"
+                    aria-valuemax="100"
+                    [attr.aria-valuenow]="meter.percent"
+                    [attr.aria-valuetext]="(meter.used | number) + ' of ' + (meter.monthly | number)"
+                  >
+                    <span [style.width.%]="meter.percent" [style.background]="meter.color"></span>
+                  </div>
                 }
-              }
-            </span>
-            <button type="button" class="strip-link" (click)="activeSection.set('members')">
-              Manage members<i class="icon icon-arrow-right" aria-hidden="true"></i>
-            </button>
-          </div>
-        </div>
-
-        <div class="overview-split">
-          <section class="workspace-card forecast-card" aria-labelledby="forecast-title">
-            <div class="card-row">
-              <div>
-                <h2 id="forecast-title">Allowance used</h2>
-                <p>Share of each monthly allowance, so both fit on one scale.</p>
+                <p class="meter__note">{{ meter.schedule }}</p>
+                @if (meter.outlook && !meter.unlimited) {
+                  <p class="meter__note" [class.is-warn]="meter.outlookTone === 'warn'" [class.is-bad]="meter.outlookTone === 'stopped'">
+                    @if (meter.outlookTone !== "ok") {
+                      <i class="icon icon-circle-alert" aria-hidden="true"></i>
+                    }
+                    {{ meter.outlook }}
+                  </p>
+                }
               </div>
-              @if (workspaces.canOperate() || isInstanceAdmin) {
-                <button type="button" class="button button--quiet" (click)="openSchedule()">Adjust schedule</button>
-              }
-            </div>
-            @if (forecast(); as forecast) {
-              @if (forecast.series.length > 0) {
+            }
+            @if (routeUse(); as routes) {
+              <div class="meter meter--routes">
+                <h3>Active proxies</h3>
+                <p class="meter__value">
+                  <strong>{{ routes.active | number }}</strong>
+                  @if (routes.limit === null) {
+                    <span>no limit</span>
+                  } @else {
+                    <span>of {{ routes.limit | number }}</span>
+                    <span class="meter__percent">{{ routes.percent }}%</span>
+                  }
+                </p>
+                @if (routes.limit !== null) {
+                  <div
+                    class="meter__bar"
+                    role="progressbar"
+                    aria-label="Active proxy limit used"
+                    aria-valuemin="0"
+                    aria-valuemax="100"
+                    [attr.aria-valuenow]="routes.percent"
+                    [attr.aria-valuetext]="(routes.active | number) + ' of ' + (routes.limit | number)"
+                  >
+                    <span [class.is-warn]="routes.percent >= 80" [class.is-bad]="routes.percent >= 100" [style.width.%]="routes.percent"></span>
+                  </div>
+                  <p class="meter__note">{{ routes.available | number }} available</p>
+                }
+                @if (routes.paused > 0) {
+                  <p class="meter__note">{{ routes.paused | number }} paused or archived, not counted</p>
+                }
+              </div>
+            }
+          </div>
+          @for (meter of allowanceMeters(); track meter.id) {
+            @if (meter.needsInterval) {
+              <p class="card-warning" role="status"><i class="icon icon-circle-alert" aria-hidden="true"></i>{{ meter.cadence }}</p>
+            }
+          }
+          @if (routeWarning(); as warning) {
+            <p class="card-warning" [class.is-bad]="routeUse()!.percent >= 100"><i class="icon icon-circle-alert" aria-hidden="true"></i>{{ warning }}</p>
+          }
+        </section>
+
+        @if (forecast(); as forecast) {
+          @if (forecast.series.length > 0) {
+            <section class="settings-card settings-list forecast-card" aria-labelledby="forecast-title">
+              <div class="card-head">
+                <div>
+                  <h2 id="forecast-title">Forecast</h2>
+                  @if (!forecastHasData()) {
+                    <p class="row-desc">Appears here once checks or scrapes use the allowance.</p>
+                  }
+                </div>
+                @if (forecastHasData()) {
+                  <div class="forecast-legend">
+                    <span><i aria-hidden="true"></i>Used so far</span>
+                    <span><i class="is-projected" aria-hidden="true"></i>Projected at the current schedule</span>
+                  </div>
+                }
+              </div>
+              @if (forecastHasData()) {
                 <app-allowance-forecast-chart
                   [series]="forecast.series"
                   [periodStart]="forecast.start"
                   [periodEnd]="forecast.end"
                   [now]="forecast.now"
                 />
-                <div class="forecast-legend">
-                  <span><svg width="18" height="4" aria-hidden="true"><line x1="0" y1="2" x2="18" y2="2" stroke="currentColor" stroke-width="2" /></svg>Used so far</span>
-                  <span><svg width="18" height="4" aria-hidden="true"><line x1="0" y1="2" x2="18" y2="2" stroke="currentColor" stroke-width="2" stroke-dasharray="4 3" /></svg>Projected at the current schedule</span>
-                  <span><svg width="18" height="4" aria-hidden="true"><line x1="0" y1="2" x2="18" y2="2" stroke="currentColor" stroke-width="1.5" opacity=".6" /></svg>100% of allowance</span>
-                </div>
-              } @else {
-                <p class="forecast-empty">
-                  <i class="icon icon-info" aria-hidden="true"></i>This workspace has no monthly limits, so there is nothing to forecast.
-                  Checks and scrapes run at the intervals you choose.
-                </p>
               }
-            }
-            @for (meter of allowanceMeters(); track meter.id) {
-              @if (meter.needsInterval) {
-                <p class="allowance-warning" role="status">
-                  <i class="icon icon-circle-alert" aria-hidden="true"></i>{{ meter.cadence }}
-                </p>
-              }
-            }
-            <details class="forecast-table">
-              <summary>Show as table</summary>
-              <div class="forecast-table__scroll">
-                <table>
-                  <thead>
-                    <tr><th scope="col">Metric</th><th scope="col" class="numeric">Used</th><th scope="col" class="numeric">Allowance</th><th scope="col" class="numeric">Used so far</th><th scope="col">Schedule</th><th scope="col">End of month</th></tr>
-                  </thead>
-                  <tbody>
-                    @for (meter of allowanceMeters(); track meter.id) {
-                      <tr>
-                        <th scope="row"><span class="series-dot" [style.background]="meter.color" aria-hidden="true"></span>{{ meter.label }}</th>
-                        <td class="numeric metric-value">{{ meter.used | number }}</td>
-                        <td class="numeric metric-value">{{ meter.unlimited ? "No limit" : (meter.monthly | number) }}{{ meter.inherits ? " (instance default)" : "" }}</td>
-                        <td class="numeric metric-value">{{ meter.unlimited ? "–" : meter.percent + "%" }}</td>
-                        <td>{{ meter.schedule }}</td>
-                        <td>{{ meter.outlook }}</td>
-                      </tr>
-                    }
-                  </tbody>
-                </table>
-              </div>
-            </details>
-          </section>
+            </section>
+          }
+        }
 
-          <section class="workspace-card plan-card" aria-labelledby="plan-title">
-            <div class="card-row">
-              <h2 id="plan-title">Plan</h2>
-              <span class="status-chip">{{ workspace.subscription.status | titlecase }}</span>
-            </div>
-            <div class="plan-summary">
-              <strong>{{ workspace.subscription.plan_code | titlecase }}</strong>
-              @if (workspace.subscription.current_period_end) {
-                <span>{{ workspace.subscription.cancel_at_period_end ? "Ends" : "Renews" }} {{ workspace.subscription.current_period_end | date: "mediumDate" }}</span>
-              }
-            </div>
-            <dl class="plan-facts">
-              @if (workspace.capacity.activation_limit === null) {
-                <div><dt>Active route limit</dt><dd>No limit</dd></div>
-              } @else {
-                <div class="plan-limit">
-                  <div class="plan-limit__head"><dt>Route limit</dt><dd class="metric-value">{{ workspace.capacity.activation_limit | number }}</dd></div>
-                  @if (workspace.capacity.included_routes + workspace.capacity.additional_routes > 0) {
-                    <div class="plan-limit__bar" aria-hidden="true">
-                      <span class="plan-limit__included" [style.flex-grow]="workspace.capacity.included_routes"></span>
-                      @if (workspace.capacity.additional_routes > 0) {
-                        <span class="plan-limit__additional" [style.flex-grow]="workspace.capacity.additional_routes"></span>
-                      }
-                    </div>
-                    <div class="plan-limit__labels">
-                      <span>{{ workspace.capacity.included_routes | number }} included</span>
-                      @if (workspace.capacity.additional_routes > 0) {
-                        <span>+ {{ workspace.capacity.additional_routes | number }} additional</span>
-                      }
-                    </div>
-                  }
-                </div>
-              }
-              @if (workspace.subscription.included_operators > 0) {
-                <div><dt>Included operators</dt><dd class="metric-value">{{ workspace.subscription.included_operators | number }}</dd></div>
-              }
-              <div class="plan-facts__divider" aria-hidden="true"></div>
-              <div><dt>Overage policy</dt><dd>{{ workspace.capacity.overage_mode | titlecase }}</dd></div>
-              @if (workspace.capacity.overage_routes > 0) {
-                <div><dt>Overage routes</dt><dd class="metric-value">{{ workspace.capacity.overage_routes | number }}</dd></div>
-              }
-              <div>
-                <dt>Statistics retention</dt>
-                <dd>{{ workspace.subscription.statistics_retention_days ? workspace.subscription.statistics_retention_days + " days" : "Instance default" }}</dd>
-              </div>
-              <div>
-                <dt>Min. check interval</dt>
-                <dd>{{ workspace.subscription.minimum_check_interval_seconds ? workspace.subscription.minimum_check_interval_seconds + " seconds" : "Instance default" }}</dd>
-              </div>
-              <div>
-                <dt>Billing period</dt>
-                <dd>
-                  @if (workspace.subscription.current_period_start && workspace.subscription.current_period_end) {
-                    {{ workspace.subscription.current_period_start | date: "MMM d" }} – {{ workspace.subscription.current_period_end | date: "MMM d" }}
-                  } @else {
-                    Not set
-                  }
-                </dd>
-              </div>
-              <div><dt>Cancellation</dt><dd>{{ workspace.subscription.cancel_at_period_end ? "At period end" : "Not scheduled" }}</dd></div>
-            </dl>
-          </section>
-        </div>
-
-        <section class="workspace-card routes-card" aria-labelledby="routes-title">
-          <div class="card-row">
-            <div class="routes-card__title">
-              <h2 id="routes-title">Routes</h2>
-              @if (workspace.capacity.activation_limit !== null) {
-                <span class="status-chip" [class.status-chip--warn]="capacityPercent() >= 80 && capacityPercent() < 100" [class.status-chip--bad]="capacityPercent() >= 100">
-                  {{ capacityPercent() }}% of limit
-                </span>
-              }
-            </div>
-            <span class="routes-card__total">{{ workspace.capacity.stored_routes | number }} stored · paused routes don't use capacity</span>
+        <section class="settings-card settings-list plan-card" aria-labelledby="plan-title">
+          <div class="card-head">
+            <h2 id="plan-title">{{ workspace.subscription.plan_code | titlecase }} plan</h2>
           </div>
-          @if (routeBar(); as bar) {
-            <div class="route-bar">
-              <div
-                class="route-bar__track"
-                role="img"
-                [attr.aria-label]="(bar.active | number) + ' active, ' + (bar.available | number) + ' available up to the limit of ' + (workspace.capacity.activation_limit | number) + ', ' + (bar.paused | number) + ' paused or archived'"
-              >
-                @if (bar.active > 0) {
-                  <span class="route-bar__active" [class.route-bar__active--warn]="capacityPercent() >= 80" [style.width.%]="bar.activeWidth"></span>
-                }
-                @if (bar.available > 0) {
-                  <span class="route-bar__available" [style.width.%]="bar.availableWidth"></span>
-                }
-                @if (bar.paused > 0) {
-                  <span class="route-bar__paused" [style.width.%]="bar.pausedWidth"></span>
-                }
-              </div>
-              <span class="route-bar__limit" [style.left.%]="bar.limitAt" aria-hidden="true"></span>
-              <span class="route-bar__limit-label" [style.left.%]="bar.limitAt" aria-hidden="true">Limit {{ workspace.capacity.activation_limit | number }}</span>
+          <dl class="plan-facts">
+            <div><dt>Status</dt><dd>{{ workspace.subscription.status.replace("_", " ") | titlecase }}</dd></div>
+            @if (billingPeriod(); as period) {
+              <div><dt>Billing period</dt><dd>{{ period }}</dd></div>
+            }
+            @if (workspace.capacity.included_routes > 0) {
+              <div><dt>Included proxies</dt><dd>{{ workspace.capacity.included_routes | number }}</dd></div>
+            }
+            @if (workspace.capacity.additional_routes > 0) {
+              <div><dt>Additional proxies</dt><dd>{{ workspace.capacity.additional_routes | number }}</dd></div>
+            }
+            @if (workspace.capacity.overage_routes > 0) {
+              <div><dt>Overage proxies</dt><dd>{{ workspace.capacity.overage_routes | number }}</dd></div>
+            }
+            <div><dt>Overage policy</dt><dd>{{ workspace.capacity.overage_mode | titlecase }}</dd></div>
+            @if (workspace.subscription.included_operators > 0) {
+              <div><dt>Included operators</dt><dd>{{ workspace.subscription.included_operators | number }}</dd></div>
+            }
+            <div>
+              <dt>Statistics kept for</dt>
+              <dd>{{ workspace.subscription.statistics_retention_days ? workspace.subscription.statistics_retention_days + " days" : "Instance default" }}</dd>
             </div>
-            <dl class="route-legend">
-              <div><dt><span class="route-swatch route-swatch--active" [class.route-swatch--warn]="capacityPercent() >= 80"></span>Active</dt><dd class="metric-value">{{ bar.active | number }}</dd></div>
-              <div><dt><span class="route-swatch route-swatch--available"></span>Available</dt><dd class="metric-value">{{ bar.available | number }}</dd></div>
-              <div><dt><span class="route-swatch route-swatch--paused"></span>Paused or archived</dt><dd class="metric-value">{{ bar.paused | number }}</dd></div>
-            </dl>
-          } @else {
-            <dl class="route-legend">
-              <div><dt><span class="route-swatch route-swatch--active"></span>Active</dt><dd class="metric-value">{{ workspace.capacity.active_routes | number }}</dd></div>
-              <div><dt><span class="route-swatch route-swatch--paused"></span>Paused or archived</dt><dd class="metric-value">{{ overflowStoredRoutes() | number }}</dd></div>
-              <div><dt>Active route limit</dt><dd>No limit</dd></div>
-            </dl>
-          }
-          @if (capacityMessage(); as message) {
-            <p class="capacity-warning" [class.capacity-warning--critical]="capacityPercent() >= 100">
-              <i class="icon icon-circle-alert" aria-hidden="true"></i>{{ message }}
-            </p>
-          }
+            <div>
+              <dt>Shortest check interval</dt>
+              <dd>{{ formatInterval(workspace.allowances.minimum_check_interval_seconds) }}</dd>
+            </div>
+          </dl>
         </section>
-      </section>
-      <section hlmTabsContent="workspace-members" class="workspace-panel workspace-members">
-        <div class="members-toolbar">
-          <label class="search-field"
-            ><i class="icon icon-search" aria-hidden="true"></i><span class="sr-only">Search members and invitations</span
-            ><input type="search" placeholder="Search by email" [ngModel]="memberSearch()" (ngModelChange)="memberSearch.set($event)"
-          /></label>
-          <span class="members-count">
-            {{ members().length }} {{ members().length === 1 ? "member" : "members" }}
-            @if (workspaces.canAdminister() && invitations().length > 0) {
-              · {{ invitations().length }} pending
-            }
-          </span>
-        </div>
+      }
 
-        <div class="workspace-card people-card">
-          <div class="group-head">
-            <h2>Members</h2>
-            @if (workspaces.canAdminister()) {
-              <span class="group-hint">Select someone to change their access.</span>
-            }
-          </div>
+      @case ("members") {
+        <section class="settings-card settings-list people-card member-card" aria-label="Members">
           @if (membersError()) {
-            <div class="inline-error" role="alert">
-              <span class="error-icon"><i class="icon icon-triangle-alert" aria-hidden="true"></i></span>
-              <div><strong>Members could not be loaded</strong><span>{{ membersError() }}</span></div>
-              <button type="button" class="button button--quiet" (click)="loadMembers()">Try again</button>
-            </div>
+            <ng-container [ngTemplateOutlet]="listError" [ngTemplateOutletContext]="{title: 'Members could not be loaded', message: membersError(), retry: retryMembers}" />
           } @else if (loadingMembers()) {
-            <div class="people-list" aria-label="Loading members">
-              @for (_ of [1, 2, 3]; track $index) {
-                <div class="people-row">
-                  <span class="people-row__identity">
-                    <hlm-skeleton [style.width]="'2.25rem'" [style.height]="'2.25rem'" [style.border-radius]="'50%'" />
-                    <span class="people-row__text"><hlm-skeleton [style.width]="'12rem'" [style.height]="'.85rem'" /></span>
-                  </span>
-                  <hlm-skeleton [style.width]="'4.5rem'" [style.height]="'.8rem'" />
-                </div>
-              }
-            </div>
+            <ng-container [ngTemplateOutlet]="listSkeleton" [ngTemplateOutletContext]="{label: 'Loading members'}" />
           } @else {
-            <div class="people-list member-list" [appVisibleRows]="9.5">
+            <div class="people-list" [appVisibleRows]="9.5">
               @for (member of filteredMembers(); track member.user_id) {
-                @if (canManageMember(member)) {
+                @if (canEditMember(member)) {
                   <button type="button" class="people-row people-row--action" [attr.aria-label]="'Change access for ' + member.email" (click)="openMemberPanel(member)">
                     <ng-container [ngTemplateOutlet]="memberRow" [ngTemplateOutletContext]="{$implicit: member}" />
-                    <i class="icon icon-chevron-right people-row__chevron" aria-hidden="true"></i>
+                    <i class="icon icon-chevron-right" aria-hidden="true"></i>
                   </button>
                 } @else {
                   <div class="people-row">
@@ -370,40 +205,23 @@
                   </div>
                 }
               } @empty {
-                <div class="list-empty">No members match your search.</div>
+                <p class="list-empty">No members match your search.</p>
               }
             </div>
           }
-        </div>
+        </section>
 
-        @if (workspaces.canAdminister()) {
-          <div class="workspace-card people-card">
-            <div class="group-head">
-              <h2>Waiting to join</h2>
-              <span class="group-hint">Select an invitation to change or revoke it.</span>
+        @if (workspaces.canAdminister() && (loadingInvitations() || invitationsError() || invitations().length > 0)) {
+          <section class="settings-card settings-list people-card pending-card" aria-labelledby="pending-title">
+            <div class="card-head">
+              <h2 id="pending-title">Pending invitations @if (invitations().length > 0) {<span class="count">{{ invitations().length }}</span>}</h2>
             </div>
             @if (invitationsError()) {
-              <div class="inline-error" role="alert">
-                <span class="error-icon"><i class="icon icon-triangle-alert" aria-hidden="true"></i></span>
-                <div><strong>Invitations could not be loaded</strong><span>{{ invitationsError() }}</span></div>
-                <button type="button" class="button button--quiet" (click)="loadInvitations()">Try again</button>
-              </div>
+              <ng-container [ngTemplateOutlet]="listError" [ngTemplateOutletContext]="{title: 'Invitations could not be loaded', message: invitationsError(), retry: retryInvitations}" />
             } @else if (loadingInvitations()) {
-              <div class="people-list" aria-label="Loading pending invitations">
-                @for (_ of [1, 2]; track $index) {
-                  <div class="people-row">
-                    <span class="people-row__identity">
-                      <hlm-skeleton [style.width]="'2.25rem'" [style.height]="'2.25rem'" [style.border-radius]="'50%'" />
-                      <span class="people-row__text"><hlm-skeleton [style.width]="'12rem'" [style.height]="'.85rem'" /></span>
-                    </span>
-                    <hlm-skeleton [style.width]="'4.5rem'" [style.height]="'.8rem'" />
-                  </div>
-                }
-              </div>
-            } @else if (invitations().length === 0) {
-              <div class="list-empty">No pending invitations. Use Invite member to add someone.</div>
+              <ng-container [ngTemplateOutlet]="listSkeleton" [ngTemplateOutletContext]="{label: 'Loading pending invitations'}" />
             } @else {
-              <div class="people-list invitation-list" [appVisibleRows]="4.5">
+              <div class="people-list" [appVisibleRows]="4.5">
                 @for (invitation of filteredInvitations(); track invitation.id) {
                   @if (canManageInvitation(invitation)) {
                     <button
@@ -413,7 +231,7 @@
                       (click)="openInvitationPanel(invitation)"
                     >
                       <ng-container [ngTemplateOutlet]="invitationRow" [ngTemplateOutletContext]="{$implicit: invitation}" />
-                      <i class="icon icon-chevron-right people-row__chevron" aria-hidden="true"></i>
+                      <i class="icon icon-chevron-right" aria-hidden="true"></i>
                     </button>
                   } @else {
                     <div class="people-row">
@@ -421,585 +239,501 @@
                     </div>
                   }
                 } @empty {
-                  <div class="list-empty">No invitations match your search.</div>
+                  <p class="list-empty">No invitations match your search.</p>
                 }
               </div>
             }
-          </div>
+          </section>
         }
-
-        <ng-template #memberRow let-member>
-          <span class="people-row__identity">
-            <span class="avatar" aria-hidden="true">{{ member.email.slice(0, 1).toUpperCase() }}</span>
-            <span class="people-row__text">
-              <strong>{{ member.email }}@if (isCurrentUser(member)) {<span class="people-row__you"> · you</span>}</strong>
-              <span>Joined {{ member.joined_at | date: "mediumDate" }}</span>
-            </span>
-          </span>
-          <span class="people-row__meta">
-            @if (savingMemberIds()[member.user_id]) {
-              <i class="icon icon-spin icon-loader-circle" aria-label="Saving"></i>
-            } @else if (member.billing_admin) {
-              <span class="people-row__billing"><i class="icon icon-badge-check" aria-hidden="true"></i>Billing</span>
-            }
-          </span>
-          <span class="people-row__role">{{ member.role | titlecase }}</span>
-        </ng-template>
-
-        <ng-template #invitationRow let-invitation>
-          <span class="people-row__identity">
-            <span class="avatar avatar--pending" aria-hidden="true"><i class="icon icon-mail"></i></span>
-            <span class="people-row__text">
-              <strong>{{ invitation.invitee_email }}</strong>
-              <span>Invited by {{ invitation.inviter_email }} · expires {{ invitation.expires_at | date: "mediumDate" }}</span>
-            </span>
-          </span>
-          <span class="people-row__meta">
-            @if (savingInvitationIds()[invitation.id]) {
-              <i class="icon icon-spin icon-loader-circle" aria-label="Saving"></i>
-            } @else {
-              <span class="notification-state" [class.notification-state--failed]="invitation.notification_status === 'failed'"
-                ><i [class]="'icon ' + notificationIcon(invitation.notification_status)" aria-hidden="true"></i>{{
-                  notificationLabel(invitation.notification_status)
-                }}</span
-              >
-            }
-          </span>
-          <span class="people-row__role">{{ invitation.role | titlecase }}</span>
-        </ng-template>
-      </section>
-      <section hlmTabsContent="workspace-settings" class="workspace-panel workspace-settings">
-        <section class="workspace-card identity-card" aria-labelledby="details-title">
-          <div class="card-row">
-            <div>
-              <h2 id="details-title">Workspace details</h2>
-              <p>Shown in navigation and invitations.</p>
-            </div>
-          </div>
-          <div class="identity-form">
-            <label class="field-label" for="workspace-name">Workspace name</label>
-            @if (workspaces.canAdminister()) {
-              <div class="inline-form">
-                <input
-                  id="workspace-name"
-                  class="text-input"
-                  type="text"
-                  maxlength="120"
-                  [(ngModel)]="workspaceName"
-                  [disabled]="savingWorkspace()"
-                />
-                <button
-                  type="button"
-                  class="button button--primary"
-                  [disabled]="savingWorkspace() || !workspaceName.trim() || workspaceName.trim() === workspace.name"
-                  (click)="renameWorkspace()"
-                >
-                  @if (savingWorkspace()) {
-                    <i class="icon icon-spin icon-loader-circle" aria-hidden="true"></i>
-                  }
-                  Save
-                </button>
-              </div>
-            } @else {
-              <div class="read-only-value">{{ workspace.name }}</div>
-            }
-          </div>
-          <dl class="workspace-facts">
-            <div><dt>Type</dt><dd>{{ workspace.personal ? "Personal" : "Shared" }}</dd></div>
-            <div><dt>Your role</dt><dd>{{ workspace.role | titlecase }}</dd></div>
-            <div><dt>Created</dt><dd>{{ workspace.created_at | date: "mediumDate" }}</dd></div>
-          </dl>
-        </section>
-        <section class="workspace-card create-card" aria-labelledby="create-title">
-          <div class="card-row">
-            <div>
-              <h2 id="create-title">Create another workspace</h2>
-              <p>Keep another team or project separate.</p>
-            </div>
-            <button
-              type="button"
-              class="button button--quiet disclosure"
-              [attr.aria-expanded]="createExpanded()"
-              aria-controls="create-workspace-form"
-              (click)="createExpanded.set(!createExpanded())"
-            >
-              {{ createExpanded() ? "Cancel" : "New workspace" }}
-            </button>
-          </div>
-          @if (createExpanded()) {
-            <div id="create-workspace-form" class="create-form">
-              <label class="field-label" for="new-workspace-name">New workspace name</label>
-              <div class="inline-form">
-                <input
-                  id="new-workspace-name"
-                  class="text-input"
-                  type="text"
-                  maxlength="120"
-                  placeholder="Production"
-                  [(ngModel)]="newWorkspaceName"
-                />
-                <button
-                  type="button"
-                  class="button button--primary"
-                  [disabled]="creatingWorkspace() || !newWorkspaceName.trim()"
-                  (click)="createWorkspace()"
-                >
-                  @if (creatingWorkspace()) {
-                    <i class="icon icon-spin icon-loader-circle" aria-hidden="true"></i>
-                  }
-                  Create workspace
-                </button>
-              </div>
-            </div>
-          }
-        </section>
-      </section>
-        </div>
-      </hlm-tabs>
-    </div>
-  } @else {
-    <section class="page-error">
-      <span class="error-icon"
-        ><i class="icon icon-folder-open" aria-hidden="true"></i
-      ></span>
-      <div>
-        <strong>No workspace is available</strong
-        ><span
-          >Reload the page or create a workspace after signing in again.</span
-        >
-      </div>
-      <button
-        type="button"
-        class="button button--quiet"
-        (click)="loadWorkspace(true)"
-      >
-        Reload
-      </button>
-    </section>
-  }
-</main>
-
-<app-dialog
-  [visible]="!!removalTarget()"
-  (visibleChange)="!$event && removalTarget.set(null)"
-  [closable]="!removingMember()"
-  [panelStyle]="{ width: '30rem' }"
->
-  <ng-template #dialogHeader
-    ><span class="dialog-title">Remove workspace member</span></ng-template
-  >
-  @if (removalTarget(); as member) {
-    <div class="dialog-body">
-      <p>
-        Remove <strong>{{ member.email }}</strong> from this workspace?
-      </p>
-      <p class="dialog-note">
-        Their access ends immediately. Workspace routes and capacity do not
-        change.
-      </p>
-    </div>
-    <div class="dialog-actions">
-      <button
-        type="button"
-        class="button button--quiet"
-        [disabled]="removingMember()"
-        (click)="removalTarget.set(null)"
-      >
-        Cancel</button
-      ><button
-        type="button"
-        class="button button--danger"
-        [disabled]="removingMember()"
-        (click)="confirmMemberRemoval()"
-      >
-        @if (removingMember()) {
-          <i class="icon icon-spin icon-loader-circle" aria-hidden="true"></i>
-        }
-        Remove member
-      </button>
-    </div>
-  }
-</app-dialog>
-
-<app-dialog
-  [visible]="!!ownershipChange()"
-  (visibleChange)="!$event && cancelOwnershipChange()"
-  [panelStyle]="{ width: '32rem' }"
->
-  <ng-template #dialogHeader
-    ><span class="dialog-title">Confirm ownership change</span></ng-template
-  >
-  @if (ownershipChange(); as change) {
-    <div class="dialog-body">
-      @if (change.role === "owner") {
-        <p>
-          Make <strong>{{ change.member.email }}</strong> a workspace owner?
-        </p>
-        <p class="dialog-note">
-          Owners can manage all members, billing access, and ownership. Existing
-          owners keep their access.
-        </p>
-      } @else {
-        <p>
-          Change <strong>{{ change.member.email }}</strong> from owner to
-          {{ change.role }}?
-        </p>
-        <p class="dialog-note">
-          Owner access ends immediately. The workspace must always keep at least
-          one owner.
-        </p>
       }
-    </div>
-    <div class="dialog-actions">
-      <button
-        type="button"
-        class="button button--quiet"
-        (click)="cancelOwnershipChange()"
-      >
-        Cancel</button
-      ><button
-        type="button"
-        class="button button--primary"
-        (click)="confirmOwnershipChange()"
-      >
-        Confirm change
-      </button>
-    </div>
-  }
-</app-dialog>
 
-<app-dialog
-  [visible]="!!revokeTarget()"
-  (visibleChange)="!$event && revokeTarget.set(null)"
-  [closable]="!revokingInvitation()"
-  [panelStyle]="{ width: '30rem' }"
->
-  <ng-template #dialogHeader
-    ><span class="dialog-title">Revoke invitation</span></ng-template
-  >
-  @if (revokeTarget(); as invitation) {
-    <div class="dialog-body">
-      <p>
-        Revoke the invitation for <strong>{{ invitation.invitee_email }}</strong
-        >?
-      </p>
-      <p class="dialog-note">
-        The invitation disappears from their inbox and cannot be accepted.
-      </p>
-    </div>
-    <div class="dialog-actions">
-      <button
-        type="button"
-        class="button button--quiet"
-        [disabled]="revokingInvitation()"
-        (click)="revokeTarget.set(null)"
-      >
-        Cancel</button
-      ><button
-        type="button"
-        class="button button--danger"
-        [disabled]="revokingInvitation()"
-        (click)="confirmInvitationRevoke()"
-      >
-        @if (revokingInvitation()) {
-          <i class="icon icon-spin icon-loader-circle" aria-hidden="true"></i>
-        }
-        Revoke invitation
-      </button>
-    </div>
-  }
-</app-dialog>
-
-<app-dialog
-  [visible]="scheduleOpen()"
-  (visibleChange)="!$event && closeSchedule()"
-  [closable]="!savingCadence() && !savingAllowances()"
-  styleClass="workspace-side-sheet workspace-schedule-sheet"
->
-  <ng-template #dialogHeader
-    ><span class="dialog-title">Adjust schedule</span></ng-template
-  >
-  @if (workspaces.current(); as workspace) {
-    <div class="schedule-body">
-      @for (meter of allowanceMeters(); track meter.id) {
-        <section class="schedule-block" [attr.aria-labelledby]="'schedule-' + meter.id">
-          <div class="schedule-block__head">
-            <h3 [id]="'schedule-' + meter.id">{{ meter.id === "checks" ? "Proxy checks" : "Source scrapes" }}</h3>
-            @if (meter.unlimited) {
-              <span class="allowance-tag allowance-tag--unlimited">No limit</span>
-            }
-            @if (meter.inherits) {
-              <span class="allowance-tag">Instance default</span>
-            }
-          </div>
-          <p class="allowance-cadence" [class.allowance-cadence--stopped]="meter.exhausted">{{ meter.cadence }}</p>
-          @if (workspaces.canOperate()) {
-            <div class="cadence-editor">
-              <div class="segmented" role="group" [attr.aria-label]="meter.label + ' interval mode'">
-                <button
-                  type="button"
-                  [class.is-active]="cadenceDrafts[meter.id].mode === 'automatic'"
-                  [attr.aria-pressed]="cadenceDrafts[meter.id].mode === 'automatic'"
-                  [disabled]="meter.unlimited || savingCadence()"
-                  (click)="cadenceDrafts[meter.id].mode = 'automatic'"
-                >
-                  Automatic
-                </button>
-                <button
-                  type="button"
-                  [class.is-active]="cadenceDrafts[meter.id].mode === 'fixed'"
-                  [attr.aria-pressed]="cadenceDrafts[meter.id].mode === 'fixed'"
-                  [disabled]="savingCadence()"
-                  (click)="cadenceDrafts[meter.id].mode = 'fixed'"
-                >
-                  Fixed
-                </button>
+      @case ("general") {
+        <form (ngSubmit)="renameWorkspace()">
+          <h2 class="sr-only">Workspace details</h2>
+          <section class="settings-card settings-list identity-card">
+            <div class="setting-row">
+              <div class="setting-row__label">
+                @if (workspaces.canAdminister()) {
+                  <h3><label for="workspace-name">Name</label></h3>
+                } @else {
+                  <h3>Name</h3>
+                }
               </div>
-              @if (cadenceDrafts[meter.id].mode === "fixed") {
-                <div class="cadence-editor__fields">
-                  <span class="cadence-editor__every">Every</span>
+              <div class="setting-row__control">
+                @if (workspaces.canAdminister()) {
                   <input
-                    class="text-input cadence-editor__value"
-                    type="number"
-                    min="1"
-                    [attr.aria-label]="meter.label + ' interval'"
-                    [(ngModel)]="cadenceDrafts[meter.id].value"
-                    [disabled]="savingCadence()"
+                    hlmInput
+                    id="workspace-name"
+                    name="workspaceName"
+                    type="text"
+                    maxlength="120"
+                    autocomplete="off"
+                    required
+                    [forceInvalid]="nameDraft !== null && !nameDraft.trim()"
+                    [ngModel]="nameDraft ?? workspace.name"
+                    (ngModelChange)="nameDraft = $event"
+                    [readonly]="saving()"
                   />
-                  <select
-                    class="select-input select-input--compact"
-                    [attr.aria-label]="meter.label + ' interval unit'"
-                    [(ngModel)]="cadenceDrafts[meter.id].unit"
-                    [disabled]="savingCadence()"
-                  >
-                    @for (unit of cadenceUnits; track unit) {
-                      <option [value]="unit">{{ unit }}</option>
-                    }
-                  </select>
-                </div>
-              }
-              @if (cadenceError(meter.id); as error) {
-                <p class="inline-error">{{ error }}</p>
-              } @else if (cadenceWarning(meter.id); as warning) {
-                <p class="schedule-preview schedule-preview--warn" role="status">{{ warning }}</p>
-              } @else if (meter.runOutWarning && !cadenceChanged()) {
-                <p class="schedule-preview schedule-preview--warn" role="status">{{ meter.runOutWarning }}</p>
-              } @else if (meter.unlimited) {
-                <p class="schedule-preview">No monthly limit, so {{ meter.label.toLowerCase() }} run at the interval you choose.</p>
-              } @else if (cadenceDrafts[meter.id].mode === "automatic") {
-                <p class="schedule-preview">The remaining allowance is spread evenly over the rest of the month.</p>
-              }
+                } @else {
+                  <span class="plain-value">{{ workspace.name }}</span>
+                }
+              </div>
             </div>
-          }
-        </section>
-      }
-      <p class="card-note">
-        <i class="icon icon-info" aria-hidden="true"></i>With an automatic interval, Maglane spreads the remaining allowance over the
-        rest of the month. A fixed interval runs until the allowance is used up. Without a monthly limit, a fixed interval is
-        required. Usage resets on {{ workspace.allowances.period_end | date: "mediumDate" }}.
-      </p>
-      @if (isInstanceAdmin) {
-        <details class="schedule-admin">
-          <summary>Instance admin: monthly allowances</summary>
-          <div class="allowance-admin">
-            <label class="field-label" for="allowance-checks">Checks per month</label>
-            <div class="allowance-admin__field">
-              <input
-                id="allowance-checks"
-                class="text-input"
-                type="number"
-                min="0"
-                step="1000"
-                [(ngModel)]="allowanceChecks"
-                [disabled]="savingAllowances() || allowanceUnlimitedChecks"
-                [placeholder]="allowanceUnlimitedChecks ? 'No limit' : 'Instance default'"
-              />
-              <label class="checkbox-field"
-                ><input type="checkbox" [(ngModel)]="allowanceUnlimitedChecks" [disabled]="savingAllowances()" /><span>No limit</span></label
-              >
-            </div>
-            <label class="field-label" for="allowance-scrapes">Scrapes per month</label>
-            <div class="allowance-admin__field">
-              <input
-                id="allowance-scrapes"
-                class="text-input"
-                type="number"
-                min="0"
-                step="100"
-                [(ngModel)]="allowanceScrapes"
-                [disabled]="savingAllowances() || allowanceUnlimitedScrapes"
-                [placeholder]="allowanceUnlimitedScrapes ? 'No limit' : 'Instance default'"
-              />
-              <label class="checkbox-field"
-                ><input type="checkbox" [(ngModel)]="allowanceUnlimitedScrapes" [disabled]="savingAllowances()" /><span>No limit</span></label
-              >
-            </div>
-            <p class="card-note">
-              Leave a field empty or at 0 to use the instance default. With No limit, the workspace has to choose a fixed interval and
-              runs hourly until it does.
+            <p class="settings-summary">
+              {{ workspace.personal ? "Personal" : "Shared" }} workspace, created {{ workspace.created_at | date: "mediumDate" }}. Your role: {{ workspace.role | titlecase }}.
             </p>
-            <button type="button" class="button button--primary allowance-save" [disabled]="savingAllowances() || !allowancesChanged()" (click)="saveAllowances()">
-              @if (savingAllowances()) {
-                <i class="icon icon-spin icon-loader-circle" aria-hidden="true"></i>
-              }
-              Save allowances
-            </button>
-          </div>
-        </details>
+          </section>
+          <section class="settings-card settings-list create-card">
+            <div class="setting-row">
+              <div class="setting-row__label">
+                <h3>Create another workspace</h3>
+                <p class="row-desc">Keeps another team or project separate. You switch to it right away.</p>
+              </div>
+              <div class="setting-row__control">
+                <button hlmBtn type="button" variant="outline" (click)="createOpen.set(true)">New workspace</button>
+              </div>
+            </div>
+          </section>
+          <app-save-bar
+            [dirty]="hasUnsavedChanges()"
+            [invalid]="nameDraft !== null && !nameDraft.trim()"
+            invalidMessage="Enter a name to save."
+            [saving]="saving()"
+            (discard)="nameDraft = null"
+          />
+        </form>
       }
-    </div>
+    }
+  } @else if (workspaces.loading()) {
+    <section class="settings-card settings-list" aria-label="Loading workspace">
+      @for (width of ["9rem", "14rem", "11rem"]; track width) {
+        <div class="setting-row">
+          <hlm-skeleton [style.width]="width" [style.height]="'0.9rem'" />
+          <hlm-skeleton [style.width]="'5rem'" [style.height]="'0.9rem'" />
+        </div>
+      }
+    </section>
+  } @else {
+    <app-page-load-error
+      title="No workspace is available"
+      message="Reload the page, or sign in again to create a workspace."
+      (retry)="loadWorkspace(true)"
+    />
   }
+</section>
+
+<ng-template #memberRow let-member>
+  <span class="avatar" aria-hidden="true">{{ member.email.slice(0, 1).toUpperCase() }}</span>
+  <span class="people-row__text">
+    <strong>{{ member.email }}@if (isCurrentUser(member)) {<span class="people-row__you"> · you</span>}</strong>
+    <small>Joined {{ member.joined_at | date: "mediumDate" }}</small>
+  </span>
+  <span class="people-row__role">
+    {{ member.role | titlecase }}
+    @if (savingMemberIds()[member.user_id]) {
+      <i class="icon icon-spin icon-loader-circle" aria-label="Saving"></i>
+    } @else if (member.billing_admin) {
+      <small>Billing access</small>
+    }
+  </span>
+</ng-template>
+
+<ng-template #invitationRow let-invitation>
+  <span class="avatar avatar--pending" aria-hidden="true"><i class="icon icon-mail"></i></span>
+  <span class="people-row__text">
+    <strong>{{ invitation.invitee_email }}</strong>
+    <small>Invited by {{ invitation.inviter_email }}, expires {{ invitation.expires_at | date: "mediumDate" }}</small>
+  </span>
+  <span class="people-row__role">
+    {{ invitation.role | titlecase }}
+    @if (savingInvitationIds()[invitation.id]) {
+      <i class="icon icon-spin icon-loader-circle" aria-label="Saving"></i>
+    } @else {
+      <ng-container [ngTemplateOutlet]="emailStatus" [ngTemplateOutletContext]="{$implicit: invitation.notification_status}" />
+    }
+  </span>
+</ng-template>
+
+<ng-template #emailStatus let-status>
+  <small class="email-status" [class.is-bad]="status === 'failed'">
+    @if (status === "failed") {
+      <i class="icon icon-circle-alert" aria-hidden="true"></i>
+    }
+    {{ notificationLabel(status) }}
+  </small>
+</ng-template>
+
+<ng-template #listError let-title="title" let-message="message" let-retry="retry">
+  <div class="list-error" role="alert">
+    <div><strong>{{ title }}</strong><p>{{ message }}</p></div>
+    <button hlmBtn type="button" variant="outline" (click)="retry()">Try again</button>
+  </div>
+</ng-template>
+
+<ng-template #listSkeleton let-label="label">
+  <div class="people-list" [attr.aria-label]="label">
+    @for (_ of [1, 2]; track $index) {
+      <div class="people-row">
+        <hlm-skeleton [style.width]="'2rem'" [style.height]="'2rem'" [style.border-radius]="'50%'" />
+        <hlm-skeleton [style.width]="'min(12rem, 100%)'" [style.height]="'.85rem'" />
+        <hlm-skeleton [style.width]="'4rem'" [style.height]="'.8rem'" />
+      </div>
+    }
+  </div>
+</ng-template>
+
+<app-dialog
+  header="New workspace"
+  [visible]="createOpen()"
+  (visibleChange)="!$event && closeCreate()"
+  [closable]="!creatingWorkspace()"
+  [panelStyle]="{width: '26rem'}"
+>
+  <form id="create-workspace-form" class="dialog-form" (ngSubmit)="createWorkspace()">
+    <label class="field-label" for="new-workspace-name">Name</label>
+    <input
+      hlmInput
+      id="new-workspace-name"
+      name="newWorkspaceName"
+      type="text"
+      maxlength="120"
+      autocomplete="off"
+      placeholder="Production"
+      [forceInvalid]="!!createError()"
+      [aria-describedby]="createError() ? 'new-workspace-error' : null"
+      [(ngModel)]="newWorkspaceName"
+      [disabled]="creatingWorkspace()"
+    />
+    @if (createError(); as error) {
+      <p id="new-workspace-error" class="field-error" role="alert">{{ error }}</p>
+    } @else {
+      <p class="sheet-note">A workspace can be renamed, but not deleted.</p>
+    }
+  </form>
   <ng-template #dialogFooter>
-    <div class="dialog-actions">
-      <button type="button" class="button button--quiet" [disabled]="savingCadence()" (click)="closeSchedule()">Cancel</button>
-      @if (workspaces.canOperate()) {
-        <button
-          type="button"
-          class="button button--primary cadence-save"
-          [disabled]="savingCadence() || !cadenceChanged() || !!cadenceError('checks') || !!cadenceError('scrapes')"
-          (click)="saveCadence()"
-        >
-          @if (savingCadence()) {
-            <i class="icon icon-spin icon-loader-circle" aria-hidden="true"></i>
-          }
-          Save schedule
-        </button>
-      }
-    </div>
+    <button hlmBtn type="button" variant="outline" [disabled]="creatingWorkspace()" (click)="closeCreate()">Cancel</button>
+    <button hlmBtn type="submit" form="create-workspace-form" class="create-button" [disabled]="creatingWorkspace()">
+      {{ creatingWorkspace() ? "Creating…" : "Create workspace" }}
+    </button>
   </ng-template>
 </app-dialog>
 
 <app-dialog
+  header="Remove member?"
+  [visible]="!!removalTarget()"
+  (visibleChange)="!$event && removalTarget.set(null)"
+  [closable]="!removingMember()"
+  [panelStyle]="{width: '28rem'}"
+>
+  @if (removalTarget(); as member) {
+    <p><strong>{{ member.email }}</strong> loses access to {{ workspaces.current()?.name }} immediately. The workspace keeps its proxies.</p>
+  }
+  <ng-template #dialogFooter>
+    <button hlmBtn type="button" variant="outline" [disabled]="removingMember()" (click)="removalTarget.set(null)">Cancel</button>
+    <button hlmBtn type="button" variant="destructive" [disabled]="removingMember()" (click)="confirmMemberRemoval()">
+      {{ removingMember() ? "Removing…" : "Remove member" }}
+    </button>
+  </ng-template>
+</app-dialog>
+
+<app-dialog
+  [header]="ownershipChange()?.member?.role === 'owner' ? 'Remove owner access?' : 'Make owner?'"
+  [visible]="!!ownershipChange()"
+  (visibleChange)="!$event && ownershipChange.set(null)"
+  [panelStyle]="{width: '28rem'}"
+>
+  @if (ownershipChange(); as change) {
+    <p>
+      @if (change.role === "owner") {
+        <strong>{{ change.member.email }}</strong> will be able to manage all members and owners. Existing owners keep their access.
+      } @else {
+        <strong>{{ change.member.email }}</strong> changes from owner to {{ change.role }} immediately. The workspace must always keep at
+        least one owner.
+      }
+    </p>
+  }
+  <ng-template #dialogFooter>
+    <button hlmBtn type="button" variant="outline" (click)="ownershipChange.set(null)">Cancel</button>
+    <button hlmBtn type="button" class="save-button" (click)="confirmOwnershipChange()">
+      {{ ownershipChange()?.member?.role === "owner" ? "Change to " + ownershipChange()?.role : "Make owner" }}
+    </button>
+  </ng-template>
+</app-dialog>
+
+<app-dialog
+  header="Revoke invitation?"
+  [visible]="!!revokeTarget()"
+  (visibleChange)="!$event && revokeTarget.set(null)"
+  [closable]="!revokingInvitation()"
+  [panelStyle]="{width: '28rem'}"
+>
+  @if (revokeTarget(); as invitation) {
+    <p><strong>{{ invitation.invitee_email }}</strong> can no longer accept it. It disappears from their invitations.</p>
+  }
+  <ng-template #dialogFooter>
+    <button hlmBtn type="button" variant="outline" [disabled]="revokingInvitation()" (click)="revokeTarget.set(null)">Cancel</button>
+    <button hlmBtn type="button" variant="destructive" [disabled]="revokingInvitation()" (click)="confirmInvitationRevoke()">
+      {{ revokingInvitation() ? "Revoking…" : "Revoke invitation" }}
+    </button>
+  </ng-template>
+</app-dialog>
+
+<app-dialog
+  #scheduleSheet
+  header="Schedule"
+  [unsaved]="(workspaces.canOperate() && cadenceChanged()) || allowancesChanged()"
+  [error]="sheetError()"
+  [visible]="scheduleOpen()"
+  (visibleChange)="!$event && closeSchedule()"
+  [closable]="!savingCadence() && !savingAllowances()"
+  styleClass="side-sheet workspace-schedule-sheet"
+>
+  <div class="sheet-body">
+    @for (meter of allowanceMeters(); track meter.id) {
+      <section class="sheet-section schedule-block" [attr.aria-labelledby]="'schedule-' + meter.id">
+        <div>
+          <h3 [id]="'schedule-' + meter.id">
+            {{ meter.id === "checks" ? "Proxy checks" : "Source scrapes" }}
+            @if (meter.unlimited) {
+              <span class="allowance-tag allowance-tag--unlimited">No limit</span>
+            }
+          </h3>
+          @if (describesSchedule(meter)) {
+            <p class="sheet-note" [class.is-bad]="meter.exhausted">{{ meter.cadence }}</p>
+          }
+        </div>
+        @if (workspaces.canOperate()) {
+          <div class="mode-switch" role="group" [attr.aria-label]="meter.label + ' interval mode'">
+            <button
+              type="button"
+              [attr.aria-pressed]="cadenceDrafts[meter.id].mode === 'automatic'"
+              [disabled]="meter.unlimited || savingCadence()"
+              (click)="cadenceDrafts[meter.id].mode = 'automatic'"
+            >
+              Automatic
+            </button>
+            <button
+              type="button"
+              [attr.aria-pressed]="cadenceDrafts[meter.id].mode === 'fixed'"
+              [disabled]="savingCadence()"
+              (click)="cadenceDrafts[meter.id].mode = 'fixed'"
+            >
+              Fixed
+            </button>
+          </div>
+          @if (cadenceDrafts[meter.id].mode === "fixed") {
+            <div class="interval-fields">
+              <span>Every</span>
+              <input
+                hlmInput
+                type="number"
+                min="1"
+                [attr.aria-label]="meter.label + ' interval'"
+                [(ngModel)]="cadenceDrafts[meter.id].value"
+                [disabled]="savingCadence()"
+              />
+              <label class="sr-only" [for]="'interval-unit-' + meter.id">{{ meter.label }} interval unit</label>
+              <app-select
+                [inputId]="'interval-unit-' + meter.id"
+                [options]="cadenceUnits"
+                [(ngModel)]="cadenceDrafts[meter.id].unit"
+                [disabled]="savingCadence()"
+              />
+            </div>
+          }
+          @if (cadenceError(meter.id); as error) {
+            <p class="field-error" role="alert">{{ error }}</p>
+          } @else if (cadenceWarning(meter.id); as warning) {
+            <p class="sheet-note is-warn" role="status">{{ warning }}</p>
+          } @else if (meter.runOutWarning && !cadenceChanged()) {
+            <p class="sheet-note is-warn" role="status">{{ meter.runOutWarning }}</p>
+          } @else if (!meter.unlimited) {
+            <p class="sheet-note">
+              {{ cadenceDrafts[meter.id].mode === "automatic"
+                ? "Spreads the remaining allowance evenly over the rest of the month."
+                : "Runs at this interval until the allowance is used up." }}
+            </p>
+          }
+        }
+      </section>
+    }
+    @if (isInstanceAdmin) {
+      <details class="schedule-admin" [open]="allowancesOpen()" (toggle)="allowancesOpen.set($any($event.target).open)">
+        <summary>
+          <span>Monthly allowances</span>
+          <span class="schedule-admin__value">{{ allowanceSummary() }}</span>
+          <span class="schedule-admin__action">{{ allowancesOpen() ? "Close" : "Change" }}</span>
+        </summary>
+        <div class="allowance-admin">
+          <label class="field-label" for="allowance-checks">Checks per month</label>
+          <div class="allowance-admin__field">
+            <input
+              hlmInput
+              id="allowance-checks"
+              type="number"
+              min="0"
+              step="1000"
+              [(ngModel)]="allowanceChecks"
+              [disabled]="savingAllowances() || allowanceUnlimitedChecks"
+              [placeholder]="allowanceUnlimitedChecks ? 'No limit' : 'Instance default'"
+            />
+            <label><input type="checkbox" [(ngModel)]="allowanceUnlimitedChecks" [disabled]="savingAllowances()" />No limit</label>
+          </div>
+          <label class="field-label" for="allowance-scrapes">Scrapes per month</label>
+          <div class="allowance-admin__field">
+            <input
+              hlmInput
+              id="allowance-scrapes"
+              type="number"
+              min="0"
+              step="100"
+              [(ngModel)]="allowanceScrapes"
+              [disabled]="savingAllowances() || allowanceUnlimitedScrapes"
+              [placeholder]="allowanceUnlimitedScrapes ? 'No limit' : 'Instance default'"
+            />
+            <label><input type="checkbox" [(ngModel)]="allowanceUnlimitedScrapes" [disabled]="savingAllowances()" />No limit</label>
+          </div>
+          <p class="sheet-note">
+            Empty or 0 uses the instance default. Without a limit the workspace has to choose a fixed interval and runs hourly until it does.
+          </p>
+          @if (allowancesChanged()) {
+            <button hlmBtn type="button" class="save-button" [disabled]="savingAllowances()" (click)="saveAllowances()">
+              {{ savingAllowances() ? "Saving…" : "Save allowances" }}
+            </button>
+          }
+        </div>
+      </details>
+    }
+  </div>
+  <ng-template #dialogFooter>
+    <button hlmBtn type="button" variant="outline" [disabled]="savingCadence() || savingAllowances()" (click)="scheduleSheet.close()">
+      {{ (workspaces.canOperate() && cadenceChanged()) || allowancesChanged() ? "Cancel" : "Close" }}
+    </button>
+    @if (workspaces.canOperate() && cadenceChanged()) {
+      <button
+        hlmBtn
+        type="button"
+        class="save-button cadence-save"
+        [disabled]="savingCadence() || !!cadenceError('checks') || !!cadenceError('scrapes')"
+        (click)="saveCadence()"
+      >
+        {{ savingCadence() ? "Saving…" : "Save schedule" }}
+      </button>
+    }
+  </ng-template>
+</app-dialog>
+
+<app-dialog
+  #accessSheet
+  [unsaved]="accessPanelDirty()"
+  [error]="sheetError()"
   [visible]="!!accessPanel()"
   (visibleChange)="!$event && closeAccessPanel()"
   [closable]="!accessPanelBusy()"
-  styleClass="workspace-side-sheet workspace-access-sheet"
+  styleClass="side-sheet workspace-access-sheet"
 >
   <ng-template #dialogHeader>
     <span class="access-head">
       @if (panelMember(); as member) {
         <span class="avatar" aria-hidden="true">{{ member.email.slice(0, 1).toUpperCase() }}</span>
-        <span class="access-head__text"><span class="dialog-title">{{ member.email }}</span><small>Joined {{ member.joined_at | date: "mediumDate" }}</small></span>
+        <span class="people-row__text"><span>{{ member.email }}</span><small>Joined {{ member.joined_at | date: "mediumDate" }}</small></span>
       } @else if (panelInvitation(); as invitation) {
         <span class="avatar avatar--pending" aria-hidden="true"><i class="icon icon-mail"></i></span>
-        <span class="access-head__text"
-          ><span class="dialog-title">{{ invitation.invitee_email }}</span><small>Invitation expires {{ invitation.expires_at | date: "mediumDate" }}</small></span
-        >
+        <span class="people-row__text"><span>{{ invitation.invitee_email }}</span><small>Invitation expires {{ invitation.expires_at | date: "mediumDate" }}</small></span>
       } @else {
-        <span class="avatar avatar--pending" aria-hidden="true"><i class="icon icon-plus"></i></span>
-        <span class="access-head__text"><span class="dialog-title">Invite a member</span><small>They need an existing Maglane account.</small></span>
+        Invite a member
       }
     </span>
   </ng-template>
 
-  <div class="access-body">
+  <div class="sheet-body">
     @if (panelMember(); as member) {
       @if (memberEdits[member.user_id]; as edit) {
-        <fieldset class="access-section">
+        <fieldset class="sheet-section">
           <legend>Role</legend>
-          @for (revision of [rolePickerRevision()]; track revision) {
-            <div class="role-picker">
-              @for (role of canEditMemberRole(member) ? memberRoleOptions() : [member.role]; track role) {
-                <label class="role-option">
-                  <input
-                    type="radio"
-                    name="member-role"
-                    [value]="role"
-                    [checked]="edit.role === role"
-                    [disabled]="!canEditMemberRole(member) || savingMemberIds()[member.user_id]"
-                    (change)="setMemberRole(member, role)"
-                  />
-                  <span><strong>{{ role | titlecase }}</strong><small>{{ roleDescriptions[role] }}</small></span>
-                </label>
-              }
-            </div>
-          }
-          @if (!canEditMemberRole(member)) {
-            <p class="access-note">You can't change this member's role.</p>
+          @for (role of memberRoleOptions(); track role) {
+            <label class="role-option">
+              <input
+                #roleOption
+                type="radio"
+                name="member-role"
+                [value]="role"
+                [checked]="edit.role === role"
+                [disabled]="savingMemberIds()[member.user_id]"
+                (change)="setMemberRole(member, role)"
+              />
+              <span><strong>{{ role | titlecase }}</strong><small>{{ roleDescriptions[role] }}</small></span>
+            </label>
           }
         </fieldset>
         <div class="access-toggle">
-          <span><strong>Billing access</strong><small>Can see and manage the subscription.</small></span>
+          <span><strong>Billing access</strong><small>There is no billing to manage yet.</small></span>
           @if (canEditMemberBilling(member)) {
-            <button
-              type="button"
-              class="access-switch"
-              role="switch"
-              [attr.aria-checked]="edit.billing_admin"
-              [attr.aria-label]="'Billing access for ' + member.email"
-              [disabled]="savingMemberIds()[member.user_id]"
-              (click)="setMemberBilling(member, !edit.billing_admin)"
-            ></button>
+            <hlm-switch
+              [checked]="edit.billing_admin"
+              [aria-label]="'Billing access for ' + member.email"
+              [disabled]="!!savingMemberIds()[member.user_id]"
+              (checkedChange)="setMemberBilling(member, $event)"
+            />
           } @else {
-            <span class="plain-value">{{ member.billing_admin ? "Yes" : "No" }}</span>
+            <span>{{ member.billing_admin ? "Yes" : "No" }}</span>
           }
         </div>
-        @if (canRemoveMember(member) || memberRemovalReason(member)) {
-          <div class="access-danger">
-            <strong>Remove from workspace</strong>
-            <p>{{ memberRemovalReason(member) ?? "Their access ends immediately. Routes and capacity don't change." }}</p>
-            <button
-              type="button"
-              class="button button--danger"
-              [disabled]="!canRemoveMember(member) || savingMemberIds()[member.user_id]"
-              [attr.aria-label]="'Remove ' + member.email"
-              (click)="requestMemberRemoval(member)"
-            >
-              Remove member
-            </button>
-          </div>
-        }
+        <div class="sheet-section access-danger">
+          <button
+            type="button"
+            hlmBtn
+            variant="outline"
+            class="button--danger"
+            [disabled]="savingMemberIds()[member.user_id]"
+            [attr.aria-label]="'Remove ' + member.email"
+            (click)="requestMemberRemoval(member)"
+          >
+            Remove member
+          </button>
+        </div>
       }
     } @else if (panelInvitation(); as invitation) {
       @if (invitationEdits[invitation.id]; as edit) {
-        <p class="access-note">
+        <p class="sheet-note">
           Invited by {{ invitation.inviter_email }}.
-          <span class="notification-state" [class.notification-state--failed]="invitation.notification_status === 'failed'"
-            ><i [class]="'icon ' + notificationIcon(invitation.notification_status)" aria-hidden="true"></i>{{
-              notificationLabel(invitation.notification_status)
-            }}</span
-          >
+          <ng-container [ngTemplateOutlet]="emailStatus" [ngTemplateOutletContext]="{$implicit: invitation.notification_status}" />
         </p>
-        <fieldset class="access-section">
+        <fieldset class="sheet-section">
           <legend>Role</legend>
-          <div class="role-picker">
-            @for (role of invitationRoleOptions(); track role) {
-              <label class="role-option">
-                <input
-                  type="radio"
-                  name="invitation-role"
-                  [value]="role"
-                  [checked]="edit.role === role"
-                  [disabled]="savingInvitationIds()[invitation.id]"
-                  (change)="setInvitationRole(invitation, role)"
-                />
-                <span><strong>{{ role | titlecase }}</strong><small>{{ roleDescriptions[role] }}</small></span>
-              </label>
-            }
-          </div>
+          @for (role of invitationRoleOptions(); track role) {
+            <label class="role-option">
+              <input
+                type="radio"
+                name="invitation-role"
+                [value]="role"
+                [checked]="edit.role === role"
+                [disabled]="savingInvitationIds()[invitation.id]"
+                (change)="setInvitationRole(invitation, role)"
+              />
+              <span><strong>{{ role | titlecase }}</strong><small>{{ roleDescriptions[role] }}</small></span>
+            </label>
+          }
         </fieldset>
         <div class="access-toggle">
-          <span><strong>Billing access</strong><small>Can see and manage the subscription.</small></span>
+          <span><strong>Billing access</strong><small>There is no billing to manage yet.</small></span>
           @if (workspaces.isOwner()) {
-            <button
-              type="button"
-              class="access-switch"
-              role="switch"
-              [attr.aria-checked]="edit.billing_admin"
-              [attr.aria-label]="'Invitation billing access for ' + invitation.invitee_email"
-              [disabled]="savingInvitationIds()[invitation.id]"
-              (click)="setInvitationBilling(invitation, !edit.billing_admin)"
-            ></button>
+            <hlm-switch
+              [checked]="edit.billing_admin"
+              [aria-label]="'Invitation billing access for ' + invitation.invitee_email"
+              [disabled]="!!savingInvitationIds()[invitation.id]"
+              (checkedChange)="setInvitationBilling(invitation, $event)"
+            />
           } @else {
-            <span class="plain-value">{{ invitation.billing_admin ? "Yes" : "No" }}</span>
+            <span>{{ invitation.billing_admin ? "Yes" : "No" }}</span>
           }
         </div>
-        <div class="access-danger">
-          <strong>Revoke invitation</strong>
-          <p>The invitation disappears and cannot be accepted.</p>
+        <div class="sheet-section access-danger">
           <button
             type="button"
-            class="button button--danger"
+            hlmBtn
+            variant="outline"
+            class="button--danger"
             [disabled]="savingInvitationIds()[invitation.id]"
             [attr.aria-label]="'Revoke invitation for ' + invitation.invitee_email"
             (click)="requestInvitationRevoke(invitation)"
@@ -1010,81 +744,62 @@
       }
     } @else if (accessPanel()?.kind === "invite") {
       <form id="workspace-invite-form" class="invite-form" aria-label="Invite a member" (ngSubmit)="sendInvitation()">
-        <label class="field-label" for="workspace-invite-email">Email of an existing Maglane account</label>
-        <input
-          class="text-input"
-          type="email"
-          id="workspace-invite-email"
-          name="inviteEmail"
-          autocomplete="off"
-          placeholder="member@example.com"
-          [(ngModel)]="inviteEmail"
-          required
-          [disabled]="sendingInvitation()"
-        />
-        <fieldset class="access-section">
+        <div class="sheet-section">
+          <label class="field-label" for="workspace-invite-email">Email of an existing Maglane account</label>
+          <input
+            #inviteEmailField
+            hlmInput
+            type="email"
+            id="workspace-invite-email"
+            name="inviteEmail"
+            autocomplete="off"
+            placeholder="member@example.com"
+            [forceInvalid]="!!inviteError()"
+            [aria-describedby]="inviteError() ? 'workspace-invite-error' : null"
+            [(ngModel)]="inviteEmail"
+            [readonly]="sendingInvitation()"
+          />
+          @if (inviteError(); as error) {
+            <p id="workspace-invite-error" class="field-error" role="alert">{{ error }}</p>
+          }
+        </div>
+        <fieldset class="sheet-section">
           <legend>Role</legend>
-          <div class="role-picker">
-            @for (role of invitationRoleOptions(); track role) {
-              <label class="role-option">
-                <input type="radio" name="inviteRole" [value]="role" [(ngModel)]="inviteRole" [disabled]="sendingInvitation()" />
-                <span><strong>{{ role | titlecase }}</strong><small>{{ roleDescriptions[role] }}</small></span>
-              </label>
-            }
-          </div>
+          @for (role of invitationRoleOptions(); track role) {
+            <label class="role-option">
+              <input type="radio" name="inviteRole" [value]="role" [(ngModel)]="inviteRole" [disabled]="sendingInvitation()" />
+              <span><strong>{{ role | titlecase }}</strong><small>{{ roleDescriptions[role] }}</small></span>
+            </label>
+          }
         </fieldset>
         @if (workspaces.isOwner()) {
           <div class="access-toggle">
-            <span><strong>Billing access</strong><small>Can see and manage the subscription.</small></span>
-            <button
-              type="button"
-              class="access-switch"
-              role="switch"
-              [attr.aria-checked]="inviteBillingAdmin"
+            <span><strong>Billing access</strong><small>There is no billing to manage yet.</small></span>
+            <hlm-switch
+              [checked]="inviteBillingAdmin"
               aria-label="Billing access for the invited member"
               [disabled]="sendingInvitation()"
-              (click)="inviteBillingAdmin = !inviteBillingAdmin"
-            ></button>
+              (checkedChange)="inviteBillingAdmin = $event"
+            />
           </div>
-        }
-        @if (inviteError()) {
-          <p class="form-error" role="alert">
-            <span class="error-icon"><i class="icon icon-triangle-alert" aria-hidden="true"></i></span>
-            <span>{{ inviteError() }}</span>
-          </p>
         }
       </form>
     }
   </div>
 
   <ng-template #dialogFooter>
-    <div class="dialog-actions">
-      <button type="button" class="button button--quiet" [disabled]="accessPanelBusy()" (click)="closeAccessPanel()">Cancel</button>
-      @if (accessPanel()?.kind === "invite") {
-        <button
-          type="submit"
-          form="workspace-invite-form"
-          class="button button--primary access-save"
-          [disabled]="sendingInvitation() || !inviteEmail.trim()"
-        >
-          @if (sendingInvitation()) {
-            <i class="icon icon-spin icon-loader-circle" aria-hidden="true"></i>
-          }
-          Send invitation
-        </button>
-      } @else {
-        <button
-          type="button"
-          class="button button--primary access-save"
-          [disabled]="accessPanelBusy() || (panelMember() ? !isMemberDirty(panelMember()!) : !panelInvitation() || !invitationDirty(panelInvitation()!))"
-          (click)="saveAccessPanel()"
-        >
-          @if (accessPanelBusy()) {
-            <i class="icon icon-spin icon-loader-circle" aria-hidden="true"></i>
-          }
-          Save changes
-        </button>
-      }
-    </div>
+    @let dirty = accessPanelDirty();
+    <button hlmBtn type="button" variant="outline" [disabled]="accessPanelBusy()" (click)="accessSheet.close()">
+      {{ dirty || accessPanel()?.kind === "invite" ? "Cancel" : "Close" }}
+    </button>
+    @if (accessPanel()?.kind === "invite") {
+      <button hlmBtn type="submit" form="workspace-invite-form" class="create-button access-save" [disabled]="sendingInvitation()">
+        {{ sendingInvitation() ? "Sending…" : "Send invitation" }}
+      </button>
+    } @else if (dirty) {
+      <button hlmBtn type="button" class="save-button access-save" [disabled]="accessPanelBusy()" (click)="saveAccessPanel()">
+        {{ accessPanelBusy() ? "Saving…" : "Save changes" }}
+      </button>
+    }
   </ng-template>
 </app-dialog>

@@ -1,148 +1,136 @@
-<div class="plugin-page">
-  <form class="settings-stage" [formGroup]="form" (ngSubmit)="onSubmit()">
-    <a routerLink="/plugins" class="plugin-back"
-      ><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M7.5 2.5 4 6l3.5 3.5" /></svg>Plugins</a
-    >
-    <header class="admin-context plugin-context">
-      <div class="plugin-identity">
-        <span class="plugin-logo"
-          ><img src="https://www.google.com/s2/favicons?domain=ipgeolocation.io&amp;sz=64" alt=""
-        /></span>
-        <div class="plugin-title">
-          <h1>IPGeolocation.io</h1>
-          @if (saved()) {
-            <span class="state-pill" [class.is-bad]="state().tone === 'bad'">
-              <span class="state-dot" [class.is-good]="state().tone === 'good'" [class.is-bad]="state().tone === 'bad'" aria-hidden="true"></span>
-              {{ state().label }}
-            </span>
-          }
-        </div>
-      </div>
-      <label class="enabled-toggle" for="ipgeo-enabled">
-        {{ form.controls.enabled.value ? "Enabled" : "Disabled" }}
-        <hlm-switch inputId="ipgeo-enabled" formControlName="enabled" aria-label="Enable IPGeolocation.io" />
-      </label>
-    </header>
+<div class="settings-stage">
+  <app-plugin-header plugin="ipgeolocation" />
 
-    <section class="settings-card settings-list" aria-label="IPGeolocation.io status">
-      <dl class="status-strip">
-        <div class="status-cell status-cell--lead">
-          <dt>Credits left today</dt>
-          @if (status(); as info) {
-            <dd>{{ creditsRemaining() | number }} <small>/ {{ info.daily_credit_limit | number }}</small></dd>
-            <div
-              class="plugin-meter"
-              [class.is-full]="quotaUsagePercent() >= 100"
-              role="progressbar"
-              aria-label="Daily credit budget used"
-              aria-valuemin="0"
-              aria-valuemax="100"
-              [attr.aria-valuenow]="quotaUsagePercent()"
-            ><span [style.width.%]="quotaUsagePercent()"></span></div>
-          } @else {
-            <dd>—</dd>
-          }
-        </div>
-        <div class="status-cell">
-          <dt>Budget resets</dt>
-          <dd>{{ status() ? timestamp(status()!.reset_at) : "—" }}</dd>
-        </div>
-        <div class="status-cell">
-          <dt>Last lookup</dt>
-          <dd>{{ status() ? timestamp(status()!.last_checked_at) : "—" }}</dd>
-        </div>
-        <div class="status-cell">
-          <dt>Next eligible</dt>
-          <dd>{{ !status() ? "—" : status()!.next_request_at ? timestamp(status()!.next_request_at) : "Ready" }}</dd>
-        </div>
-      </dl>
-      @if (statusError()) {
-        <p class="strip-note is-bad" role="alert">{{ statusError() }}</p>
-      } @else if (saved() && !saved()!.enabled) {
-        <p class="strip-note">No lookups are made. Proxies keep their cached results.</p>
-      } @else if (status()?.last_error) {
-        <p class="strip-note is-bad" role="alert"><strong>Latest lookup failed.</strong> {{ status()!.last_error }}</p>
-      }
-      <details class="strip-help">
-        <summary>How lookups work</summary>
-        <p>Only public IPs from active proxies are looked up. Proxies on the same IP share cached results. Fresh provider data overrides local estimates; missing fields keep them.</p>
-        <p>Credits are reserved before requests. Requests with unknown billing still count toward the daily budget.</p>
-      </details>
-    </section>
-
-    <section class="settings-card settings-list" aria-label="IPGeolocation.io settings">
-      <div class="form-section">
-        <header>
-          <h2>Access</h2>
-          <p class="section-desc">Your IPGeolocation.io account.</p>
-        </header>
-        <div class="form-fields">
-          <div class="form-field is-wide" [class.is-invalid]="missingKey">
-            <label for="ipgeo-key">API key</label>
-            <app-password inputId="ipgeo-key" formControlName="api_key" autocomplete="off" placeholder="Enter your API key" showLabel="Show API key" hideLabel="Hide API key" />
-            @if (missingKey) {
-              <p class="field-hint is-bad">Required while IPGeolocation.io is on.</p>
-            } @else {
-              <p class="field-hint">Network classification needs a paid plan.</p>
+  <form [formGroup]="form" (ngSubmit)="onSubmit()">
+    <fieldset class="min-w-0" [disabled]="!loaded() || saving()">
+      <section class="settings-card settings-list" aria-labelledby="access-heading">
+        <h2 id="access-heading" class="sr-only">Access and usage</h2>
+        <div class="setting-row setting-row--switch">
+          <div class="setting-row__label">
+            <h3 id="ipgeo-enabled-label">Use IPGeolocation.io</h3>
+            @if (!form.value.enabled) {
+              <p class="row-desc">While off, no lookups are made. Proxies keep their cached results.</p>
             }
           </div>
-          <label class="check-row" for="ipgeo-security">
-            <span>
-              <strong>Security signals</strong>
-              <span class="check-row__desc">
-                Proxy, VPN and Tor detection.
-                {{ form.controls.include_security.value ? "3 credits per lookup instead of 1." : "1 credit per lookup instead of 3." }}
-                <a class="provider-link" href="https://ipgeolocation.io/documentation/credits-usage.html" target="_blank" rel="noopener noreferrer">Credit rules</a>
-              </span>
-            </span>
-            <hlm-switch inputId="ipgeo-security" formControlName="include_security" aria-label="Include security signals" />
-          </label>
+          <hlm-switch inputId="ipgeo-enabled" formControlName="enabled" aria-labelledby="ipgeo-enabled-label" />
         </div>
-      </div>
 
-      <div class="form-section">
-        <header>
-          <h2>Limits</h2>
-          <p class="section-desc">How much Maglane uses the API.</p>
-        </header>
-        <div class="form-fields">
-          <div class="form-field" [class.is-invalid]="form.controls.daily_credit_limit.invalid">
-            <label for="ipgeo-budget">Daily credit budget</label>
-            <div class="input-with-unit">
-              <input hlmInput id="ipgeo-budget" type="number" inputmode="numeric" min="1" max="100000" step="1" formControlName="daily_credit_limit" aria-describedby="ipgeo-budget-help" />
-              <span>credits</span>
-            </div>
-            <p class="field-hint" id="ipgeo-budget-help">1 to 100,000 · resets at 00:00 UTC.</p>
+        <div class="setting-row">
+          <div class="setting-row__label">
+            <h3><label for="ipgeo-key">API key</label></h3>
+            <p class="row-desc">Network classification needs a paid plan.</p>
           </div>
-          <div class="form-field" [class.is-invalid]="form.controls.cache_hours.invalid">
-            <label for="ipgeo-cache">Cache duration</label>
-            <div class="input-with-unit">
-              <input hlmInput id="ipgeo-cache" type="number" inputmode="numeric" min="1" max="720" step="1" formControlName="cache_hours" aria-describedby="ipgeo-cache-help" />
-              <span>hours</span>
-            </div>
-            <p class="field-hint" id="ipgeo-cache-help">1 to 720 · proxies on the same IP share one lookup.</p>
+          <div class="setting-row__control">
+            <app-password
+              inputId="ipgeo-key"
+              formControlName="api_key"
+              autocomplete="off"
+              showLabel="Show API key"
+              hideLabel="Hide API key"
+              [attr.aria-invalid]="missingKey || null"
+            />
+            @if (missingKey) {
+              <p class="field-error">Needed to turn the plugin on.</p>
+            }
           </div>
         </div>
-      </div>
-    </section>
 
-    <footer class="save-dock">
-      <div class="save-state" [class.is-blocked]="!!blockedReason" aria-live="polite">
-        <span class="save-state__dot" [class.is-dirty]="form.dirty" aria-hidden="true"></span>
-        <p>{{ blockedReason || (form.dirty ? unsavedSummary : "All changes saved") }}</p>
-      </div>
-      <div class="save-dock__actions">
-        @if (form.dirty) {
-          <button type="button" hlmBtn variant="ghost" (click)="discardChanges()">Discard</button>
+        @if (saved()?.enabled && form.value.enabled) {
+          @if (status(); as info) {
+            <div class="setting-row">
+              <div class="setting-row__label">
+                <h3>Credits left today</h3>
+                <p class="row-desc">
+                  @if (info.last_checked_at) { Last lookup {{ info.last_checked_at | date }}. }
+                  @if (info.next_request_at) { Lookups continue {{ info.next_request_at | date }}. }
+                  Resets {{ info.reset_at | date }}.
+                </p>
+              </div>
+              <div class="setting-row__control">
+                <app-plugin-usage
+                  label="Credits left today"
+                  [value]="info.used_credits < info.daily_credit_limit ? info.daily_credit_limit - info.used_credits : 0"
+                  [limit]="info.daily_credit_limit"
+                />
+              </div>
+            </div>
+          }
+          @if (statusError()) {
+            <p class="plugin-alert" role="alert">{{ statusError() }}</p>
+          } @else if (status()?.last_error) {
+            <p class="plugin-alert" role="alert">The last lookup failed: {{ status()!.last_error }}</p>
+          }
         }
-        <button
-          type="submit"
-          hlmBtn
-          variant="default"
-          class="save-settings-button"
-          [disabled]="!form.dirty || invalid() || saving()"
-        >{{ saving() ? "Saving…" : "Save IPGeolocation.io settings" }}</button>
-      </div>
-    </footer>
+      </section>
+
+      @if (showOptions) {
+        <section class="settings-card settings-list" aria-labelledby="credits-heading">
+          <div class="group-heading"><h2 id="credits-heading">Credits</h2></div>
+          <div class="setting-row">
+            <div class="setting-row__label">
+              <h3><label for="ipgeo-budget">Daily budget</label></h3>
+              <p class="row-desc">Lookups stop for the day once it is used up.</p>
+            </div>
+            <div class="setting-row__control">
+              <div class="input-with-unit">
+                <input
+                  hlmInput
+                  id="ipgeo-budget"
+                  type="number"
+                  inputmode="numeric"
+                  min="1"
+                  max="100000"
+                  step="1"
+                  formControlName="daily_credit_limit"
+                  [forceInvalid]="budgetTooSmall"
+                />
+                <span>credits</span>
+              </div>
+              @if (form.controls.daily_credit_limit.invalid) {
+                <p class="field-error">Enter a whole number from 1 to {{ 100000 | number }}.</p>
+              } @else if (budgetTooSmall) {
+                <p class="field-error">Security signals need at least 3 credits.</p>
+              }
+            </div>
+          </div>
+          <div class="setting-row setting-row--switch">
+            <div class="setting-row__label">
+              <h3 id="ipgeo-security-label">Security signals</h3>
+              <p class="row-desc">
+                Detects proxies, VPNs and Tor. A lookup then costs 3 credits instead of 1.
+                <a class="plugin-link" href="https://ipgeolocation.io/documentation/credits-usage.html" target="_blank" rel="noopener noreferrer">Credit rules</a>
+              </p>
+            </div>
+            <hlm-switch inputId="ipgeo-security" formControlName="include_security" aria-labelledby="ipgeo-security-label" />
+          </div>
+        </section>
+
+        <details class="settings-card settings-list settings-more">
+          <summary>
+            <h2>Advanced</h2>
+            <p class="row-desc">
+              @if (form.controls.cache_hours.invalid) { A value needs fixing } @else { Looks up the same IP again after {{ cacheLabel }} }
+            </p>
+          </summary>
+          <div class="setting-row">
+            <div class="setting-row__label">
+              <h3><label for="ipgeo-cache">Keep results for</label></h3>
+              <p class="row-desc">Proxies on the same IP share one lookup.</p>
+            </div>
+            <div class="setting-row__control">
+              <div class="input-with-unit">
+                <input hlmInput id="ipgeo-cache" type="number" inputmode="numeric" min="1" max="720" step="1" formControlName="cache_hours" />
+                <span>hours</span>
+              </div>
+              @if (form.controls.cache_hours.invalid) {
+                <p class="field-error">Enter a whole number from 1 to 720.</p>
+              }
+            </div>
+          </div>
+        </details>
+      }
+    </fieldset>
+
+    <app-save-bar [dirty]="form.dirty" [invalid]="invalid()" [saving]="saving()" (discard)="discardChanges()" />
   </form>
 </div>

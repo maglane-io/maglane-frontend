@@ -1,0 +1,51 @@
+<div class="settings-layout">
+  <nav class="settings-nav" aria-label="Settings">
+    @for (group of groups(); track group.label) {
+      <section class="settings-nav__group" [attr.aria-labelledby]="'settings-group-' + $index">
+        <h2 [id]="'settings-group-' + $index">{{ group.label }}</h2>
+        <ul>
+          @for (item of group.items; track item.routerLink) {
+            <li>
+              <a
+                class="settings-nav__item"
+                [routerLink]="item.routerLink"
+                [class.is-active]="item === current()"
+                [attr.aria-current]="item === current() ? 'page' : null"
+              >{{ item.label }}</a>
+            </li>
+          }
+        </ul>
+      </section>
+    }
+  </nav>
+
+  <div class="settings-picker">
+    <label class="sr-only" for="settings-page-select">Settings page</label>
+    <select id="settings-page-select" (change)="open($event)">
+      @for (group of groups(); track group.label) {
+        <optgroup [label]="group.label">
+          @for (item of group.items; track item.routerLink) {
+            <option [value]="item.routerLink" [selected]="item === current()">{{ item.label }}</option>
+          }
+        </optgroup>
+      }
+    </select>
+    <i class="icon icon-chevron-down" aria-hidden="true"></i>
+  </div>
+
+  <div class="settings-page">
+    <router-outlet #page="outlet"></router-outlet>
+  </div>
+</div>
+
+<app-dialog
+  header="Discard unsaved changes?"
+  [visible]="unsaved.asking()"
+  (visibleChange)="!$event && unsaved.resolve(false)"
+>
+  <p>The changes on this page have not been saved yet.</p>
+  <ng-template #dialogFooter>
+    <button hlmBtn type="button" variant="outline" (click)="unsaved.resolve(false)">Keep editing</button>
+    <button hlmBtn type="button" variant="destructive" (click)="unsaved.resolve(true)">Discard changes</button>
+  </ng-template>
+</app-dialog>

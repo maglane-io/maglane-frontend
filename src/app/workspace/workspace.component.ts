@@ -1,13 +1,16 @@
 import {HlmSkeleton} from '@spartan-ng/helm/skeleton';
-import {HlmTabs, HlmTabsList, HlmTabsTrigger, HlmTabsContent} from '@spartan-ng/helm/tabs';
+import {HlmButton} from '@spartan-ng/helm/button';
+import {HlmInput} from '@spartan-ng/helm/input';
+import {HlmSwitch} from '@spartan-ng/helm/switch';
 import {DialogComponent} from '../shared/ui/dialog.component';
-import {CommonModule, DatePipe, DecimalPipe, TitleCasePipe} from '@angular/common';
-import {Component, DestroyRef, LOCALE_ID, OnInit, computed, inject, signal} from '@angular/core';
-import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
+import {DatePipe, DecimalPipe, NgTemplateOutlet, TitleCasePipe} from '@angular/common';
+import {Component, DestroyRef, ElementRef, LOCALE_ID, OnInit, computed, effect, inject, signal, untracked, viewChild, viewChildren} from '@angular/core';
+import {takeUntilDestroyed, toSignal} from '@angular/core/rxjs-interop';
+import {ActivatedRoute, Router} from '@angular/router';
 import {interval} from 'rxjs';
 import {FormsModule} from '@angular/forms';
 
-import {finalize, switchMap} from 'rxjs/operators';
+import {finalize, map, switchMap} from 'rxjs/operators';
 import {
   WorkspaceInvitation,
   WorkspaceInvitationResponse,
@@ -22,10 +25,23 @@ import {NotificationService} from '../services/notification-service.service';
 import {WorkspaceService} from '../services/workspace.service';
 import {UserService} from '../services/authorization/user.service';
 import {formatApproximateDuration} from '../shared/cadence-format';
+import {PageLoadErrorComponent} from '../shared/page-load-error/page-load-error.component';
+import {SaveBarComponent} from '../shared/save-bar/save-bar.component';
+import {SelectComponent} from '../shared/ui/select.component';
 import {VisibleRowsDirective} from '../shared/visible-rows.directive';
+import {HasUnsavedChanges, UnsavedChangesService} from '../settings/unsaved-changes/unsaved-changes.service';
 import {AllowanceForecastChartComponent, ForecastSeries} from './allowance-forecast-chart.component';
+import {calendarDaysUntil} from './calendar-days';
 
-type WorkspaceSection = 'overview' | 'members' | 'settings';
+/** The workspace pages. They share one component, so moving between them keeps the loaded workspace. */
+export type WorkspaceSection = 'usage' | 'members' | 'general';
+
+const SECTION_TITLES: Record<WorkspaceSection, string> = {usage: 'Usage', members: 'Members', general: 'General'};
+
+/** The `section` parameter of the workspace route; /workspace has none. */
+function sectionFromRoute(section: string | null): WorkspaceSection {
+  return section === 'members' ? 'members' : section === 'settings' ? 'general' : 'usage';
+}
 
 /**
  * How long workspace data, including metered allowance usage, may be shown
@@ -44,6 +60,7 @@ export interface CadenceDraft {
   unit: CadenceUnit;
 }
 
+const CADENCE_KINDS: readonly CadenceKind[] = ['checks', 'scrapes'];
 const cadenceUnitSeconds: Record<CadenceUnit, number> = {minutes: 60, hours: 3600, days: 86400};
 
 /** Picks the largest unit that expresses a stored interval exactly. */
@@ -59,6 +76,11 @@ export function cadenceDraftFromSeconds(seconds: number): CadenceDraft {
   return {mode: 'fixed', value: Math.max(1, Math.round(seconds / 60)), unit: 'minutes'};
 }
 
+/** The interval in seconds; 0 means automatic. */
+function cadenceSeconds(draft: CadenceDraft): number {
+  return draft.mode === 'automatic' ? 0 : Math.max(0, Math.round((Number(draft.value) || 0) * cadenceUnitSeconds[draft.unit]));
+}
+
 export interface AllowanceMeter {
   id: 'checks' | 'scrapes';
   label: string;
@@ -66,16 +88,16 @@ export interface AllowanceMeter {
   used: number;
   monthly: number;
   percent: number;
-  inherits: boolean;
   exhausted: boolean;
   /** No monthly limit: no progress bar, and a fixed interval is required. */
   unlimited: boolean;
+  /** What the saved schedule does. */
   cadence: string;
   /** Set when a fixed interval uses up the allowance before the month ends. */
   runOutWarning: string | null;
   /** Short schedule summary, such as "Automatic · every 14 minutes". */
   schedule: string;
-  /** What happens by the end of the period, such as "Lasts the month". */
+  /** What happens by the end of the period, such as "Lasts the month"; empty when nothing runs. */
   outlook: string;
   outlookTone: 'ok' | 'warn' | 'stopped' | 'neutral';
   /** Line colour on the allowance chart. */
@@ -87,17 +109,14 @@ export interface AllowanceMeter {
 /** Categorical colours for the allowance chart, validated for colour-vision deficiencies on the dark card. */
 export const ALLOWANCE_SERIES_COLORS: Record<CadenceKind, string> = {checks: '#22a37a', scrapes: '#8f7ae0'};
 
-const DAY_MS = 86_400_000;
-
-export interface RouteBar {
+export interface RouteUse {
   active: number;
-  available: number;
+  /** Stored but not counted against the limit. */
   paused: number;
-  activeWidth: number;
-  availableWidth: number;
-  pausedWidth: number;
-  /** Position of the activation limit along the bar, in percent. */
-  limitAt: number;
+  /** null when the workspace has no limit. */
+  limit: number | null;
+  available: number;
+  percent: number;
 }
 
 /** What the access panel shows: a member, a pending invitation, or a new invitation. */
@@ -114,20 +133,24 @@ interface OwnershipChange {
 @Component({
   selector: 'app-workspace',
   standalone: true,
-  imports: [HlmSkeleton, HlmTabs, HlmTabsList, HlmTabsTrigger, HlmTabsContent, DialogComponent,
+  imports: [
+    HlmButton, HlmInput, HlmSkeleton, HlmSwitch,
+    DialogComponent,
+    PageLoadErrorComponent,
+    SaveBarComponent,
+    SelectComponent,
     VisibleRowsDirective,
     AllowanceForecastChartComponent,
-    CommonModule,
     FormsModule,
     DatePipe,
     DecimalPipe,
+    NgTemplateOutlet,
     TitleCasePipe,
-
   ],
   templateUrl: './workspace.component.html',
   styleUrl: './workspace.component.scss',
 })
-export class WorkspaceComponent implements OnInit {
+export class WorkspaceComponent implements OnInit, HasUnsavedChanges {
   readonly members = signal<WorkspaceMember[]>([]);
   readonly invitations = signal<WorkspaceInvitation[]>([]);
   readonly loadingMembers = signal(false);
@@ -136,18 +159,16 @@ export class WorkspaceComponent implements OnInit {
   readonly invitationsError = signal<string | null>(null);
   readonly workspaceError = signal<string | null>(null);
   readonly inviteError = signal<string | null>(null);
-  readonly savingWorkspace = signal(false);
+  /** Whether the workspace name is being saved. */
+  readonly saving = signal(false);
   readonly creatingWorkspace = signal(false);
   readonly sendingInvitation = signal(false);
   readonly savingMemberIds = signal<Record<number, boolean>>({});
   readonly savingInvitationIds = signal<Record<number, boolean>>({});
-  readonly activeSection = signal<WorkspaceSection>('overview');
-  readonly sections: readonly {id: WorkspaceSection; label: string; icon: string}[] = [
-    {id: 'overview', label: 'Overview', icon: 'icon-layout-grid'},
-    {id: 'members', label: 'Members', icon: 'icon-users'},
-    {id: 'settings', label: 'Settings', icon: 'icon-settings'},
-  ];
-  readonly createExpanded = signal(false);
+  readonly section = signal<WorkspaceSection>('usage');
+  readonly title = computed(() => SECTION_TITLES[this.section()]);
+  readonly createOpen = signal(false);
+  readonly createError = signal<string | null>(null);
   readonly memberSearch = signal('');
   readonly removalTarget = signal<WorkspaceMember | null>(null);
   readonly revokeTarget = signal<WorkspaceInvitation | null>(null);
@@ -158,9 +179,12 @@ export class WorkspaceComponent implements OnInit {
   readonly isInstanceAdmin = UserService.isAdmin();
   readonly savingCadence = signal(false);
   readonly scheduleOpen = signal(false);
+  readonly canAdjustSchedule = computed(() => this.workspaces.canOperate() || this.isInstanceAdmin);
+  /** Whether the monthly allowances are unfolded in the schedule panel. */
+  readonly allowancesOpen = signal(false);
   readonly accessPanel = signal<AccessPanel | null>(null);
-  /** Re-creates the role picker so it shows the saved role after an ownership change is cancelled. */
-  readonly rolePickerRevision = signal(0);
+  /** Why the last attempt to save in a side sheet failed. */
+  readonly sheetError = signal('');
   readonly roleDescriptions = ROLE_DESCRIPTIONS;
   readonly cadenceUnits: CadenceUnit[] = ['minutes', 'hours', 'days'];
   cadenceDrafts: Record<CadenceKind, CadenceDraft> = {
@@ -177,10 +201,10 @@ export class WorkspaceComponent implements OnInit {
     if (!allowances) {
       return [];
     }
-    const resumes = new Date(allowances.period_end).toLocaleDateString(undefined, {dateStyle: 'medium'});
+    const resumes = this.formatDate(allowances.period_end);
     const meter = (
       id: AllowanceMeter['id'], label: string, unit: string, used: number, monthly: number,
-      inherits: boolean, exhausted: boolean, intervalSeconds: number, perCycle: number,
+      exhausted: boolean, intervalSeconds: number, perCycle: number,
       plural: string, singular: string, verb: string,
     ): AllowanceMeter => {
       let cadence: string;
@@ -202,28 +226,28 @@ export class WorkspaceComponent implements OnInit {
       }
       const runOut = id === 'checks' ? allowances.checks_run_out_at : allowances.scrapes_run_out_at;
       const runOutWarning = !exhausted && runOut
-        ? `At this interval the allowance runs out around ${new Date(runOut).toLocaleDateString(undefined, {dateStyle: 'medium'})}, and ${label.toLowerCase()} stop until next month.`
+        ? `At this interval the allowance runs out around ${this.formatDate(runOut)}, and ${label.toLowerCase()} stop until next month.`
         : null;
       const mode = fixed ? 'Fixed' : 'Automatic';
       const schedule = needsInterval
         ? 'No interval chosen · hourly for now'
-        : perCycle === 0 ? `${mode} · no active ${plural}`
-          : intervalSeconds > 0 ? `${mode} · ${formatApproximateDuration(intervalSeconds)}` : mode;
-      const shortDate = (value: string) => new Date(value).toLocaleDateString(this.locale, {month: 'short', day: 'numeric'});
-      let outlook = 'Lasts the month';
+        : !allowances.computed_at ? `${mode} · interval not calculated yet`
+          : perCycle === 0 ? `${mode} · no active ${plural}`
+            : intervalSeconds > 0 ? `${mode} · ${formatApproximateDuration(intervalSeconds)}` : mode;
+      let outlook = perCycle > 0 ? 'Lasts the month' : '';
       let outlookTone: AllowanceMeter['outlookTone'] = 'ok';
       if (unlimited) {
         outlook = 'No monthly limit';
         outlookTone = 'neutral';
       } else if (exhausted) {
-        outlook = `Used up · resumes ${shortDate(allowances.period_end)}`;
+        outlook = `Used up · resumes ${resumes}`;
         outlookTone = 'stopped';
       } else if (runOut) {
-        outlook = `Runs out ${shortDate(runOut)}`;
+        outlook = `Runs out ${this.formatDate(runOut)}`;
         outlookTone = 'warn';
       }
       return {
-        id, label, unit, used, monthly, inherits, exhausted, unlimited, cadence,
+        id, label, unit, used, monthly, exhausted, unlimited, cadence,
         schedule, outlook, outlookTone, color: ALLOWANCE_SERIES_COLORS[id], needsInterval,
         runOutWarning: unlimited ? null : runOutWarning,
         percent: unlimited ? 0 : monthly > 0 ? Math.min(100, Math.round((used / monthly) * 100)) : 100,
@@ -231,13 +255,17 @@ export class WorkspaceComponent implements OnInit {
     };
     return [
       meter('checks', 'Checks', 'checks', allowances.used_checks, allowances.monthly_checks,
-        allowances.inherits_checks, allowances.checks_exhausted, allowances.check_interval_seconds,
+        allowances.checks_exhausted, allowances.check_interval_seconds,
         allowances.checks_per_cycle, 'proxies', 'proxy', 'checked'),
       meter('scrapes', 'Scrapes', 'scrapes', allowances.used_scrapes, allowances.monthly_scrapes,
-        allowances.inherits_scrapes, allowances.scrapes_exhausted, allowances.scrape_interval_seconds,
+        allowances.scrapes_exhausted, allowances.scrape_interval_seconds,
         allowances.scrapes_per_cycle, 'sources', 'source', 'scraped'),
     ];
   });
+
+  readonly allowanceSummary = computed(() => this.allowanceMeters()
+    .map(meter => `${meter.unlimited ? 'unlimited' : this.compactNumber(meter.monthly)} ${meter.unit}`)
+    .join(', '));
 
   /** Allowance use and its projection for every metric that has a monthly limit. */
   readonly forecast = computed(() => {
@@ -257,35 +285,53 @@ export class WorkspaceComponent implements OnInit {
     return {start, end, now, series};
   });
 
+  /** Whether any line of the forecast leaves zero, so the chart has something to show. */
+  readonly forecastHasData = computed(() =>
+    !!this.forecast()?.series.some(series => series.projected.some(point => point.percent > 0)));
+
   readonly periodDaysLeft = computed(() => {
     const forecast = this.forecast();
-    return forecast ? Math.max(0, Math.ceil((forecast.end - forecast.now) / DAY_MS)) : 0;
+    return forecast ? calendarDaysUntil(forecast.end, forecast.now) : 0;
   });
 
-  readonly periodElapsedPercent = computed(() => {
-    const forecast = this.forecast();
-    return forecast ? Math.round(((forecast.now - forecast.start) / (forecast.end - forecast.start)) * 100) : 0;
-  });
-
-  /** Active, still available and paused routes on one bar, with the activation limit marked. */
-  readonly routeBar = computed<RouteBar | null>(() => {
+  /** Active routes against the activation limit; paused routes do not count. */
+  readonly routeUse = computed<RouteUse | null>(() => {
     const capacity = this.workspaces.current()?.capacity;
-    if (!capacity || capacity.activation_limit === null) {
+    if (!capacity) {
       return null;
     }
     const active = capacity.active_routes;
-    const available = Math.max(0, capacity.activation_limit - active);
-    const paused = Math.max(0, capacity.stored_routes - active);
-    const total = Math.max(1, active + available + paused);
+    const limit = capacity.activation_limit;
     return {
       active,
-      available,
-      paused,
-      activeWidth: (active / total) * 100,
-      availableWidth: (available / total) * 100,
-      pausedWidth: (paused / total) * 100,
-      limitAt: ((Math.max(active, capacity.activation_limit)) / total) * 100,
+      limit,
+      paused: Math.max(0, capacity.stored_routes - active),
+      available: Math.max(0, (limit ?? 0) - active),
+      // A limit of 0 allows no active proxies, so it is always used up.
+      percent: limit === null ? 0 : limit > 0 ? Math.min(100, Math.round((active / limit) * 100)) : 100,
     };
+  });
+
+  readonly routeWarning = computed(() => {
+    const percent = this.routeUse()?.percent ?? 0;
+    if (percent >= 100) {
+      return 'Limit reached. New proxies stay paused until there is room.';
+    }
+    return percent >= 80 ? 'Close to the limit. New proxies stay paused once it is reached.' : null;
+  });
+
+  /** The subscription period and what happens at its end; null when there is none, or nothing to bill. */
+  readonly billingPeriod = computed(() => {
+    const subscription = this.workspaces.current()?.subscription;
+    if (subscription?.plan_code === 'self-hosted') {
+      return null;
+    }
+    if (!subscription?.current_period_end) {
+      return subscription?.cancel_at_period_end ? 'Ends with the current period' : null;
+    }
+    const start = subscription.current_period_start;
+    return `${start ? `${this.formatDate(start)} – ` : 'Until '}${this.formatDate(subscription.current_period_end)}, `
+      + (subscription.cancel_at_period_end ? 'then ends' : 'then renews');
   });
 
   readonly panelMember = computed(() => {
@@ -300,7 +346,8 @@ export class WorkspaceComponent implements OnInit {
 
   readonly ownerCount = computed(() => this.members().filter(member => member.role === 'owner').length);
 
-  workspaceName = '';
+  /** The edited workspace name; null while it shows the saved one. */
+  nameDraft: string | null = null;
   newWorkspaceName = '';
   inviteEmail = '';
   inviteRole: InvitationRole = 'operator';
@@ -316,9 +363,27 @@ export class WorkspaceComponent implements OnInit {
     readonly workspaces: WorkspaceService,
     private readonly http: HttpService,
     private readonly notification: NotificationService,
-  ) {}
+  ) {
+    this.route?.paramMap.pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(params => this.showSection(sectionFromRoute(params.get('section'))));
+    effect(() => {
+      if (this.scheduleRequested() && this.workspaces.current()) {
+        untracked(() => this.openRequestedSchedule());
+      }
+    });
+  }
 
   private readonly destroyRef = inject(DestroyRef);
+  private readonly router = inject(Router);
+  /** Missing where the page is rendered without its route, such as in isolated tests. */
+  private readonly route = inject(ActivatedRoute, {optional: true});
+  /** Other pages link to the schedule panel with ?schedule. */
+  private readonly scheduleRequested = this.route
+    ? toSignal(this.route.queryParamMap.pipe(map(params => params.has('schedule'))), {initialValue: false})
+    : signal(false);
+  private readonly inviteEmailField = viewChild<ElementRef<HTMLInputElement>>('inviteEmailField');
+  private readonly roleOptions = viewChildren<ElementRef<HTMLInputElement>>('roleOption');
+  private readonly unsaved = inject(UnsavedChangesService);
   private readonly user = inject(UserService);
   /** The app locale, so dates built in code match the date pipe. */
   readonly locale = inject(LOCALE_ID);
@@ -346,17 +411,10 @@ export class WorkspaceComponent implements OnInit {
   syncCurrentWorkspace(): void {
     const current = this.workspaces.current();
     if (!current) {
-      this.workspaceName = '';
       this.members.set([]);
       this.invitations.set([]);
       return;
     }
-    this.workspaceName = current.name;
-    this.resetCadenceDrafts();
-    this.allowanceChecks = current.subscription.monthly_checks || null;
-    this.allowanceScrapes = current.subscription.monthly_scrapes || null;
-    this.allowanceUnlimitedChecks = current.subscription.unlimited_checks ?? false;
-    this.allowanceUnlimitedScrapes = current.subscription.unlimited_scrapes ?? false;
     this.loadMembers();
     if (this.workspaces.canAdminister()) {
       this.loadInvitations();
@@ -366,62 +424,65 @@ export class WorkspaceComponent implements OnInit {
     }
   }
 
-  /** Sets the interval editor back to the saved intervals. */
-  resetCadenceDrafts(): void {
-    const allowances = this.workspaces.current()?.allowances;
-    this.cadenceDrafts = {
-      checks: cadenceDraftFromSeconds(allowances?.requested_check_interval_seconds ?? 0),
-      scrapes: cadenceDraftFromSeconds(allowances?.requested_scrape_interval_seconds ?? 0),
-    };
-    // Without a monthly limit there is nothing to spread, so the editor starts
-    // on the hourly interval the workspace already runs at and offers to save it.
-    for (const kind of ['checks', 'scrapes'] as CadenceKind[]) {
-      if (this.isUnlimited(kind) && this.cadenceDrafts[kind].mode === 'automatic') {
-        this.cadenceDrafts[kind] = {mode: 'fixed', value: 1, unit: 'hours'};
-      }
-    }
-  }
-
+  /** Always starts from the saved schedule, so closing the panel drops what was not saved. */
   openSchedule(): void {
-    this.resetCadenceDrafts();
+    this.cadenceDrafts = {checks: this.savedCadence('checks'), scrapes: this.savedCadence('scrapes')};
+    this.resetAllowanceDrafts();
+    this.allowancesOpen.set(false);
+    this.sheetError.set('');
     this.scheduleOpen.set(true);
   }
 
   closeSchedule(): void {
-    if (this.savingCadence() || this.savingAllowances()) {
-      return;
+    if (!this.savingCadence() && !this.savingAllowances()) {
+      this.scheduleOpen.set(false);
     }
-    this.scheduleOpen.set(false);
-    this.resetCadenceDrafts();
   }
 
-  /** Large counts in short form, such as 1.82M. */
+  /** Large counts in short form, such as 1.82M; smaller ones in full. */
   compactNumber(value: number): string {
-    return value >= 100_000
-      ? new Intl.NumberFormat(undefined, {notation: 'compact', maximumFractionDigits: 2}).format(value)
-      : value.toLocaleString();
+    const [divisor, unit] = value >= 1_000_000_000 ? [1_000_000_000, 'B']
+      : value >= 1_000_000 ? [1_000_000, 'M']
+        : value >= 100_000 ? [1000, 'K'] : [1, ''];
+    return (value / divisor).toLocaleString(this.locale, {maximumFractionDigits: 2}) + unit;
+  }
+
+  /** An interval in its largest exact unit, such as "5 minutes". */
+  formatInterval(seconds: number): string {
+    const {value, unit} = seconds % 60 ? {value: seconds, unit: 'seconds'} : cadenceDraftFromSeconds(seconds);
+    return `${value.toLocaleString(this.locale)} ${value === 1 ? unit.slice(0, -1) : unit}`;
   }
 
   /** Opens the invitation panel on Members. */
-  startInvite(): void {
+  async startInvite(): Promise<void> {
     if (!this.workspaces.canAdminister()) {
       return;
     }
-    this.activeSection.set('members');
+    if (this.section() !== 'members') {
+      if (!this.route) {
+        this.showSection('members');
+      } else if (!await this.router.navigate(['/workspace/members'])) {
+        return;
+      }
+    }
+    this.sheetError.set('');
     this.inviteError.set(null);
     this.accessPanel.set({kind: 'invite'});
   }
 
-  /** Whether the current user may change anything about this member. */
-  canManageMember(member: WorkspaceMember): boolean {
-    return this.canEditMemberRole(member) || this.canEditMemberBilling(member)
-      || this.canRemoveMember(member) || !!this.memberRemovalReason(member);
+  hasUnsavedChanges(): boolean {
+    return this.section() === 'general' && this.workspaces.canAdminister() && this.nameChanged();
+  }
+
+  nameChanged(): boolean {
+    return this.nameDraft !== null && this.nameDraft.trim() !== this.workspaces.current()?.name;
   }
 
   openMemberPanel(member: WorkspaceMember): void {
-    if (!this.canManageMember(member)) {
+    if (!this.canEditMember(member)) {
       return;
     }
+    this.sheetError.set('');
     this.memberEdits[member.user_id] = {role: member.role, billing_admin: member.billing_admin};
     this.accessPanel.set({kind: 'member', userId: member.user_id});
   }
@@ -430,6 +491,7 @@ export class WorkspaceComponent implements OnInit {
     if (!this.canManageInvitation(invitation)) {
       return;
     }
+    this.sheetError.set('');
     this.invitationEdits[invitation.id] = this.invitationDraft(invitation);
     this.accessPanel.set({kind: 'invitation', id: invitation.id});
   }
@@ -454,6 +516,12 @@ export class WorkspaceComponent implements OnInit {
     this.accessPanel.set(null);
   }
 
+  accessPanelDirty(): boolean {
+    const member = this.panelMember();
+    const invitation = this.panelInvitation();
+    return (!!member && this.isMemberDirty(member)) || (!!invitation && this.invitationDirty(invitation));
+  }
+
   accessPanelBusy(): boolean {
     const member = this.panelMember();
     const invitation = this.panelInvitation();
@@ -462,7 +530,7 @@ export class WorkspaceComponent implements OnInit {
       || (this.accessPanel()?.kind === 'invite' && this.sendingInvitation());
   }
 
-  /** Saves the access panel: member access, invitation access, or a new invitation. */
+  /** Saves the member or invitation access edited in the panel. */
   saveAccessPanel(): void {
     const member = this.panelMember();
     const invitation = this.panelInvitation();
@@ -470,19 +538,25 @@ export class WorkspaceComponent implements OnInit {
       this.saveMember(member);
     } else if (invitation) {
       this.saveInvitation(invitation);
-    } else if (this.accessPanel()?.kind === 'invite') {
-      this.sendInvitation();
     }
   }
 
-  cancelOwnershipChange(): void {
-    this.ownershipChange.set(null);
-    this.rolePickerRevision.update(revision => revision + 1);
+  closeCreate(): void {
+    if (!this.creatingWorkspace()) {
+      this.createOpen.set(false);
+      this.createError.set(null);
+      this.newWorkspaceName = '';
+    }
   }
 
-  createWorkspace(): void {
+  /** Switches to the new workspace, which reloads the page. */
+  async createWorkspace(): Promise<void> {
     const name = this.newWorkspaceName.trim();
-    if (!name || this.creatingWorkspace()) {
+    if (this.creatingWorkspace()) {
+      return;
+    }
+    this.createError.set(name ? null : 'Enter a name.');
+    if (!name || !await this.unsaved.confirmLeave({reloads: true})) {
       return;
     }
     this.creatingWorkspace.set(true);
@@ -492,28 +566,34 @@ export class WorkspaceComponent implements OnInit {
       )),
       finalize(() => this.creatingWorkspace.set(false)),
     ).subscribe({
-      error: error => this.showError('Could not create workspace', error),
+      error: error => {
+        this.unsaved.stay();
+        this.createError.set(`Could not create the workspace: ${this.errorMessage(error)}`);
+      },
     });
   }
 
   renameWorkspace(): void {
     const current = this.workspaces.current();
-    const name = this.workspaceName.trim();
-    if (!current || !name || name === current.name || !this.workspaces.canAdminister() || this.savingWorkspace()) {
+    const name = this.nameDraft?.trim();
+    if (!current || !name || name === current.name || !this.workspaces.canAdminister() || this.saving()) {
       return;
     }
-    this.savingWorkspace.set(true);
+    this.saving.set(true);
     this.http.renameWorkspace(current.id, name).pipe(
       switchMap(() => this.workspaces.refresh()),
-      finalize(() => this.savingWorkspace.set(false)),
+      finalize(() => this.saving.set(false)),
     ).subscribe({
       next: () => {
-        this.workspaceName = this.workspaces.current()?.name ?? name;
+        this.nameDraft = null;
         this.notification.showSuccess('Workspace renamed');
       },
       error: error => this.showError('Could not rename workspace', error),
     });
   }
+
+  readonly retryMembers = () => this.loadMembers();
+  readonly retryInvitations = () => this.loadInvitations();
 
   loadMembers(): void {
     const current = this.workspaces.current();
@@ -554,11 +634,16 @@ export class WorkspaceComponent implements OnInit {
   }
 
   setMemberRole(member: WorkspaceMember, role: WorkspaceRole): void {
-    if (!this.canEditMemberRole(member)) {
+    if (!this.canEditMember(member)) {
       return;
     }
     if ((member.role === 'owner') !== (role === 'owner')) {
       this.ownershipChange.set({member, role});
+      // The click moved the picker, but the role only changes once the user confirms.
+      const current = this.memberEdits[member.user_id]?.role ?? member.role;
+      for (const {nativeElement: option} of this.roleOptions()) {
+        option.checked = option.value === current;
+      }
       return;
     }
     this.updateMemberDraft(member.user_id, {role});
@@ -598,6 +683,7 @@ export class WorkspaceComponent implements OnInit {
     if (!override && !this.isMemberDirty(member)) {
       return;
     }
+    this.sheetError.set('');
     this.setBusy(this.savingMemberIds, member.user_id, true);
     this.http.updateWorkspaceMember(current.id, member.user_id, payload).pipe(
       finalize(() => this.setBusy(this.savingMemberIds, member.user_id, false)),
@@ -611,12 +697,12 @@ export class WorkspaceComponent implements OnInit {
         this.notification.showSuccess('Member access updated');
         this.workspaces.refresh().subscribe({error: () => undefined});
       },
-      error: error => this.showError('Could not update workspace member', error),
+      error: error => this.sheetError.set(`Could not change the access: ${this.errorMessage(error)}`),
     });
   }
 
   requestMemberRemoval(member: WorkspaceMember): void {
-    if (!this.canRemoveMember(member) || this.savingMemberIds()[member.user_id]) {
+    if (!this.canEditMember(member) || this.savingMemberIds()[member.user_id]) {
       return;
     }
     this.removalTarget.set(member);
@@ -625,7 +711,7 @@ export class WorkspaceComponent implements OnInit {
   confirmMemberRemoval(): void {
     const current = this.workspaces.current();
     const member = this.removalTarget();
-    if (!current || !member || !this.canRemoveMember(member) || this.removingMember()) {
+    if (!current || !member || !this.canEditMember(member) || this.removingMember()) {
       return;
     }
     this.removingMember.set(true);
@@ -651,6 +737,7 @@ export class WorkspaceComponent implements OnInit {
     });
   }
 
+  /** Whether the current user may change the role of this member or remove them. The only owner has to stay. */
   canEditMember(member: WorkspaceMember): boolean {
     if (this.workspaces.isOwner()) {
       return member.role !== 'owner' || this.ownerCount() > 1;
@@ -660,28 +747,8 @@ export class WorkspaceComponent implements OnInit {
       && !member.billing_admin;
   }
 
-  canEditMemberRole(member: WorkspaceMember): boolean {
-    return this.canEditMember(member);
-  }
-
   canEditMemberBilling(member: WorkspaceMember): boolean {
     return this.workspaces.isOwner() && member.role !== 'owner';
-  }
-
-  canRemoveMember(member: WorkspaceMember): boolean {
-    if (this.workspaces.isOwner()) {
-      return member.role !== 'owner' || this.ownerCount() > 1;
-    }
-    return this.workspaces.current()?.role === 'admin'
-      && (member.role === 'operator' || member.role === 'viewer')
-      && !member.billing_admin;
-  }
-
-  memberRemovalReason(member: WorkspaceMember): string | undefined {
-    if (member.role === 'owner' && this.ownerCount() <= 1 && this.workspaces.isOwner()) {
-      return 'Transfer ownership first';
-    }
-    return undefined;
   }
 
   memberRoleOptions(): WorkspaceRole[] {
@@ -711,17 +778,14 @@ export class WorkspaceComponent implements OnInit {
     });
   }
 
-  selectSection(tab: string): void {
-    const section = this.sections.find(candidate => 'workspace-' + candidate.id === tab);
-    if (section) {
-      this.activeSection.set(section.id);
-    }
-  }
-
   sendInvitation(): void {
     const current = this.workspaces.current();
     const email = this.inviteEmail.trim();
-    if (!current || !email || !this.workspaces.canAdminister() || this.sendingInvitation()) {
+    if (!current || !this.workspaces.canAdminister() || this.sendingInvitation()) {
+      return;
+    }
+    if (!email) {
+      this.inviteError.set('Enter an email address.');
       return;
     }
     this.inviteError.set(null);
@@ -743,9 +807,9 @@ export class WorkspaceComponent implements OnInit {
         this.showInvitationResult('Invitation created', response);
       },
       error: error => {
-        const message = this.errorMessage(error);
-        this.inviteError.set(message);
-        this.notification.showError(`Could not create invitation: ${message}`);
+        this.inviteError.set(this.errorMessage(error));
+        // The button that was pressed is disabled while sending, which drops its focus.
+        this.inviteEmailField()?.nativeElement.focus();
       },
     });
   }
@@ -794,6 +858,7 @@ export class WorkspaceComponent implements OnInit {
     if (!current || !payload || !this.canManageInvitation(invitation) || !this.invitationDirty(invitation) || this.savingInvitationIds()[invitation.id]) {
       return;
     }
+    this.sheetError.set('');
     this.setBusy(this.savingInvitationIds, invitation.id, true);
     this.http.updateWorkspaceInvitation(current.id, invitation.id, payload).pipe(
       finalize(() => this.setBusy(this.savingInvitationIds, invitation.id, false)),
@@ -804,7 +869,7 @@ export class WorkspaceComponent implements OnInit {
         this.closePanelFor({kind: 'invitation', id: invitation.id});
         this.showInvitationResult('Invitation updated', response);
       },
-      error: error => this.showError('Could not update invitation', error),
+      error: error => this.sheetError.set(`Could not change the invitation: ${this.errorMessage(error)}`),
     });
   }
 
@@ -844,21 +909,18 @@ export class WorkspaceComponent implements OnInit {
     }
   }
 
-  notificationIcon(status: WorkspaceInvitation['notification_status']): string {
-    switch (status) {
-      case 'queued': return 'icon-send';
-      case 'failed': return 'icon-circle-alert';
-      default: return 'icon-circle-minus';
-    }
-  }
-
   /** The draft interval in seconds; 0 means automatic. */
   cadenceDraftSeconds(kind: CadenceKind): number {
-    const draft = this.cadenceDrafts[kind];
-    if (draft.mode === 'automatic') {
-      return 0;
-    }
-    return Math.max(0, Math.round(Number(draft.value) || 0)) * cadenceUnitSeconds[draft.unit];
+    return cadenceSeconds(this.cadenceDrafts[kind]);
+  }
+
+  /**
+   * Whether to put the saved schedule into words. The editor already shows a fixed interval, and once
+   * another mode is chosen the words no longer fit.
+   */
+  describesSchedule(meter: AllowanceMeter): boolean {
+    return !this.workspaces.canOperate() || meter.exhausted || meter.needsInterval
+      || (this.savedCadenceSeconds(meter.id) === 0 && this.cadenceDrafts[meter.id].mode === 'automatic');
   }
 
   /** Whether the workspace has no monthly limit for checks or scrapes. */
@@ -885,6 +947,9 @@ export class WorkspaceComponent implements OnInit {
     }
     if (seconds > 31 * 86400) {
       return 'The interval can be at most 31 days.';
+    }
+    if (seconds % 60 !== 0) {
+      return 'Use whole minutes.';
     }
     return null;
   }
@@ -916,25 +981,21 @@ export class WorkspaceComponent implements OnInit {
     const cycles = Math.max(0, monthly - used) / perCycle;
     const runOut = Date.now() + cycles * seconds * 1000;
     const when = runOut < end
-      ? ` At the current usage it runs out around ${new Date(runOut).toLocaleDateString(undefined, {dateStyle: 'medium'})}.`
+      ? ` At the current usage it runs out around ${this.formatDate(runOut)}.`
       : '';
-    return `This interval needs about ${projected.toLocaleString()} ${noun} a month, more than the allowance of ${monthly.toLocaleString()}. `
+    return `This interval needs about ${projected.toLocaleString(this.locale)} ${noun} a month, more than the allowance of ${monthly.toLocaleString(this.locale)}. `
       + `${kind === 'checks' ? 'Checks' : 'Scraping'} stop when the allowance is used up.${when}`;
   }
 
   cadenceChanged(): boolean {
-    const allowances = this.workspaces.current()?.allowances;
-    if (!allowances) {
-      return false;
-    }
-    return this.cadenceDraftSeconds('checks') !== allowances.requested_check_interval_seconds
-      || this.cadenceDraftSeconds('scrapes') !== allowances.requested_scrape_interval_seconds;
+    return CADENCE_KINDS.some(kind => this.cadenceDraftSeconds(kind) !== this.savedCadenceSeconds(kind));
   }
 
   saveCadence(): void {
     if (this.savingCadence() || this.cadenceError('checks') || this.cadenceError('scrapes')) {
       return;
     }
+    this.sheetError.set('');
     this.savingCadence.set(true);
     this.http.updateWorkspaceCadence({
       check_interval_seconds: this.cadenceDraftSeconds('checks'),
@@ -944,14 +1005,14 @@ export class WorkspaceComponent implements OnInit {
       finalize(() => this.savingCadence.set(false)),
     ).subscribe({
       next: response => {
-        this.syncCurrentWorkspace();
-        this.scheduleOpen.set(false);
+        // The panel stays open while it still holds an unsaved allowance.
+        this.scheduleOpen.set(this.allowancesChanged());
         this.notification.showSuccess('Intervals saved. They apply within a minute.');
         for (const warning of response.warnings ?? []) {
           this.notification.showWarn(warning);
         }
       },
-      error: error => this.showError('Could not save intervals', error),
+      error: error => this.sheetError.set(`Could not save the schedule: ${this.errorMessage(error)}`),
     });
   }
 
@@ -973,6 +1034,8 @@ export class WorkspaceComponent implements OnInit {
       return;
     }
     const normalize = (value: number | null) => this.normalizeAllowance(value);
+    const before = {checks: this.savedCadence('checks'), scrapes: this.savedCadence('scrapes')};
+    this.sheetError.set('');
     this.savingAllowances.set(true);
     this.http.updateWorkspaceAllowances(current.id, {
       monthly_checks: normalize(this.allowanceChecks),
@@ -984,35 +1047,61 @@ export class WorkspaceComponent implements OnInit {
       finalize(() => this.savingAllowances.set(false)),
     ).subscribe({
       next: () => {
-        this.syncCurrentWorkspace();
+        this.resetAllowanceDrafts();
+        // Edited intervals stay. The others follow the allowance, which decides whether automatic is possible.
+        for (const kind of CADENCE_KINDS) {
+          if (this.cadenceDraftSeconds(kind) === cadenceSeconds(before[kind])) {
+            this.cadenceDrafts[kind] = this.savedCadence(kind);
+          }
+        }
         this.notification.showSuccess('Allowances saved. Cadence updates within a minute.');
       },
-      error: error => this.showError('Could not save allowances', error),
+      error: error => this.sheetError.set(`Could not save the allowances: ${this.errorMessage(error)}`),
     });
   }
 
-  capacityPercent(): number {
-    const capacity = this.workspaces.current()?.capacity;
-    if (!capacity || capacity.activation_limit === null || capacity.activation_limit <= 0) {
-      return 0;
+  /** Opens the panel once, and drops ?schedule so a reload or Back does not open it again. */
+  private openRequestedSchedule(): void {
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: {schedule: null},
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+    });
+    if (this.canAdjustSchedule()) {
+      this.openSchedule();
     }
-    return Math.min(100, Math.round((capacity.active_routes / capacity.activation_limit) * 100));
   }
 
-  overflowStoredRoutes(): number {
-    const capacity = this.workspaces.current()?.capacity;
-    return capacity ? Math.max(0, capacity.stored_routes - capacity.active_routes) : 0;
+  private savedCadenceSeconds(kind: CadenceKind): number {
+    const allowances = this.workspaces.current()?.allowances;
+    return (kind === 'checks' ? allowances?.requested_check_interval_seconds : allowances?.requested_scrape_interval_seconds) ?? 0;
   }
 
-  capacityMessage(): string | null {
-    const percent = this.capacityPercent();
-    if (percent >= 100) {
-      return 'Capacity reached. New routes stay stored and paused until capacity is available.';
-    }
-    if (percent >= 80) {
-      return 'Capacity is above 80%. Review paused routes before the limit is reached.';
-    }
-    return null;
+  /** The saved interval as the editor starts with it. */
+  private savedCadence(kind: CadenceKind): CadenceDraft {
+    const seconds = this.savedCadenceSeconds(kind);
+    // Without a monthly limit there is nothing to spread, so the editor starts
+    // on the hourly interval the workspace already runs at and offers to save it.
+    return !seconds && this.isUnlimited(kind) ? {mode: 'fixed', value: 1, unit: 'hours'} : cadenceDraftFromSeconds(seconds);
+  }
+
+  private resetAllowanceDrafts(): void {
+    const subscription = this.workspaces.current()?.subscription;
+    this.allowanceChecks = subscription?.monthly_checks || null;
+    this.allowanceScrapes = subscription?.monthly_scrapes || null;
+    this.allowanceUnlimitedChecks = subscription?.unlimited_checks ?? false;
+    this.allowanceUnlimitedScrapes = subscription?.unlimited_scrapes ?? false;
+  }
+
+  private showSection(section: WorkspaceSection): void {
+    this.section.set(section);
+    this.memberSearch.set('');
+    this.nameDraft = null;
+  }
+
+  private formatDate(value: string | number): string {
+    return new Date(value).toLocaleDateString(this.locale, {dateStyle: 'medium'});
   }
 
   private forecastSeries(meter: AllowanceMeter, start: number, end: number, now: number): ForecastSeries {

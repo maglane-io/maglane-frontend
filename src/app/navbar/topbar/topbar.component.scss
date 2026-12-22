@@ -630,7 +630,9 @@
 
   .topbar__navigation { gap: 0.5rem; }
 
-  .topbar-breadcrumb__link,
+  // The page picker right below already names the settings page.
+  .topbar-breadcrumb:not(.is-settings) > .topbar-breadcrumb__link,
+  .topbar-breadcrumb.is-settings > :not(:first-child),
   .topbar-breadcrumb__group,
   .topbar-breadcrumb__separator { display: none; }
 

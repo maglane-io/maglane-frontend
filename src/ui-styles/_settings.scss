@@ -1,0 +1,423 @@
+// Vocabulary of the settings pages (everything inside app-settings-layout), plus the side
+// sheet and the save bar. Pages use these class names and add no layout rules of their own:
+//
+//   <section class="settings-stage">
+//     <header class="settings-context"><h1>…</h1></header>
+//     <section class="settings-card settings-list">
+//       <div class="group-heading"><h2>…</h2><p class="row-desc">…</p></div>
+//       <div class="setting-row">
+//         <div class="setting-row__label"><h3><label for="…">…</label></h3><p class="row-desc">…</p></div>
+//         <div class="setting-row__control">…</div>
+//       </div>
+//     </section>
+//     <app-save-bar … />
+//   </section>
+//
+// Row modifiers:
+//   --switch   a switch on the right; stays on one line on phones
+//   --stacked  the control needs the full width, such as a list or a textarea
+
+@mixin skin-settings {
+  // Forms stay readable: a label is never far from its control.
+  .settings-page {
+    --ui-page-max: 920px;
+    container: settings-page / inline-size;
+
+    .settings-stage {
+      width: 100%;
+      margin: 0;
+    }
+  }
+
+  .settings-context {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px 16px;
+    margin-bottom: var(--ui-gap);
+
+    h1 {
+      margin: 0;
+      color: var(--ui-text);
+      font-family: var(--ui-font-heading);
+      font-size: var(--ui-h1);
+      font-weight: 700;
+      letter-spacing: -0.025em;
+      line-height: 1.25;
+    }
+
+    p {
+      max-width: 62ch;
+      margin: 4px 0 0;
+      color: var(--ui-text-3);
+      font-size: var(--ui-fs-sm);
+      line-height: 1.5;
+    }
+  }
+
+  // ------------------------------------------------------------ cards and rows
+  .settings-page .settings-card + .settings-card { margin-top: var(--ui-gap); }
+
+  .settings-page .settings-list {
+    overflow: hidden;
+
+    h2 {
+      margin: 0;
+      color: var(--ui-text);
+      font-family: var(--ui-title-font);
+      font-size: var(--ui-title-fs);
+      font-weight: var(--ui-title-weight);
+      letter-spacing: var(--ui-title-tracking);
+    }
+
+    h3 {
+      margin: 0;
+      color: var(--ui-text);
+      font-size: var(--ui-fs);
+      font-weight: 500;
+      line-height: 1.4;
+    }
+  }
+
+  .settings-page .row-desc {
+    max-width: 68ch;
+    margin: 2px 0 0;
+    color: var(--ui-text-3);
+    font-size: var(--ui-fs-sm);
+    line-height: 1.45;
+  }
+
+  .settings-page .group-heading { padding: 16px var(--ui-pad-x) 4px; }
+
+  .settings-page .setting-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 8px 32px;
+    padding: 14px var(--ui-pad-x);
+    border: 0;
+
+    & + .setting-row { border-top: 1px solid var(--ui-line-soft); }
+  }
+
+  .settings-page .setting-row__label { min-width: 0; }
+
+  .settings-page .setting-row__control {
+    display: flex;
+    min-width: 0;
+    max-width: 400px;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+
+    // Fields are as wide as the values they hold.
+    > .input-with-unit { width: 150px; }
+    > app-select { width: 220px; }
+    > input[hlmInput]:not([type="number"]) { width: 320px; }
+    > input[type="number"] { width: 110px; }
+    > .duration-input { width: 220px; }
+    > :is(.field-hint, .field-error) { flex-basis: 100%; margin: 0; text-align: right; }
+  }
+
+  .settings-page .setting-row--stacked {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+
+    > .setting-row__control {
+      max-width: none;
+      justify-content: flex-start;
+
+      > :is(textarea, input[hlmInput]) { width: 100%; }
+      > :is(.field-hint, .field-error) { text-align: left; }
+    }
+  }
+
+  // Extra options of the row above, shown only while it is switched on.
+  .settings-page .setting-row__details {
+    grid-column: 1 / -1;
+    padding: 12px 14px;
+    border-radius: var(--ui-radius-sm);
+    background: var(--ui-inset);
+    color: var(--ui-text-2);
+    font-size: var(--ui-fs-sm);
+  }
+
+  // A monthly limit: the amount, and next to it what that amount covers.
+  .settings-page .allowance {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 14px;
+
+    .input-with-unit { width: 200px; }
+
+    p {
+      flex: 1 1 18rem;
+      margin: 0;
+      line-height: 1.45;
+    }
+
+    strong { color: var(--ui-text); font-weight: 500; }
+  }
+
+  // One line under the rows that says what the values add up to.
+  .settings-page .settings-summary {
+    margin: 0;
+    padding: 12px var(--ui-pad-x);
+    border-top: 1px solid var(--ui-line-soft);
+    color: var(--ui-text-3);
+    font-size: var(--ui-fs-sm);
+    line-height: 1.45;
+
+    strong { color: var(--ui-text); font-weight: 500; }
+  }
+
+  // Two or three exclusive choices as buttons with aria-pressed.
+  .mode-switch {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-self: flex-start;
+    gap: 2px;
+    padding: 2px;
+    border: 1px solid var(--ui-line-strong);
+    border-radius: var(--ui-radius-sm);
+
+    button {
+      min-height: 28px;
+      padding: 0 12px;
+      border: 0;
+      border-radius: 4px;
+      background: transparent;
+      color: var(--ui-text-2);
+      font-size: var(--ui-fs-sm);
+      font-weight: 500;
+      white-space: nowrap;
+      cursor: pointer;
+
+      &:hover:not(:disabled) { color: var(--ui-text); }
+      &[aria-pressed="true"] { background: var(--ui-accent-bg); color: var(--ui-accent); }
+      &:disabled { cursor: default; }
+      &:disabled:not([aria-pressed="true"]) { opacity: 0.5; }
+      &:focus-visible { outline: 2px solid var(--theme-primary-300); outline-offset: -2px; }
+    }
+  }
+
+  // ---------------------------------------------------------------- disclosure
+  // Rarely changed options: <details class="settings-card settings-list settings-more">
+  //   <summary><h2>Advanced</h2><p class="row-desc">current values in one line</p></summary>
+  .settings-page .settings-more {
+    > summary {
+      position: relative;
+      display: block;
+      padding: 14px 48px 14px var(--ui-pad-x);
+      list-style: none;
+      cursor: pointer;
+
+      &::-webkit-details-marker { display: none; }
+
+      &::after {
+        content: "";
+        position: absolute;
+        top: 50%;
+        right: 22px;
+        width: 7px;
+        height: 7px;
+        border: solid var(--ui-text-3);
+        border-width: 0 1.5px 1.5px 0;
+        transform: translateY(-70%) rotate(45deg);
+      }
+
+      &:hover { background: var(--ui-row-hover); }
+      &:focus-visible { outline: 2px solid var(--theme-primary-300); outline-offset: -2px; }
+    }
+
+    &[open] > summary {
+      border-bottom: 1px solid var(--ui-line-soft);
+      &::after { transform: translateY(-30%) rotate(225deg); }
+    }
+  }
+
+  // -------------------------------------------------------------------- fields
+  .input-with-unit {
+    display: flex;
+    min-width: 0;
+    align-items: stretch;
+    overflow: hidden;
+
+    input {
+      width: 100%;
+      min-width: 0;
+      padding: 0 12px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    > span {
+      display: inline-flex;
+      flex-shrink: 0;
+      align-items: center;
+      padding: 0 10px;
+      border-left: 1px solid var(--ui-line-strong);
+      color: var(--ui-text-3);
+      font-size: var(--ui-fs-xs);
+      white-space: nowrap;
+    }
+  }
+
+  .duration-input {
+    display: grid;
+    min-width: 0;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
+    gap: 6px;
+
+    input { min-width: 0; padding: 0 12px; font-variant-numeric: tabular-nums; }
+  }
+
+  .settings-page .link-button {
+    flex-shrink: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--ui-accent);
+    font-size: var(--ui-fs-sm);
+    white-space: nowrap;
+    cursor: pointer;
+
+    &:hover:not(:disabled) { text-decoration: underline; }
+    &:disabled { opacity: 0.5; cursor: default; }
+  }
+
+  .settings-page :is(.field-error, .entry-error) {
+    color: var(--status-bad-text);
+    font-size: var(--ui-fs-xs);
+  }
+
+  .settings-page :is(input, textarea).ng-invalid.ng-dirty,
+  .settings-page .input-with-unit:has(> input.ng-invalid.ng-dirty) { border-color: var(--status-bad); }
+
+  .settings-page :not(.input-with-unit) > :is(input, textarea).ng-invalid.ng-dirty:focus,
+  .settings-page .input-with-unit:has(> input.ng-invalid.ng-dirty):focus-within { box-shadow: 0 0 0 1px var(--status-bad); }
+
+  // --------------------------------------------------------------------- notes
+  // Shown above the form when the user may look but not change anything.
+  .settings-readonly {
+    margin: 0 0 var(--ui-gap);
+    padding: 10px 14px;
+    border: 1px solid var(--ui-line);
+    border-radius: var(--ui-radius-sm);
+    color: var(--ui-text-2);
+    font-size: var(--ui-fs-sm);
+  }
+
+  // Irreversible actions, always the last card on a page.
+  .settings-page .settings-card--danger { border-color: var(--status-bad-line); }
+
+  // ------------------------------------------------------------------ save bar
+  app-save-bar {
+    position: sticky;
+    z-index: 6;
+    bottom: 16px;
+    display: block;
+  }
+
+  .save-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 16px;
+    margin-top: var(--ui-gap);
+    padding: 10px 10px 10px 16px;
+    border: 1px solid var(--ui-line-strong);
+    border-radius: var(--ui-radius);
+    background: var(--ui-hover);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+    animation: save-bar-in 0.18s ease-out;
+  }
+
+  .save-bar__message {
+    min-width: 0;
+    margin: 0;
+    color: var(--ui-text);
+    font-size: var(--ui-fs);
+
+    &.is-invalid { color: var(--status-bad-text); }
+  }
+
+  .save-bar__actions {
+    display: flex;
+    flex-shrink: 0;
+    gap: 8px;
+  }
+
+  // --------------------------------------------------------------- side sheet
+  // <app-dialog styleClass="side-sheet"> docks to the right edge at full height.
+  .side-sheet.app-dialog-panel {
+    --tw-enter-scale: 1;
+    --tw-exit-scale: 1;
+    --tw-enter-translate-x: 2rem;
+    --tw-exit-translate-x: 2rem;
+    width: 30rem;
+    max-width: 100vw !important;
+    height: 100dvh;
+    max-height: 100dvh;
+    margin: 0;
+    border-width: 0 0 0 1px;
+    border-radius: 0;
+  }
+
+  .side-sheet.app-dialog-panel .app-dialog-body {
+    flex: 1 1 auto;
+    overflow-y: auto;
+  }
+
+  // The CDK writes centring styles inline on the wrapper, so docking needs !important.
+  .cdk-global-overlay-wrapper:has(> .cdk-overlay-pane .side-sheet) {
+    justify-content: flex-end !important;
+    align-items: stretch !important;
+
+    > .cdk-overlay-pane {
+      position: static !important;
+      height: 100% !important;
+      max-width: none !important;
+    }
+  }
+
+  // -------------------------------------------------------------------- phones
+  @container settings-page (max-width: 640px) {
+    .settings-page .settings-stage { padding: 20px 16px 32px; }
+
+    .settings-page .setting-row:not(.setting-row--switch) {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 10px;
+    }
+
+    .settings-page .setting-row--switch { gap: 8px 16px; }
+
+    .settings-page .setting-row:not(.setting-row--switch) > .setting-row__control {
+      max-width: none;
+      justify-content: flex-start;
+
+      > :is(app-select, input[hlmInput]:not([type="number"]), .duration-input) { width: 100%; }
+      > :is(.field-hint, .field-error) { text-align: left; }
+    }
+
+    .settings-page .mode-switch {
+      display: flex;
+      width: 100%;
+
+      button { flex: 1; }
+    }
+
+    .save-bar { flex-wrap: wrap; }
+
+    .save-bar__actions {
+      width: 100%;
+      > * { flex: 1; }
+    }
+  }
+}
+
+@keyframes save-bar-in {
+  from { opacity: 0; transform: translateY(8px); }
+}

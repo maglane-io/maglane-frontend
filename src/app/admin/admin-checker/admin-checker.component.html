@@ -1,577 +1,265 @@
-<app-admin-settings-shell class="admin-checker-page">
-  <form
-    [formGroup]="settingsForm"
-    class="settings-stage"
-    (ngSubmit)="onSubmit()"
-  >
-    <app-admin-settings-header
-      icon="icon icon-sliders-horizontal"
-      title="Global checker"
-      description=""
-    ></app-admin-settings-header>
+<section class="settings-stage">
+  <header class="settings-context">
+    <h1>Global checker</h1>
+  </header>
 
-    <hlm-tabs tab="0" class="settings-tabs settings-section-tabs">
-      <hlm-tabs-list aria-label="Global checker sections">
-        <button hlmTabsTrigger="0" type="button">Checker</button>
-        <button hlmTabsTrigger="1" type="button">
-          Judges
-          <span class="tab-count" [class.is-bad]="judgeProblemCount > 0">{{ judges.length }}</span>
-        </button>
-      </hlm-tabs-list>
+  @if (!loaded()) {
+    <p class="settings-loading" role="status">Loading checker settings…</p>
+  } @else {
+    <form [formGroup]="settingsForm" (ngSubmit)="onSubmit()">
+      <fieldset [disabled]="saving()">
+        <section class="settings-card settings-list" aria-labelledby="performance-heading">
+          <div class="group-heading">
+            <h2 id="performance-heading">Performance</h2>
+          </div>
 
-      <div class="tab-panels">
-        <section hlmTabsContent="0">
-          <section class="settings-card settings-list" aria-labelledby="defaults-heading">
-            <div class="group-heading">
-              <h2 id="defaults-heading">Defaults for new workspaces</h2>
-              <p class="row-desc">
-                Starting checker settings for new workspaces, plus the default monthly check allowance.
-              </p>
-            </div>
-
-            <div class="setting-row">
-              <div class="setting-row__label">
-                <h3 id="protocols-label">Protocols</h3>
-                <p class="row-desc">Protocols enabled by default when checking proxies.</p>
-              </div>
-              <div class="setting-row__control">
-                <div
-                  class="protocol-toggles"
-                  formGroupName="protocols"
-                  role="group"
-                  aria-labelledby="protocols-label"
-                >
-                  @for (protocol of protocolOptions; track protocol.control) {
-                    @let active = !!settingsForm.get('protocols.' + protocol.control)?.value;
-                    <button
-                      type="button"
-                      class="protocol-choice"
-                      [class.is-active]="active"
-                      [attr.aria-pressed]="active"
-                      (click)="toggleProtocol(protocol.control)"
-                    >
-                      <span class="protocol-choice__box" aria-hidden="true">
-                        @if (active) {
-                          <svg viewBox="0 0 12 12">
-                            <path d="M2.75 6.25 5 8.5l4.25-5" />
-                          </svg>
-                        }
-                      </span>
-                      <strong>{{ protocol.label }}</strong>
-                    </button>
-                  }
-                </div>
-              </div>
-            </div>
-
-            <div class="setting-row setting-row--switch">
-              <div class="setting-row__label">
-                <h3 id="monthly-allowance-label">Monthly check allowance</h3>
-                <p class="row-desc">
-                  @if (unlimitedMonthlyChecks) {
-                    Workspaces without their own allowance can check as often as they like, at a
-                    fixed interval they choose on their Workspace page. Until they choose one,
-                    their proxies are checked every hour. Workspaces with their own allowance keep it.
-                  } @else {
-                    Default limit per workspace each month. Workspaces with their own allowance keep it.
-                  }
-                </p>
-              </div>
-              <div class="switch-with-state">
-                <span class="switch-state">{{ unlimitedMonthlyChecks ? 'Unlimited' : 'Limited' }}</span>
-                <hlm-switch
-                  inputId="monthly-allowance-switch"
-                  [checked]="!unlimitedMonthlyChecks"
-                  (checkedChange)="setLimitedMonthlyChecks($event)"
-                  aria-labelledby="monthly-allowance-label"
-                />
-              </div>
-
-              @if (!unlimitedMonthlyChecks) {
-                <div class="allowance-sub">
-                  <div class="allowance-sub__field">
-                    <label class="sr-only" for="monthly-checks">Checks per workspace per month</label>
-                    <div class="input-with-unit">
-                      <input
-                        id="monthly-checks"
-                        formControlName="monthly_checks_per_workspace"
-                        type="number"
-                        hlmInput
-                        inputmode="numeric"
-                        min="1"
-                        step="1000"
-                      />
-                      <span>checks / month</span>
-                    </div>
-                  </div>
-                  <p class="field-hint">
-                    Maglane spreads each workspace's remaining checks over the rest of the month.
-                    One check is one request to a judge, and each retry is another check.
-                    {{ checkerCadenceExample }}
-                  </p>
-                </div>
+          <div class="setting-row">
+            <div class="setting-row__label">
+              <h3><label [for]="dynamicThreads ? 'max_threads' : 'threads'">Checks at the same time</label></h3>
+              @if (dynamicThreads) {
+                <p class="row-desc">Adapts up to this limit to keep checks on schedule.</p>
               }
             </div>
-
-            <div class="setting-row">
-              <div class="setting-row__label">
-                <h3><label for="retries">Retries</label></h3>
-                <p class="row-desc">Extra attempts after the first one fails.</p>
+            <div class="setting-row__control">
+              <div class="mode-switch" role="group" aria-label="How the number of checks is set">
+                <button
+                  type="button"
+                  [attr.aria-pressed]="dynamicThreads"
+                  (click)="setDynamicThreads(true)"
+                >Dynamic</button>
+                <button
+                  type="button"
+                  [attr.aria-pressed]="!dynamicThreads"
+                  (click)="setDynamicThreads(false)"
+                >Fixed</button>
               </div>
-              <div class="setting-row__control">
-                <div class="input-with-unit">
-                  <input
-                    id="retries"
-                    formControlName="retries"
-                    type="number"
-                    hlmInput
-                    inputmode="numeric"
-                    min="0"
-                  />
-                  <span>retries</span>
-                </div>
+              <div class="input-with-unit">
+                @if (dynamicThreads) {
+                  <input id="max_threads" formControlName="max_threads" type="number" hlmInput inputmode="numeric" min="1" [max]="maxThreads" />
+                  <span>max</span>
+                } @else {
+                  <input id="threads" formControlName="threads" type="number" hlmInput inputmode="numeric" min="1" [max]="maxThreads" />
+                }
               </div>
+              @if (numberError(dynamicThreads ? 'max_threads' : 'threads'); as error) {
+                <p class="field-error">{{ error }}</p>
+              }
             </div>
+          </div>
 
+          @if (dynamicThreads) {
             <div class="setting-row">
               <div class="setting-row__label">
-                <h3><label for="timeout">Timeout</label></h3>
-                <p class="row-desc">How long one attempt may take.</p>
+                <h3><label for="timeout">Assumed timeout</label></h3>
+                <p class="row-desc">Dynamic plans with this. Each workspace sets its own.</p>
               </div>
               <div class="setting-row__control">
                 <div class="input-with-unit">
-                  <input
-                    id="timeout"
-                    formControlName="timeout"
-                    type="number"
-                    hlmInput
-                    inputmode="numeric"
-                    min="1"
-                  />
+                  <input id="timeout" formControlName="timeout" type="number" hlmInput inputmode="numeric" min="1" />
                   <span>ms</span>
                 </div>
+                @if (numberError('timeout'); as error) { <p class="field-error">{{ error }}</p> }
               </div>
-            </div>
-
-            <div class="setting-row setting-row--switch">
-              <div class="setting-row__label">
-                <h3 id="https-socks-label">Use HTTPS judges for SOCKS</h3>
-                <p class="row-desc">
-                  Route SOCKS4 and SOCKS5 checks through HTTPS judges instead of HTTP ones.
-                </p>
-              </div>
-              <hlm-switch
-                inputId="use-https-for-socks"
-                formControlName="use_https_for_socks"
-                aria-labelledby="https-socks-label"
-              />
-            </div>
-
-            <p class="attempt-summary">
-              Each protocol check makes up to
-              <strong>{{ totalAttempts }} {{ totalAttempts === 1 ? 'attempt' : 'attempts' }}</strong>
-              and waits at most <strong>{{ checkerAttemptWindow }}</strong>.
-            </p>
-          </section>
-
-          <section class="settings-card settings-list" aria-labelledby="worker-heading">
-            <div class="group-heading">
-              <h2 id="worker-heading">Worker &amp; host</h2>
-              <p class="row-desc">
-                Instance-wide concurrency, response storage, and host IP discovery.
-              </p>
             </div>
 
             <div class="setting-row">
               <div class="setting-row__label">
-                <h3>
-                  <label [for]="dynamicThreads ? 'max_threads' : 'threads'">Concurrency</label>
-                </h3>
-                <p class="row-desc">
-                  @if (dynamicThreads) {
-                    Dynamic. Adapts up to {{ threadLimit }} concurrent checks to stay close to the checker cadence.
-                  } @else {
-                    Fixed. Always runs up to {{ threadLimit }} proxy checks at once.
-                  }
-                </p>
+                <h3><label for="retries">Assumed retries</label></h3>
               </div>
               <div class="setting-row__control">
-                <div class="concurrency-control">
-                  <div class="mode-switch" role="group" aria-label="Thread concurrency mode">
-                    <button
-                      type="button"
-                      [class.is-active]="!dynamicThreads"
-                      [attr.aria-pressed]="!dynamicThreads"
-                      (click)="setDynamicThreads(false)"
-                    >Fixed</button>
-                    <button
-                      type="button"
-                      [class.is-active]="dynamicThreads"
-                      [attr.aria-pressed]="dynamicThreads"
-                      (click)="setDynamicThreads(true)"
-                    >Dynamic</button>
-                  </div>
-                  <div class="input-with-unit">
-                    @if (dynamicThreads) {
-                      <input
-                        id="max_threads"
-                        formControlName="max_threads"
-                        type="number"
-                        hlmInput
-                        inputmode="numeric"
-                        min="1"
-                      />
-                      <span>max</span>
-                    } @else {
-                      <input
-                        id="threads"
-                        formControlName="threads"
-                        type="number"
-                        hlmInput
-                        inputmode="numeric"
-                        min="1"
-                      />
-                      <span>threads</span>
-                    }
-                  </div>
+                <div class="input-with-unit">
+                  <input id="retries" formControlName="retries" type="number" hlmInput inputmode="numeric" min="0" />
                 </div>
+                @if (numberError('retries'); as error) { <p class="field-error">{{ error }}</p> }
               </div>
             </div>
-
-            <div class="setting-row setting-row--switch">
-              <div class="setting-row__label">
-                <h3 id="save-responses-label">Save request responses</h3>
-                <p class="row-desc">
-                  Keep judge response bodies available for inspection and debugging.
-                </p>
-              </div>
-              <hlm-switch
-                inputId="save-responses"
-                formControlName="save_responses"
-                aria-labelledby="save-responses-label"
-              />
-            </div>
-
-            <div class="setting-row">
-              <div class="setting-row__label">
-                <h3><label for="iplookup">Public IP lookup</label></h3>
-                <p class="row-desc">
-                  Called at startup and every 15 minutes to learn the host's public IP.
-                </p>
-              </div>
-              <div class="setting-row__control">
-                <input
-                  id="iplookup"
-                  class="mono-input"
-                  formControlName="iplookup"
-                  type="url"
-                  hlmInput
-                  spellcheck="false"
-                  placeholder="https://ident.me"
-                />
-                <p class="field-hint">
-                  Use a stable endpoint that returns one plain-text IP address.
-                </p>
-              </div>
-            </div>
-
-            <div class="setting-row setting-row--action">
-              <div class="setting-row__label">
-                <h3>Queued proxies</h3>
-                <p class="row-desc">
-                  Requeue every currently queued proxy using the latest checker cadence.
-                </p>
-              </div>
-              <button
-                type="button"
-                class="requeue-button"
-                (click)="confirmRequeueAllProxies()"
-                hlmBtn
-                [disabled]="isRequeueing"
-                variant="default"
-              >
-                @if (isRequeueing) {
-                  <i class="icon icon-loader-circle icon-spin" aria-hidden="true"></i>
-                } @else {
-                  <i class="icon icon-refresh-cw" aria-hidden="true"></i>
-                }
-                Requeue all proxies
-              </button>
-            </div>
-          </section>
+          }
         </section>
 
-        <section hlmTabsContent="1">
-          <section class="settings-card settings-list" aria-labelledby="judge-validation-heading">
-            <div class="group-heading">
-              <h2 id="judge-validation-heading">Judge validation</h2>
+        <section class="settings-card settings-list" aria-labelledby="allowance-heading">
+          <div class="group-heading">
+            <h2 id="allowance-heading">Monthly allowance</h2>
+          </div>
+
+          <div class="setting-row setting-row--switch">
+            <div class="setting-row__label">
+              <h3 id="monthly-allowance-label">Limit checks per month</h3>
               <p class="row-desc">
-                Concurrency, timeout, and refresh cadence for validating judge endpoints.
+                @if (unlimitedMonthlyChecks) {
+                  Workspaces without their own allowance have no limit. They check at the fixed interval they choose
+                  on their Usage page, and every hour until they choose one.
+                } @else {
+                  Applies to every workspace without its own allowance.
+                }
               </p>
             </div>
+            <hlm-switch
+              inputId="monthly-allowance-switch"
+              [checked]="!unlimitedMonthlyChecks"
+              (checkedChange)="setLimitedMonthlyChecks($event)"
+              aria-labelledby="monthly-allowance-label"
+            />
 
-            <div class="setting-row">
-              <div class="setting-row__label">
-                <h3><label for="judges_threads">Judge threads</label></h3>
-                <p class="row-desc">Validation requests run in parallel.</p>
-              </div>
-              <div class="setting-row__control">
+            @if (!unlimitedMonthlyChecks) {
+              <div class="setting-row__details allowance">
                 <div class="input-with-unit">
                   <input
-                    id="judges_threads"
-                    formControlName="judges_threads"
+                    id="monthly-checks"
+                    formControlName="monthly_checks_per_workspace"
                     type="number"
                     hlmInput
                     inputmode="numeric"
                     min="1"
+                    aria-label="Checks per workspace per month"
+                    aria-describedby="monthly-checks-hint"
                   />
-                  <span>concurrent</span>
+                  <span>per month</span>
                 </div>
-              </div>
-            </div>
-
-            <div class="setting-row">
-              <div class="setting-row__label">
-                <h3><label for="judges_timeout">Judge timeout</label></h3>
-                <p class="row-desc">How long to wait for a judge endpoint to respond.</p>
-              </div>
-              <div class="setting-row__control">
-                <div class="input-with-unit">
-                  <input
-                    id="judges_timeout"
-                    formControlName="judges_timeout"
-                    type="number"
-                    hlmInput
-                    inputmode="numeric"
-                    min="1"
-                  />
-                  <span>ms</span>
-                </div>
-              </div>
-            </div>
-
-            <div class="setting-row" formGroupName="judge_timer">
-              <div class="setting-row__label">
-                <h3 id="judge-refresh-label">Refresh interval</h3>
-                <p class="row-desc">
-                  @if (judgeCadenceLabel === 'Continuous') {
-                    Revalidates the shared judge pool continuously.
-                  } @else {
-                    Revalidates the shared judge pool every {{ judgeCadenceLabel }}.
-                  }
-                </p>
-              </div>
-              <div class="setting-row__control">
-                <div class="duration-fields" role="group" aria-labelledby="judge-refresh-label">
-                  @for (unit of timerUnits; track unit.control) {
-                    <label class="input-with-unit duration-field">
-                      <input
-                        [id]="'judge-' + unit.control"
-                        type="number"
-                        inputmode="numeric"
-                        min="0"
-                        [max]="unit.max"
-                        [formControlName]="unit.control"
-                        [attr.aria-label]="unit.label"
-                      />
-                      <span aria-hidden="true">{{ unit.short }}</span>
-                    </label>
-                  }
-                </div>
-                @if (settingsForm.get('judge_timer')?.invalid) {
-                  <p class="field-error">
-                    Use up to 30 days, 23 hours, 59 minutes, and 59 seconds.
+                @if (numberError('monthly_checks_per_workspace'); as error) {
+                  <p class="field-error" id="monthly-checks-hint">{{ error }}</p>
+                } @else {
+                  <p id="monthly-checks-hint">
+                    <strong>{{ monthlyChecks | number }} checks</strong> cover {{ 1000 | number }} proxies on one protocol
+                    about {{ cadenceExample }}. Each retry counts as a check.
                   </p>
                 }
               </div>
+            }
+          </div>
+        </section>
+
+        <section class="settings-card settings-list" aria-labelledby="accounts-heading">
+          <div class="group-heading">
+            <h2 id="accounts-heading">New accounts</h2>
+            <p class="row-desc">Only the first workspace of a new account starts with these.</p>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-row__label">
+              <h3 id="protocols-label">Protocols</h3>
+              @if (noProtocols) {
+                <p class="row-desc protocols-warning">None selected, so new accounts check nothing until they choose one.</p>
+              }
             </div>
-          </section>
-
-          <section class="settings-card settings-list" aria-labelledby="default-judges-heading">
-            <header class="list-card-head">
-              <div>
-                <h2 id="default-judges-heading">Default judges</h2>
-                <p class="row-desc">
-                  Starting judge list for every new account.
-                </p>
-              </div>
-              <button
-                type="button"
-                hlmBtn
-                variant="outline"
-                class="add-judge-button"
-                (click)="addJudge()"
-              >
-                Add judge
-              </button>
-            </header>
-
-            @if (judgeControls.length) {
-              <div class="judge-table__head" aria-hidden="true">
-                <span>Judge</span>
-                <span>Check</span>
-                <span></span>
-              </div>
-
-              <div formArrayName="judges" class="judge-rows">
-                @for (judge of judgeControls; track judge; let i = $index) {
-                  @let open = openJudgeIndex() === i;
-                  @let check = judgeCheckSummary(judge);
-                  <div class="judge-item" [class.is-open]="open" [formGroupName]="i">
-                    <button
-                      type="button"
-                      class="judge-line"
-                      [attr.aria-expanded]="open"
-                      [attr.aria-controls]="'judge-form-' + i"
-                      (click)="toggleJudge(i)"
-                    >
-                      <span class="judge-name">
-                        <strong>{{ judgeHostname(judge) }}</strong>
-                        @if (judgePath(judge); as rest) {
-                          <small>{{ rest }}</small>
-                        }
-                      </span>
-                      <span
-                        class="judge-check"
-                        [class.is-bad]="check.bad"
-                        [class.is-mono]="check.mono"
-                      >{{ check.text }}</span>
-                      <span class="judge-edit">{{ open ? 'Close' : 'Edit' }}</span>
-                    </button>
-
-                    @if (open) {
-                      <div class="judge-form" [id]="'judge-form-' + i">
-                        <div class="judge-form__row">
-                          <div class="field">
-                            <label class="field-label" [for]="'judge-url-' + i">URL</label>
-                            <input
-                              [id]="'judge-url-' + i"
-                              class="mono-input"
-                              formControlName="url"
-                              type="url"
-                              hlmInput
-                              spellcheck="false"
-                              placeholder="https://example.com/judge"
-                              [class.is-invalid]="!!judgeUrlError(judge)"
-                            />
-                          </div>
-                          <div class="field">
-                            <label class="field-label" [for]="'judge-mode-' + i">Check</label>
-                            <app-select
-                              [inputId]="'judge-mode-' + i"
-                              formControlName="mode"
-                              [options]="judgeCheckModes"
-                              optionLabel="label"
-                              optionValue="value"
-                            ></app-select>
-                          </div>
-                        </div>
-                        @if (judgeUrlError(judge); as error) {
-                          <p class="field-error">{{ error }}</p>
-                        }
-
-                        @if (usesRegex(judge)) {
-                          <div class="field">
-                            <label class="field-label" [for]="'judge-regex-' + i">Pattern</label>
-                            <input
-                              [id]="'judge-regex-' + i"
-                              class="mono-input"
-                              formControlName="regex"
-                              type="text"
-                              hlmInput
-                              spellcheck="false"
-                              placeholder='"origin":\s*"[\d.]+"'
-                              [class.is-invalid]="!!judgeRegexError(judge)"
-                            />
-                            @if (judgeRegexError(judge); as error) {
-                              <p class="field-error">{{ error }}</p>
-                            } @else {
-                              <p class="field-hint">
-                                The proxy passes when the response body matches this pattern.
-                              </p>
-                            }
-                          </div>
-                        } @else {
-                          <p class="field-hint">
-                            Passes when the response lists the request headers the checker sent
-                            (User-Agent, Host, Accept and Accept-Encoding by default).
-                          </p>
-                        }
-
-                        <div class="judge-form__actions">
-                          @if (judges.length > 1) {
-                            <button
-                              type="button"
-                              class="remove-button"
-                              (click)="removeJudge(i)"
-                            >Remove judge</button>
-                          }
-                          <button
-                            type="button"
-                            hlmBtn
-                            variant="outline"
-                            size="sm"
-                            (click)="openJudgeIndex.set(-1)"
-                          >Done</button>
-                        </div>
-                      </div>
-                    }
-                  </div>
+            <div class="setting-row__control">
+              <div class="protocol-toggles" role="group" aria-labelledby="protocols-label">
+                @for (protocol of protocolOptions; track protocol.control) {
+                  @let active = !!settingsForm.get('protocols.' + protocol.control)?.value;
+                  <button
+                    type="button"
+                    class="protocol-choice"
+                    [class.is-active]="active"
+                    [attr.aria-pressed]="active"
+                    (click)="toggleProtocol(protocol.control)"
+                  >
+                    <span class="protocol-choice__box" aria-hidden="true">
+                      @if (active) {
+                        <svg viewBox="0 0 12 12"><path d="M2.75 6.25 5 8.5l4.25-5" /></svg>
+                      }
+                    </span>
+                    <strong>{{ protocol.label }}</strong>
+                  </button>
                 }
               </div>
-            } @else {
-              <div class="judge-table__empty">
-                <p>No default judges configured. New accounts will start with an empty judge list.</p>
-                <button type="button" hlmBtn variant="outline" (click)="addJudge()">
-                  Add judge
-                </button>
-              </div>
-            }
-          </section>
+            </div>
+          </div>
+
+          <div class="setting-row setting-row--switch">
+            <div class="setting-row__label">
+              <h3 id="https-socks-label">Use HTTPS judges for SOCKS</h3>
+              <p class="row-desc">When off, SOCKS4 and SOCKS5 checks use the HTTP judges.</p>
+            </div>
+            <hlm-switch
+              inputId="use-https-for-socks"
+              formControlName="use_https_for_socks"
+              aria-labelledby="https-socks-label"
+            />
+          </div>
         </section>
-      </div>
-    </hlm-tabs>
 
-    <footer class="save-dock">
-      <div class="save-state" aria-live="polite">
-        <span
-          class="save-state__dot"
-          [class.is-dirty]="settingsForm.dirty"
-          [class.has-problems]="settingsForm.invalid"
-          aria-hidden="true"
-        ></span>
-        <p>
-          @if (settingsForm.invalid) {
-            Fix highlighted fields before saving
-          } @else if (settingsForm.dirty) {
-            Unsaved global checker changes
-          } @else {
-            All changes saved
-          }
-        </p>
-      </div>
+        <section class="settings-card settings-list" aria-labelledby="judges-heading">
+          <div class="group-heading">
+            <h2 id="judges-heading">Judges</h2>
+          </div>
 
-      <div class="save-dock__actions">
-        @if (settingsForm.dirty) {
-          <button
-            type="button"
-            hlmBtn
-            variant="ghost"
-            class="discard-button"
-            [disabled]="saving()"
-            (click)="discardChanges()"
-          >Discard</button>
-        }
-        <button
-          type="submit"
-          hlmBtn
-          variant="default"
-          class="save-settings-button"
-          [disabled]="!settingsForm.dirty || settingsForm.invalid || saving()"
-        >Save global settings</button>
+          <div class="setting-row">
+            <div class="setting-row__label">
+              <h3 id="judge-refresh-label">Refresh interval</h3>
+              <p class="row-desc">How often the IP addresses of all judges are looked up again. 0 means every hour.</p>
+            </div>
+            <div class="setting-row__control">
+              <app-duration-input inputId="judge-refresh" labelledBy="judge-refresh-label" formControlName="judge_timer" />
+            </div>
+          </div>
+
+          <div class="setting-row default-judges">
+            <div class="setting-row__label">
+              <h3>Default judges</h3>
+              <p class="row-desc">New workspaces start with this list.</p>
+            </div>
+          </div>
+          <app-judge-list
+            [judges]="judges"
+            [keepLast]="true"
+            emptyText="No default judges. New workspaces start with an empty list."
+          />
+        </section>
+
+        <details class="settings-card settings-list settings-more">
+          <summary>
+            <h2>Host options</h2>
+            <p class="row-desc">{{ hostSummary }}</p>
+          </summary>
+
+          <div class="setting-row setting-row--switch">
+            <div class="setting-row__label">
+              <h3 id="save-responses-label">Save judge responses</h3>
+              <p class="row-desc">Keeps the judge's answer to every check, for debugging.</p>
+            </div>
+            <hlm-switch inputId="save-responses" formControlName="save_responses" aria-labelledby="save-responses-label" />
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-row__label">
+              <h3><label for="iplookup">Public IP lookup</label></h3>
+              <p class="row-desc">
+                Asked at startup and every 15 minutes for this host's IP. Must return one plain-text address.
+              </p>
+            </div>
+            <div class="setting-row__control">
+              <input id="iplookup" formControlName="iplookup" type="url" hlmInput spellcheck="false" placeholder="https://ident.me" />
+              @if (lookupInvalid) { <p class="field-error">Enter a URL.</p> }
+            </div>
+          </div>
+        </details>
+      </fieldset>
+
+      <app-save-bar
+        [dirty]="hasUnsavedChanges()"
+        [invalid]="hasErrors"
+        [saving]="saving()"
+        (discard)="discardChanges()"
+      />
+    </form>
+
+    <section class="settings-card settings-list maintenance" aria-labelledby="maintenance-heading">
+      <div class="group-heading">
+        <h2 id="maintenance-heading">Maintenance</h2>
       </div>
-    </footer>
-  </form>
+      <div class="setting-row">
+        <div class="setting-row__label">
+          <h3>Check queue</h3>
+          <p class="row-desc">Gives every queued proxy a new check time. Runs right away with the saved settings.</p>
+        </div>
+        <div class="setting-row__control">
+          <button type="button" hlmBtn variant="outline" class="requeue" [disabled]="requeueing()" (click)="confirmRequeueAllProxies()">
+            @if (requeueing()) { <i class="icon icon-loader-circle icon-spin" aria-hidden="true"></i> }
+            Requeue all proxies
+          </button>
+        </div>
+      </div>
+    </section>
+  }
 
   <app-confirm-dialog />
-</app-admin-settings-shell>
+</section>

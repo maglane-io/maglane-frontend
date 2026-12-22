@@ -17,6 +17,7 @@ import {ReleaseNote, UpdateNotificationService} from '../../services/update-noti
 import {AlertIncident} from '../../models/Alert';
 import {buildNotificationFeed, formatNotificationAge} from './notification-feed';
 import {NotificationReadService} from '../../services/notification-read.service';
+import {UnsavedChangesService} from '../../settings/unsaved-changes/unsaved-changes.service';
 import {gsap} from 'gsap';
 
 export {buildTopbarBreadcrumbs} from './breadcrumbs';
@@ -39,6 +40,7 @@ export class TopbarComponent implements OnInit, AfterViewInit, OnDestroy {
   private readonly currentUrl = signal('/');
   private readonly breadcrumbService = inject(BreadcrumbService);
   private readonly title = inject(Title);
+  private readonly unsaved = inject(UnsavedChangesService);
   readonly breadcrumbs = computed(() => buildTopbarBreadcrumbs(this.currentUrl(), this.breadcrumbService.detailLabel()));
   readonly notificationsState = signal<'open' | 'closed'>('closed');
   /** Reference time for row ages; refreshed whenever the panel opens. */
@@ -197,19 +199,28 @@ export class TopbarComponent implements OnInit, AfterViewInit, OnDestroy {
     });
   }
 
-  onWorkspaceChange(event: Event): void {
+  async onWorkspaceChange(event: Event): Promise<void> {
     const select = event.target as HTMLSelectElement | null;
     const workspaceId = Number(select?.value);
     if (!Number.isInteger(workspaceId) || workspaceId <= 0) {
       return;
     }
+    // The bindings do not change when the switch does not happen, so put the switcher back.
+    const showCurrent = () => {
+      const currentId = this.workspaces.current()?.id;
+      if (select && currentId !== undefined) {
+        select.value = String(currentId);
+      }
+    };
+    // Switching selects the workspace on the server and then reloads the page.
+    if (!await this.unsaved.confirmLeave({reloads: true})) {
+      showCurrent();
+      return;
+    }
     this.workspaces.switchTo(workspaceId).subscribe({
       error: error => {
-        // The bindings did not change, so put the switcher back on the active workspace.
-        const currentId = this.workspaces.current()?.id;
-        if (select && currentId !== undefined) {
-          select.value = String(currentId);
-        }
+        this.unsaved.stay();
+        showCurrent();
         const message = error?.error?.error ?? error?.message ?? 'Unknown error';
         this.notification.showError('Could not switch workspace: ' + message);
       },

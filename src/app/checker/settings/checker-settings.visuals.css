@@ -1,13 +1,4 @@
-.app-select-overlay {
-  border: 1px solid rgba(255, 255, 255, 0.14) !important;
-  border-radius: 0.9rem !important;
-  background: rgba(12, 12, 14, 0.98) !important;
-  box-shadow: 0 22px 50px rgba(0, 0, 0, 0.45) !important;
-  backdrop-filter: blur(16px);
-}
-
 .app-select-overlay hlm-select-item {
-  margin: 0.25rem;
   border-radius: 0.65rem;
   color: rgba(255, 255, 255, 0.72);
   font-size: 0.8rem;
@@ -18,23 +9,7 @@
   color: var(--theme-primary-200);
 }
 
-.app-select-overlay .transport-option {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.app-select-overlay .transport-chip {
-  padding: 1px 6px;
-  border: 1px solid color-mix(in srgb, var(--theme-primary-300) 25%, transparent);
-  border-radius: var(--ui-badge-radius, 4px);
-  background: color-mix(in srgb, var(--theme-primary-500) 10%, transparent);
-  color: var(--theme-primary-200);
-  font-size: 11px;
-  font-weight: 500;
-}
-
-/* "+ Tag rule" menu on the checker settings page; it renders in the overlay container. */
+/* "Tag rule" menu on the checker settings page; it renders in the overlay container. */
 .add-rule-menu {
   min-width: 15rem;
   max-width: min(22rem, calc(100vw - 2rem));
@@ -80,4 +55,78 @@
   height: 8px;
   flex-shrink: 0;
   border-radius: 50%;
+}
+
+/* Protocol buttons, shared by the checker page of a workspace and the global checker page. */
+.protocol-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.protocol-choice {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: var(--ui-control-h);
+  padding: 0 11px;
+  border: 1px solid var(--ui-line-strong);
+  border-radius: var(--ui-radius-sm);
+  background: transparent;
+  color: var(--ui-text-2);
+  cursor: pointer;
+}
+
+.protocol-choice strong {
+  font-size: var(--ui-fs-sm);
+  font-weight: 500;
+}
+
+.protocol-choice:hover:not(:disabled) { color: var(--ui-text); }
+.protocol-choice.is-active { color: var(--ui-text); }
+.protocol-choice:disabled { cursor: default; }
+
+.protocol-choice:focus-visible {
+  outline: 2px solid var(--theme-primary-300);
+  outline-offset: 2px;
+}
+
+.protocol-choice__box {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  border: 1px solid var(--ui-text-3);
+  border-radius: 3px;
+}
+
+.protocol-choice.is-active .protocol-choice__box {
+  border-color: var(--theme-primary-300);
+  background: var(--theme-primary-500);
+}
+
+.protocol-choice.is-active.is-remove .protocol-choice__box {
+  border-color: var(--status-bad);
+  background: var(--status-bad);
+}
+
+.protocol-choice__box svg {
+  display: block;
+  width: 10px;
+  height: 10px;
+  fill: none;
+  stroke: #fff;
+  stroke-width: 1.5;
+  stroke-linecap: square;
+}
+
+@container settings-page (max-width: 640px) {
+  .protocol-toggles {
+    display: grid;
+    width: 100%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
 }

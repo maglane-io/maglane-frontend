@@ -1,19 +1,9 @@
-<main class="invitation-page">
-  <div class="invitation-stage">
-    <header class="invitation-context">
-      <h1>Workspace invitations</h1>
-    </header>
+<div class="invitation-page">
+  <div class="settings-stage">
+    <header class="settings-context"><h1>Invitations</h1></header>
 
-    <section class="settings-card settings-list invitation-list" aria-labelledby="pending-invitations-title">
-      <div class="list-head">
-        <h2 id="pending-invitations-title">Pending invitations</h2>
-        @if (!invitations.loading() && !invitations.error()) {
-          <span hlmBadge variant="outline" class="count-badge"
-            [attr.aria-label]="invitations.pendingCount() + (invitations.pendingCount() === 1 ? ' invitation' : ' invitations')"
-          >{{ invitations.pendingCount() }}</span>
-        }
-      </div>
-
+    <h2 class="sr-only">Pending invitations</h2>
+    <section class="settings-card settings-list invitation-list" aria-label="Pending invitations">
       @if (invitations.error()) {
         <div class="list-error" role="alert">
           <div>
@@ -40,7 +30,7 @@
       } @else if (rows().length === 0) {
         <div class="list-empty">
           <h3>No pending invitations</h3>
-          <p>Invitations appear here when someone adds you to a workspace, even if email delivery is not set up.</p>
+          <p>When someone invites you to a workspace, it shows up here.</p>
         </div>
       } @else {
         <div class="invitation-scroll">
@@ -102,7 +92,7 @@
                           <span hlmBadge variant="outline" class="billing-badge">Billing</span>
                         }
                       </span>
-                      <span class="cell-sub cell-truncate" [title]="roleDescriptions[invitation.role]">{{ roleDescriptions[invitation.role] }}</span>
+                      <span class="cell-sub">{{ roleDescriptions[invitation.role] }}</span>
                     </td>
                     <td data-label="Expires">
                       @if (expiresIn.soon) {
@@ -118,19 +108,16 @@
                         <button
                           type="button"
                           class="button button--quiet invitation-button"
-                          [disabled]="invitationBusy(invitation.id)"
+                          [disabled]="acceptingIds()[invitation.id]"
                           [attr.aria-label]="'Decline invitation to ' + invitation.workspace_name"
-                          (click)="decline(invitation)"
+                          (click)="declineTarget.set(invitation)"
                         >
-                          @if (decliningIds()[invitation.id]) {
-                            <i class="icon icon-spin icon-loader-circle" aria-hidden="true"></i>
-                          }
                           Decline
                         </button>
                         <button
                           type="button"
                           class="button button--primary invitation-button"
-                          [disabled]="invitationBusy(invitation.id)"
+                          [disabled]="acceptingIds()[invitation.id]"
                           [attr.aria-label]="'Accept invitation to ' + invitation.workspace_name"
                           (click)="accept(invitation)"
                         >
@@ -154,7 +141,25 @@
       }
     </section>
   </div>
-</main>
+</div>
+
+<app-dialog
+  header="Decline invitation?"
+  [visible]="!!declineTarget()"
+  (visibleChange)="!$event && declineTarget.set(null)"
+  [closable]="!declining()"
+  [panelStyle]="{width: '26rem'}"
+>
+  @if (declineTarget(); as invitation) {
+    <p>To join <strong>{{ invitation.workspace_name }}</strong> later, you need a new invitation.</p>
+  }
+  <ng-template #dialogFooter>
+    <button hlmBtn type="button" variant="outline" [disabled]="declining()" (click)="declineTarget.set(null)">Cancel</button>
+    <button hlmBtn type="button" variant="destructive" [disabled]="declining()" (click)="confirmDecline()">
+      {{ declining() ? 'Declining…' : 'Decline invitation' }}
+    </button>
+  </ng-template>
+</app-dialog>
 
 <ng-template #tableHead>
   <colgroup>
