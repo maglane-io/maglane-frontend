@@ -279,13 +279,6 @@ html:root:root:root:root[data-ui="console"] {
     color: var(--ui-accent);
   }
 
-  // Checked "Enabled" chips pick up the theme too.
-  .checkbox-wrapper-46 .inp-cbx:checked + .cbx {
-    border-color: rgba(var(--theme-primary-500-rgb), 0.5);
-    background: rgba(var(--theme-primary-500-rgb), 0.1);
-    color: var(--ui-accent);
-  }
-
   // ------------------------------------------------------------ judge counts
   // The judges summary reads like the other settings summaries.
   .flow-summary > div {

@@ -1,7 +1,7 @@
 import {Component, EventEmitter, inject, Input, LOCALE_ID, OnChanges, Output, SimpleChanges} from '@angular/core';
 import {formatNumber} from '@angular/common';
 import {FormBuilder, FormGroup, ReactiveFormsModule} from '@angular/forms';
-import {CheckboxComponent} from '../../../checkbox/checkbox.component';
+import {HlmSwitch} from '@spartan-ng/helm/switch';
 import {HttpService} from '../../../services/http.service';
 import {NotificationService} from '../../../services/notification-service.service';
 import {ScrapeSourceInfo} from '../../../models/ScrapeSourceInfo';
@@ -26,7 +26,7 @@ type DeleteSourcesFormDefaults = {
   standalone: true,
   imports: [
     ReactiveFormsModule,
-    CheckboxComponent,
+    HlmSwitch,
     ScrapeSourceFilterPanelComponent,
     BulkScopeSelectorComponent,
     BulkActionDialogComponent,

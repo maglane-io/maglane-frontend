@@ -1,6 +1,6 @@
 import {Component, Input, OnChanges, SimpleChanges} from '@angular/core';
 import {FormBuilder, FormGroup, ReactiveFormsModule, Validators} from '@angular/forms';
-import {CheckboxComponent} from '../../../checkbox/checkbox.component';
+import {HlmSwitch} from '@spartan-ng/helm/switch';
 import {HttpService} from '../../../services/http.service';
 import {NotificationService} from '../../../services/notification-service.service';
 import {ScrapeSourceInfo} from '../../../models/ScrapeSourceInfo';
@@ -28,7 +28,7 @@ type ExportSourcesFormDefaults = {
   standalone: true,
   imports: [
     ReactiveFormsModule,
-    CheckboxComponent,
+    HlmSwitch,
     ScrapeSourceFilterPanelComponent,
     BulkScopeSelectorComponent,
     BulkActionDialogComponent,

@@ -2,7 +2,7 @@ import {loadProxyFilterOptions} from '../../../shared/proxy-filter-options';
 
 import {Component, Input, OnChanges, SimpleChanges} from '@angular/core';
 import {FormBuilder, FormGroup, ReactiveFormsModule, Validators} from '@angular/forms';
-import {CheckboxComponent} from '../../../checkbox/checkbox.component';
+import {HlmSwitch} from '@spartan-ng/helm/switch';
 import {SettingsService} from '../../../services/settings.service';
 import {HttpService} from '../../../services/http.service';
 import {ProxyInfo} from '../../../models/ProxyInfo';
@@ -34,7 +34,7 @@ type ExportFormDefaults = {
   standalone: true,
   imports: [
     ReactiveFormsModule,
-    CheckboxComponent,
+    HlmSwitch,
     ProxyFilterPanelComponent,
     BulkScopeSelectorComponent,
     BulkActionDialogComponent,

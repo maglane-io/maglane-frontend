@@ -160,6 +160,41 @@
   }
 }
 
+// Dialogs are narrower than the toolbar popover, so there every field joins one even grid
+// instead of two columns of different widths and lengths.
+.filter-panel:not(.filter-panel--floating) {
+  container-type: inline-size;
+
+  .filter-panel__body-main {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.9rem 0.85rem;
+  }
+
+  .filter-column,
+  .filter-grid {
+    display: contents;
+  }
+
+  .filter-section--top,
+  .filter-column--right > .filter-grid:last-child > :last-child {
+    grid-column: 1 / -1;
+  }
+
+  .filter-section--top .grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem 1.5rem;
+  }
+
+  @container (min-width: 34rem) {
+    .filter-health-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  }
+
+  @container (max-width: 26rem) {
+    .filter-panel__body-main { grid-template-columns: minmax(0, 1fr); }
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .filter-health__content,
   .filter-health__toggle,
@@ -198,8 +233,7 @@
     align-items: center;
     min-height: 2.25rem;
     line-height: 1.2;
-    padding-top: 0;
-    padding-bottom: 0;
+    padding: 0;
   }
 
   [hlmInput],

@@ -42,13 +42,9 @@
 
   <section class="form-step" [formGroup]="deleteForm" aria-labelledby="delete-scope-title-filters">
     <header class="form-step__heading">
-      <h3 id="delete-scope-title-filters">Filters</h3>
+      <h3 id="delete-scope-title-filters"><label for="delete-proxies-filters">Filters</label></h3>
       <span class="optional-label">Optional</span>
-      <app-checkbox
-        class="form-step__action"
-        label="Enable filters"
-        formControlName="filter"
-      ></app-checkbox>
+      <hlm-switch class="form-step__action" inputId="delete-proxies-filters" formControlName="filter" />
     </header>
 
     @if (deleteForm.get("filter")?.value) {
