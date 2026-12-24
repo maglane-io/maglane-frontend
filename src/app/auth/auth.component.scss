@@ -20,11 +20,9 @@
     animation: auth-logo-float 3s ease-in-out infinite;
   }
 
-  .auth-logo img {
-    width: auto;
-    max-width: 200px;
+  .auth-logo__mark {
+    width: 80px;
     height: 80px;
-    margin-right: 0;
   }
 
   .auth-wordmark {

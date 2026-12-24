@@ -6,6 +6,7 @@ import {filter, map} from 'rxjs/operators';
 import {NgIcon, provideIcons} from '@ng-icons/core';
 import {lucideChevronsUpDown} from '@ng-icons/lucide';
 import {NavigationEnd, Router, RouterLink, RouterLinkActive} from '@angular/router';
+import {MaglaneLogoComponent} from '../ui-elements/maglane-logo/maglane-logo.component';
 import {UserService} from "../services/authorization/user.service";
 import {settingsItemForUrl} from '../settings/settings-navigation';
 
@@ -16,7 +17,7 @@ import {gsap} from 'gsap';
   imports: [HlmDropdownMenuImports, NgIcon,
     RouterLink,
     RouterLinkActive,
-
+    MaglaneLogoComponent,
   ],
   providers: [provideIcons({lucideChevronsUpDown})],
   templateUrl: './navbar.component.html',

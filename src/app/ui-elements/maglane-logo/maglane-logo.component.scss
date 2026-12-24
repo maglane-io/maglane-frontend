@@ -1,32 +1,44 @@
+:host {
+  display: block;
+}
+
+svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
 // Navbar logo hover animation: the wings beat twice while the bird bobs up on each downstroke.
 
-.navbar-brand__bird,
-.navbar-brand__wing {
+.bird,
+.wing {
   transform-box: view-box;
 }
 
 // Wing roots, where each wing meets the body.
-.navbar-brand__wing--lower {
+.wing--lower {
   transform-origin: 288px 236px;
 }
 
-.navbar-brand__wing--upper {
+.wing--upper {
   --wing-fold-angle: -8deg;
   --wing-fold-scale: 0.65;
   transform-origin: 370px 165px;
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .navbar-brand:is(:hover, :focus-visible) {
-    .navbar-brand__bird {
+  :host-context(.navbar-brand:hover),
+  :host-context(.navbar-brand:focus-visible) {
+    .bird {
       animation: maglane-navbar-flap-bob 1300ms ease-in-out;
     }
 
-    .navbar-brand__wing {
+    .wing {
       animation: maglane-navbar-wing-flap 650ms ease-in-out 2;
     }
 
-    .navbar-brand__wing--upper {
+    .wing--upper {
       animation-delay: 60ms;
     }
   }
