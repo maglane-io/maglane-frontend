@@ -293,8 +293,8 @@ $fields: '[hlmInput], input[type="number"], textarea, [data-slot="select-trigger
   }
 
   // Native checkboxes draw like the Spartan ones, instead of the browser's accent-color box,
-  // which renders the light theme shades far too bright. The toggle chips hide theirs.
-  input[type="checkbox"]:not(.inp-cbx) {
+  // which renders the light theme shades far too bright.
+  input[type="checkbox"] {
     appearance: none;
     display: inline-block;
     flex: 0 0 auto;
@@ -330,48 +330,6 @@ $fields: '[hlmInput], input[type="number"], textarea, [data-slot="select-trigger
   .bulk-dialog-confirm--danger input[type="checkbox"]:checked {
     border-color: var(--status-bad);
     background-color: #dc2626;
-  }
-
-  // "Enabled" toggle chips (app-checkbox) on settings and plugin pages.
-  .checkbox-wrapper-46 .cbx {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    min-height: var(--ui-control-h);
-    padding: 0 12px;
-    border: 1px solid var(--ui-line-strong);
-    border-radius: var(--ui-radius-sm);
-    background: var(--ui-btn-bg);
-    box-shadow: none;
-    color: var(--ui-text);
-    font-family: var(--ui-font);
-    font-size: var(--ui-fs);
-    font-weight: 500;
-
-    &:hover { background: var(--ui-hover); }
-
-    span { margin: 0; }
-    span:last-child { padding-left: 0; }
-
-    span:first-child {
-      width: 14px;
-      height: 14px;
-      border-color: var(--ui-line-strong);
-      border-radius: var(--ui-check-radius, 3px);
-      background: var(--ui-field-bg);
-    }
-
-    span:first-child svg {
-      top: 1px;
-      left: 0;
-    }
-  }
-
-  .checkbox-wrapper-46 .cbx:hover span:first-child { border-color: var(--theme-primary-400); }
-
-  .checkbox-wrapper-46 .inp-cbx:checked + .cbx span:first-child {
-    border-color: var(--theme-primary-500);
-    background: var(--theme-primary-500);
   }
 
   // -------------------------------------------------------------------- tabs

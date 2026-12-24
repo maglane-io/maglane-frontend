@@ -56,16 +56,13 @@
     <section class="dialog-section export-card">
       <div class="section-heading section-heading--split">
         <div>
-          <h3>Filters</h3>
+          <h3><label for="export-sources-filters">Filters</label></h3>
           <p>
-            Enable filters if the chosen scope still contains sources you do not
+            Turn on if the chosen scope still contains sources you do not
             need.
           </p>
         </div>
-        <app-checkbox
-          label="Enable filters"
-          formControlName="filter"
-        ></app-checkbox>
+        <hlm-switch inputId="export-sources-filters" formControlName="filter" />
       </div>
 
       @if (exportForm.get("filter")?.value) {

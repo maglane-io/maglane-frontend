@@ -97,6 +97,53 @@
   }
 }
 
+// In a dialog the fields follow the proxy filters: protocols in one row, then an even grid
+// with the labels on top. The toolbar popover keeps the split layout.
+.filter-panel:not(.filter-panel--floating) {
+  container-type: inline-size;
+
+  .filter-panel__body {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.9rem;
+  }
+
+  .filter-section { gap: 0.55rem; }
+
+  // The labels on the fields already say what is counted.
+  .filter-panel__vertical-divider,
+  .filter-panel__vertical-divider + .filter-section > .filter-section__title {
+    display: none;
+  }
+
+  .filter-protocol-stack {
+    flex-flow: row wrap;
+    gap: 0.6rem 1.5rem;
+    margin-top: 0;
+  }
+
+  .filter-count-stack {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.9rem 0.85rem;
+  }
+
+  .filter-count-row {
+    grid-template-columns: 4.5rem minmax(0, 1fr);
+    gap: 0.35rem 0.5rem;
+  }
+
+  .filter-count-label {
+    grid-column: 1 / -1;
+    justify-self: start;
+    color: rgba(226, 232, 240, 0.9);
+    font-size: 0.8125rem;
+    text-align: left;
+  }
+
+  @container (max-width: 26rem) {
+    .filter-count-stack { grid-template-columns: minmax(0, 1fr); }
+  }
+}
+
 :host ::ng-deep .filter-panel {
   @include filter-panel.controls;
 
@@ -128,8 +175,7 @@
     align-items: center;
     min-height: 2.25rem;
     line-height: 1.2;
-    padding-top: 0;
-    padding-bottom: 0;
+    padding: 0;
   }
 
   [hlmInput],

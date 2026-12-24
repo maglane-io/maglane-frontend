@@ -2,24 +2,14 @@
   display: block;
 }
 
+// Inside a dialog the fields sit directly on the surface, like the rest of the form.
 .filter-panel {
-  border: 1px solid color-mix(in srgb, var(--ink-muted) 20%, transparent);
-  border-radius: 0.75rem;
-  background: rgba(20, 20, 20, 0.92);
-  padding: 1rem 1.1rem;
-  margin-bottom: 1.1rem;
-  box-shadow: 0 12px 24px rgba(0, 0, 0, 0.25);
   animation: filter-panel-reveal 160ms ease-out;
 }
 
 .filter-panel--floating {
   width: 100%;
-  margin-bottom: 0;
   padding: 0.85rem 0.95rem;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
   animation: none;
 }
 

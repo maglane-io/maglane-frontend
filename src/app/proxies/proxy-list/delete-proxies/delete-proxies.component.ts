@@ -3,7 +3,7 @@ import {loadProxyFilterOptions} from '../../../shared/proxy-filter-options';
 import {Component, EventEmitter, inject, Input, LOCALE_ID, OnChanges, Output, SimpleChanges} from '@angular/core';
 import {formatNumber} from '@angular/common';
 import {FormBuilder, FormGroup, ReactiveFormsModule} from '@angular/forms';
-import {CheckboxComponent} from '../../../checkbox/checkbox.component';
+import {HlmSwitch} from '@spartan-ng/helm/switch';
 import {SettingsService} from '../../../services/settings.service';
 import {HttpService} from '../../../services/http.service';
 import {ProxyInfo} from '../../../models/ProxyInfo';
@@ -32,7 +32,7 @@ type DeleteFormDefaults = {
   standalone: true,
   imports: [
     ReactiveFormsModule,
-    CheckboxComponent,
+    HlmSwitch,
     ProxyFilterPanelComponent,
     BulkScopeSelectorComponent,
     BulkActionDialogComponent,
