@@ -1,0 +1,308 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" aria-hidden="true" focusable="false">
+  <defs>
+    <clipPath id="maglane-logo-party-hat"><path d="M-38 4L0 -122L38 4Q0 18 -38 4Z"/></clipPath>
+    <!-- Keeps a gap between the bird and what it wears or carries. -->
+    <mask id="maglane-logo-gap" maskUnits="userSpaceOnUse" x="-64" y="-64" width="640" height="640">
+      <rect x="-64" y="-64" width="640" height="640" fill="#fff"/>
+      <g fill="#000" stroke="#000" stroke-width="14" stroke-linecap="round" stroke-linejoin="round">
+        @switch (variant()) {
+          @case ('santa-hat') {
+            <g transform="translate(395 190) rotate(-22) scale(0.9)">
+              <g transform="scale(-1 1)">
+                <path d="M-42 -8C-42 -62 -22 -106 14 -106C44 -106 64 -84 68 -52L50 -46C46 -60 42 -66 34 -66C40 -48 42 -28 42 -8Z"/>
+                <rect x="-53" y="-17" width="106" height="31" rx="15.5"/>
+                <circle cx="60" cy="-42" r="18"/>
+              </g>
+            </g>
+          }
+          @case ('winter') {
+            <path d="M346 222C322 214 306 238 280 232C262 228 250 240 236 246" fill="none" stroke-width="40"/>
+            <path d="M262 222L264 244M284 222L281 244" fill="none" stroke-width="21"/>
+            <path d="M236 236L220 238M238 246L222 250M242 256L228 263" fill="none" stroke-width="20"/>
+            <path d="M350 218C374 222 396 240 404 262" fill="none" stroke-width="44"/>
+          }
+          @case ('valentines') {
+            <g transform="translate(458 322) rotate(8) scale(1.18)">
+              <path d="M0 34C-14 22 -38 6 -38 -14C-38 -38 -10 -42 0 -20C10 -42 38 -38 38 -14C38 6 14 22 0 34Z"/>
+            </g>
+          }
+          @case ('fasching') {
+            <g transform="translate(395 190) rotate(-22) scale(0.86)">
+              <path d="M-44 2C-60 -40 -84 -58 -104 -44C-92 -88 -50 -92 -22 -62L0 2Z"/>
+              <path d="M44 2C56 -36 66 -44 80 -30C82 -70 46 -92 22 -62L0 2Z"/>
+              <path d="M-32 2C-28 -50 -22 -80 0 -116C22 -80 28 -50 32 2Z"/>
+              <rect x="-50" y="-9" width="100" height="24" rx="12"/>
+              <circle cx="-102" cy="-40" r="12"/>
+              <circle cx="80" cy="-26" r="12"/>
+              <circle cx="0" cy="-118" r="12"/>
+            </g>
+          }
+          @case ('easter') {
+            <g transform="translate(397 188) rotate(-18) scale(0.95)">
+              <g transform="translate(-19 2)">
+                <g transform="rotate(-16)">
+                  <path d="M-19 4C-34 -50 -26 -124 0 -126C26 -124 34 -50 19 4Z"/>
+                </g>
+              </g>
+              <g transform="translate(19 2)">
+                <g transform="rotate(18)">
+                  <path d="M-19 4C-34 -50 -26 -124 0 -126C26 -124 34 -50 19 4Z"/>
+                </g>
+              </g>
+            </g>
+            <circle cx="381" cy="136" r="11"/>
+          }
+          @case ('spring') {
+            <path d="M466 262C468 290 456 320 436 344M467 280C478 284 484 292 486 302" fill="none" stroke-width="22"/>
+            <g transform="translate(432 348) scale(1.15)">
+              <g transform="rotate(0)">
+                <ellipse cx="0" cy="-17" rx="12" ry="16"/>
+              </g>
+              <g transform="rotate(72)">
+                <ellipse cx="0" cy="-17" rx="12" ry="16"/>
+              </g>
+              <g transform="rotate(144)">
+                <ellipse cx="0" cy="-17" rx="12" ry="16"/>
+              </g>
+              <g transform="rotate(216)">
+                <ellipse cx="0" cy="-17" rx="12" ry="16"/>
+              </g>
+              <g transform="rotate(288)">
+                <ellipse cx="0" cy="-17" rx="12" ry="16"/>
+              </g>
+              <circle cx="0" cy="0" r="8"/>
+            </g>
+            <g transform="translate(476 318) scale(0.85)">
+              <g transform="rotate(0)">
+                <ellipse cx="0" cy="-17" rx="12" ry="16"/>
+              </g>
+              <g transform="rotate(72)">
+                <ellipse cx="0" cy="-17" rx="12" ry="16"/>
+              </g>
+              <g transform="rotate(144)">
+                <ellipse cx="0" cy="-17" rx="12" ry="16"/>
+              </g>
+              <g transform="rotate(216)">
+                <ellipse cx="0" cy="-17" rx="12" ry="16"/>
+              </g>
+              <g transform="rotate(288)">
+                <ellipse cx="0" cy="-17" rx="12" ry="16"/>
+              </g>
+              <circle cx="0" cy="0" r="8"/>
+            </g>
+          }
+          @case ('anniversary') {
+            <g transform="translate(395 190) rotate(-22) scale(0.95)">
+              <path d="M-38 4L0 -122L38 4Q0 18 -38 4Z"/>
+              <path d="M2.4 -123.6L23.7 -120.2M1.4 -122.1L10.4 -109.6M-0.4 -121.6L-3.8 -100.3M-1.9 -122.6L-14.4 -113.6M-2.4 -124.4L-23.7 -127.8M-1.4 -125.9L-10.4 -138.4M0.4 -126.4L3.8 -147.7M1.9 -125.4L14.4 -134.4" fill="none" stroke-width="22"/>
+            </g>
+          }
+          @case ('witch-hat') {
+            <g transform="translate(395 190) rotate(-22) scale(0.84)">
+              <g transform="scale(-1 1)">
+                <path d="M-38 -6C-28 -50 -20 -96 16 -138C24 -142 46 -126 58 -118C62 -112 58 -108 52 -110C40 -114 32 -112 28 -104C30 -70 36 -36 40 -6Z"/>
+                <path d="M-37 -28C-10 -18 18 -18 38 -28L40 -6H-40Z"/>
+                <path d="M-74 -8C-40 4 40 4 74 -8C80 8 50 16 0 16C-50 16 -80 8 -74 -8Z"/>
+              </g>
+            </g>
+          }
+        }
+      </g>
+    </mask>
+  </defs>
+
+  <!-- Around the bird. -->
+  @switch (variant()) {
+    @case ('fireworks') {
+      <path d="M462.8 90.0L503.2 96.5M446.9 109.4L461.5 147.7M422.2 105.4L396.3 137.2M413.2 82.0L372.8 75.5M429.1 62.6L414.5 24.3M453.8 66.6L479.7 34.8" fill="none" stroke="#d9483f" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M457.4 101.8L475.9 116.8M434.0 110.8L430.2 134.2M414.6 94.9L392.4 103.4M418.6 70.2L400.1 55.2M442.0 61.2L445.8 37.8M461.4 77.1L483.6 68.6" fill="none" stroke="#f9f3f0" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M109.8 54.5L135.5 58.7M105.3 63.3L115.9 74.0M96.5 67.8L100.4 93.5M86.7 66.2L79.8 79.7M79.8 59.2L56.5 71.0M78.2 49.5L63.3 47.0M82.7 40.7L64.4 22.2M91.5 36.2L89.2 21.3M101.3 37.8L113.2 14.6M108.2 44.8L121.7 38.0" fill="none" stroke="#e2b04a" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M439.3 421.8L477.2 427.9M424.4 440.0L438.0 475.9M401.1 436.3L376.8 466.1M392.7 414.2L354.8 408.1M407.6 396.0L394.0 360.1M430.9 399.7L455.2 369.9" fill="none" stroke="#5b93d6" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M434.3 432.9L451.6 447.0M412.2 441.3L408.7 463.3M394.0 426.4L373.1 434.3M397.7 403.1L380.4 389.0M419.8 394.7L423.3 372.7M438.0 409.6L458.9 401.7" fill="none" stroke="#f9f3f0" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M318 30Q321.52 48.48 340 52Q321.52 55.52 318 74Q314.48 55.52 296 52Q314.48 48.48 318 30Z" fill="#f9f3f0"/>
+      <path d="M500 158Q501.92 168.08 512 170Q501.92 171.92 500 182Q498.08 171.92 488 170Q498.08 168.08 500 158Z" fill="#e2b04a"/>
+      <path d="M30 232Q32.88 247.12 48 250Q32.88 252.88 30 268Q27.12 252.88 12 250Q27.12 247.12 30 232Z" fill="#f9f3f0"/>
+      <path d="M306 430Q308.88 445.12 324 448Q308.88 450.88 306 466Q303.12 450.88 288 448Q303.12 445.12 306 430Z" fill="#e2b04a"/>
+    }
+    @case ('winter') {
+      <path d="M446 86L446.0 38.0M433.0 45.2L446.0 58.2L459.0 45.2M446 86L487.6 62.0M474.9 54.4L470.1 72.1L487.8 76.8M446 86L487.6 110.0M487.8 95.2L470.1 99.9L474.9 117.6M446 86L446.0 134.0M459.0 126.8L446.0 113.8L433.0 126.8M446 86L404.4 110.0M417.1 117.6L421.9 99.9L404.2 95.2M446 86L404.4 62.0M404.2 76.8L421.9 72.1L417.1 54.4" fill="none" stroke="#a9cbee" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M92 56L92.0 26.0M83.9 30.5L92.0 38.6L100.1 30.5M92 56L118.0 41.0M110.0 36.2L107.1 47.3L118.1 50.3M92 56L118.0 71.0M118.1 61.7L107.1 64.7L110.0 75.8M92 56L92.0 86.0M100.1 81.5L92.0 73.4L83.9 81.5M92 56L66.0 71.0M74.0 75.8L76.9 64.7L65.9 61.7M92 56L66.0 41.0M65.9 50.3L76.9 47.3L74.0 36.2" fill="none" stroke="#a9cbee" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M410 410L410.0 372.0M399.7 377.7L410.0 388.0L420.3 377.7M410 410L442.9 391.0M432.8 385.0L429.1 399.0L443.1 402.7M410 410L442.9 429.0M443.1 417.3L429.1 421.0L432.8 435.0M410 410L410.0 448.0M420.3 442.3L410.0 432.0L399.7 442.3M410 410L377.1 429.0M387.2 435.0L390.9 421.0L376.9 417.3M410 410L377.1 391.0M376.9 402.7L390.9 399.0L387.2 385.0" fill="none" stroke="#a9cbee" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+    }
+    @case ('valentines') {
+      <g transform="translate(440 90) rotate(14) scale(0.75)">
+        <path d="M0 34C-14 22 -38 6 -38 -14C-38 -38 -10 -42 0 -20C10 -42 38 -38 38 -14C38 6 14 22 0 34Z" fill="#ec8fae"/>
+      </g>
+      <g transform="translate(92 52) rotate(-12) scale(0.6)">
+        <path d="M0 34C-14 22 -38 6 -38 -14C-38 -38 -10 -42 0 -20C10 -42 38 -38 38 -14C38 6 14 22 0 34Z" fill="#ec8fae"/>
+      </g>
+    }
+    @case ('fasching')
+    @case ('anniversary') {
+      <rect x="63" y="45.5" width="16" height="9" rx="2" fill="#d9483f" transform="rotate(20 70 50)"/>
+      <circle cx="120" cy="88" r="6.5" fill="#e2b04a"/>
+      <rect x="143" y="35.5" width="16" height="9" rx="2" fill="#3f9464" transform="rotate(-30 150 40)"/>
+      <rect x="23" y="215.5" width="16" height="9" rx="2" fill="#8a63c9" transform="rotate(50 30 220)"/>
+      <circle cx="70" cy="280" r="6.5" fill="#d9483f"/>
+      <rect x="343" y="415.5" width="16" height="9" rx="2" fill="#e2b04a" transform="rotate(-20 350 420)"/>
+      <circle cx="420" cy="380" r="6.5" fill="#3f9464"/>
+      <rect x="463" y="415.5" width="16" height="9" rx="2" fill="#d9483f" transform="rotate(35 470 420)"/>
+      <rect x="393" y="455.5" width="16" height="9" rx="2" fill="#8a63c9" transform="rotate(60 400 460)"/>
+      <circle cx="290" cy="430" r="6.5" fill="#ec8fae"/>
+      <rect x="483" y="325.5" width="16" height="9" rx="2" fill="#e2b04a" transform="rotate(70 490 330)"/>
+      <circle cx="230" cy="40" r="6.5" fill="#ec8fae"/>
+    }
+    @case ('spring') {
+      <g transform="translate(90 56) rotate(50)">
+        <ellipse cx="0" cy="0" rx="9" ry="15" fill="#ec8fae"/>
+      </g>
+      <g transform="translate(140 40) rotate(-20) scale(0.8)">
+        <ellipse cx="0" cy="0" rx="9" ry="15" fill="#ec8fae"/>
+      </g>
+      <g transform="translate(40 230) rotate(30)">
+        <ellipse cx="0" cy="0" rx="9" ry="15" fill="#ec8fae"/>
+      </g>
+      <g transform="translate(90 290) rotate(80) scale(0.8)">
+        <ellipse cx="0" cy="0" rx="9" ry="15" fill="#ec8fae"/>
+      </g>
+      <g transform="translate(370 400) rotate(-40)">
+        <ellipse cx="0" cy="0" rx="9" ry="15" fill="#ec8fae"/>
+      </g>
+      <g transform="translate(430 90) rotate(30)">
+        <ellipse cx="0" cy="0" rx="9" ry="15" fill="#ec8fae"/>
+      </g>
+      <g transform="translate(300 440) rotate(60) scale(0.8)">
+        <ellipse cx="0" cy="0" rx="9" ry="15" fill="#ec8fae"/>
+      </g>
+    }
+  }
+
+  <g [attr.transform]="variant() === 'april-fools' ? 'translate(0 512) scale(1 -1)' : null">
+    <g class="bird">
+      <!-- Held in the beak. -->
+      @switch (variant()) {
+        @case ('valentines') {
+          <path d="M472 218C478 244 468 266 460 300" fill="none" stroke="#d9483f" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+        }
+        @case ('spring') {
+          <path d="M468 216C470 236 468 250 466 266" fill="none" stroke="#8d6748" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+        }
+      }
+
+      <g fill="#f9f3f0" [attr.mask]="hasGap() ? 'url(#maglane-logo-gap)' : null">
+        <path class="wing wing--lower" d="M46 132C37 129 42 120 55 122C135 130 212 161 312 191Q322 195 314 205L288 236Q277 249 258 253C191 261 131 207 46 132Z"/>
+        <path class="wing wing--upper" d="M196 88C187 85 192 77 203 80C267 91 323 116 384 136Q393 140 386 148L370 165Q362 173 348 173C305 173 261 138 196 88Z"/>
+        <path d="M74 380L327 241C355 223 368 186 394 175C413 167 430 176 442 191L482 212Q492 216 484 220L449 232C423 248 396 270 347 287C312 299 277 297 233 315L77 380Q65 385 74 380Z"/>
+        <path d="M25 430L245 338C288 320 324 323 359 310C395 298 418 278 432 260Q437 252 437 262C427 295 395 320 355 333C316 347 276 349 231 363L31 431Q22 434 25 430Z"/>
+      </g>
+
+      <!-- Worn or carried. -->
+      @switch (variant()) {
+        @case ('santa-hat') {
+          <g transform="translate(395 190) rotate(-22) scale(0.9)">
+            <g transform="scale(-1 1)">
+              <path d="M-42 -8C-42 -62 -22 -106 14 -106C44 -106 64 -84 68 -52L50 -46C46 -60 42 -66 34 -66C40 -48 42 -28 42 -8Z" fill="#d9483f"/>
+              <rect x="-53" y="-17" width="106" height="31" rx="15.5" fill="#f9f3f0"/>
+              <circle cx="60" cy="-42" r="18" fill="#f9f3f0"/>
+            </g>
+          </g>
+        }
+        @case ('winter') {
+          <path d="M346 222C322 214 306 238 280 232C262 228 250 240 236 246" fill="none" stroke="#d9483f" stroke-width="26" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M262 222L264 244M284 222L281 244" fill="none" stroke="#f9f3f0" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M236 236L220 238M238 246L222 250M242 256L228 263" fill="none" stroke="#d9483f" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M350 218C374 222 396 240 404 262" fill="none" stroke="#d9483f" stroke-width="30" stroke-linecap="round" stroke-linejoin="round"/>
+        }
+        @case ('valentines') {
+          <g transform="translate(458 322) rotate(8) scale(1.18)">
+            <path d="M0 34C-14 22 -38 6 -38 -14C-38 -38 -10 -42 0 -20C10 -42 38 -38 38 -14C38 6 14 22 0 34Z" fill="#d9483f"/>
+          </g>
+        }
+        @case ('fasching') {
+          <g transform="translate(395 190) rotate(-22) scale(0.86)">
+            <path d="M-44 2C-60 -40 -84 -58 -104 -44C-92 -88 -50 -92 -22 -62L0 2Z" fill="#8a63c9"/>
+            <path d="M44 2C56 -36 66 -44 80 -30C82 -70 46 -92 22 -62L0 2Z" fill="#3f9464"/>
+            <path d="M-32 2C-28 -50 -22 -80 0 -116C22 -80 28 -50 32 2Z" fill="#d9483f"/>
+            <rect x="-50" y="-9" width="100" height="24" rx="12" fill="#f9f3f0"/>
+            <circle cx="-102" cy="-40" r="12" fill="#e2b04a"/>
+            <circle cx="80" cy="-26" r="12" fill="#e2b04a"/>
+            <circle cx="0" cy="-118" r="12" fill="#e2b04a"/>
+          </g>
+        }
+        @case ('easter') {
+          <g transform="translate(397 188) rotate(-18) scale(0.95)">
+            <g transform="translate(-19 2)">
+              <g transform="rotate(-16)">
+                <path d="M-19 4C-34 -50 -26 -124 0 -126C26 -124 34 -50 19 4Z" fill="#f9f3f0"/>
+                <path d="M-9 -14C-17 -54 -12 -102 0 -104C12 -102 17 -54 9 -14Z" fill="#ec8fae"/>
+              </g>
+            </g>
+            <g transform="translate(19 2)">
+              <g transform="rotate(18)">
+                <path d="M-19 4C-34 -50 -26 -124 0 -126C26 -124 34 -50 19 4Z" fill="#f9f3f0"/>
+                <path d="M-9 -14C-17 -54 -12 -102 0 -104C12 -102 17 -54 9 -14Z" fill="#ec8fae"/>
+              </g>
+            </g>
+          </g>
+        }
+        @case ('spring') {
+          <path d="M466 262C468 290 456 320 436 344M467 280C478 284 484 292 486 302" fill="none" stroke="#8d6748" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+          <g transform="translate(432 348) scale(1.15)">
+            <g transform="rotate(0)">
+              <ellipse cx="0" cy="-17" rx="12" ry="16" fill="#ec8fae"/>
+            </g>
+            <g transform="rotate(72)">
+              <ellipse cx="0" cy="-17" rx="12" ry="16" fill="#ec8fae"/>
+            </g>
+            <g transform="rotate(144)">
+              <ellipse cx="0" cy="-17" rx="12" ry="16" fill="#ec8fae"/>
+            </g>
+            <g transform="rotate(216)">
+              <ellipse cx="0" cy="-17" rx="12" ry="16" fill="#ec8fae"/>
+            </g>
+            <g transform="rotate(288)">
+              <ellipse cx="0" cy="-17" rx="12" ry="16" fill="#ec8fae"/>
+            </g>
+            <circle cx="0" cy="0" r="8" fill="#f9f3f0"/>
+          </g>
+          <g transform="translate(476 318) scale(0.85)">
+            <g transform="rotate(0)">
+              <ellipse cx="0" cy="-17" rx="12" ry="16" fill="#ec8fae"/>
+            </g>
+            <g transform="rotate(72)">
+              <ellipse cx="0" cy="-17" rx="12" ry="16" fill="#ec8fae"/>
+            </g>
+            <g transform="rotate(144)">
+              <ellipse cx="0" cy="-17" rx="12" ry="16" fill="#ec8fae"/>
+            </g>
+            <g transform="rotate(216)">
+              <ellipse cx="0" cy="-17" rx="12" ry="16" fill="#ec8fae"/>
+            </g>
+            <g transform="rotate(288)">
+              <ellipse cx="0" cy="-17" rx="12" ry="16" fill="#ec8fae"/>
+            </g>
+            <circle cx="0" cy="0" r="8" fill="#f9f3f0"/>
+          </g>
+        }
+        @case ('anniversary') {
+          <g transform="translate(395 190) rotate(-22) scale(0.95)">
+            <path d="M-38 4L0 -122L38 4Q0 18 -38 4Z" fill="#5b93d6"/>
+            <g clip-path="url(#maglane-logo-party-hat)">
+              <path d="M-30 -38L24 -80M-44 -2L36 -56M-20 14L46 -28" fill="none" stroke="#f9f3f0" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+            </g>
+            <path d="M2.4 -123.6L23.7 -120.2M1.4 -122.1L10.4 -109.6M-0.4 -121.6L-3.8 -100.3M-1.9 -122.6L-14.4 -113.6M-2.4 -124.4L-23.7 -127.8M-1.4 -125.9L-10.4 -138.4M0.4 -126.4L3.8 -147.7M1.9 -125.4L14.4 -134.4" fill="none" stroke="#d9483f" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+          </g>
+        }
+        @case ('witch-hat') {
+          <g transform="translate(395 190) rotate(-22) scale(0.84)">
+            <g transform="scale(-1 1)">
+              <path d="M-38 -6C-28 -50 -20 -96 16 -138C24 -142 46 -126 58 -118C62 -112 58 -108 52 -110C40 -114 32 -112 28 -104C30 -70 36 -36 40 -6Z" fill="#8a63c9"/>
+              <path d="M-37 -28C-10 -18 18 -18 38 -28L40 -6H-40Z" fill="#e07b39"/>
+              <path d="M-74 -8C-40 4 40 4 74 -8C80 8 50 16 0 16C-50 16 -80 8 -74 -8Z" fill="#8a63c9"/>
+            </g>
+          </g>
+        }
+      }
+    </g>
+  </g>
+</svg>
