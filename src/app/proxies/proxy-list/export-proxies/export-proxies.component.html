@@ -65,19 +65,21 @@
       </div>
 
       @if (exportForm.get("filter")?.value) {
-        <app-proxy-filter-panel
-          class="export-filter-panel"
-          [form]="exportForm"
-          [countryOptions]="countryOptions"
-          [typeOptions]="typeOptions"
-          [anonymityOptions]="anonymityOptions"
-          [proxyStatusOptions]="proxyStatusOptions"
-          [proxyReputationOptions]="proxyReputationOptions"
-          [tagOptions]="tagOptions"
-          [floating]="false"
-          [showHeader]="false"
-          (clear)="clearExportFilters()"
-        ></app-proxy-filter-panel>
+        @defer (when exportForm.get("filter")?.value; prefetch on idle) {
+          <app-proxy-filter-panel
+            class="export-filter-panel"
+            [form]="exportForm"
+            [countryOptions]="countryOptions"
+            [typeOptions]="typeOptions"
+            [anonymityOptions]="anonymityOptions"
+            [proxyStatusOptions]="proxyStatusOptions"
+            [proxyReputationOptions]="proxyReputationOptions"
+            [tagOptions]="tagOptions"
+            [floating]="false"
+            [showHeader]="false"
+            (clear)="clearExportFilters()"
+          ></app-proxy-filter-panel>
+        }
       } @else {
         <div class="filter-disabled-copy">
           <i class="icon icon-filter-x" aria-hidden="true"></i> No additional

@@ -77,7 +77,8 @@ a.pool-now__value:hover {
   flex: 1 0 256px;
 
   // Out of the flow, so the drawn chart never keeps its card from shrinking.
-  app-chart {
+  app-pool-history-chart,
+  .pool-chart__placeholder {
     position: absolute;
     inset: 16px var(--ui-pad-x) 10px 12px;
     width: auto;

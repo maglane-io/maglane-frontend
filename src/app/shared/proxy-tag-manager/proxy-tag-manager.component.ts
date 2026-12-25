@@ -26,6 +26,11 @@ export class ProxyTagManagerComponent {
   @Input() showTrigger = true;
   @Input() triggerLabel = 'Manage tags';
   @Input() triggerStyleClass = 'ui-button-outlined';
+  @Input() set openTrigger(value: number) {
+    if (value > 0 && !this.visible()) {
+      this.open();
+    }
+  }
 
   @Output() tagsChanged = new EventEmitter<void>();
 

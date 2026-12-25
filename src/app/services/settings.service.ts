@@ -1,6 +1,6 @@
 import { Injectable } from '@angular/core';
 import { Observable, BehaviorSubject } from 'rxjs';
-import { switchMap, tap } from 'rxjs/operators';
+import { finalize, switchMap, tap } from 'rxjs/operators';
 import { GlobalSettings, SearXNGPluginSettings } from '../models/GlobalSettings';
 import { HttpService } from './http.service';
 import {UserSettings} from '../models/UserSettings';
@@ -23,6 +23,9 @@ export class SettingsService {
   public userSettings$ = this.userSettingsSubject.asObservable();
 
   private globalSettingsLoaded = false;
+  private globalSettingsLoading = false;
+  private userSettingsLoaded = false;
+  private userSettingsLoading = false;
 
   constructor(
     private http: HttpService,
@@ -60,11 +63,14 @@ export class SettingsService {
   }
 
   private fetchGlobalSettings(): void {
-    if (this.globalSettingsLoaded) {
+    if (this.globalSettingsLoaded || this.globalSettingsLoading) {
       return;
     }
 
-    this.refreshGlobalSettings().subscribe({ error: () => {} });
+    this.globalSettingsLoading = true;
+    this.refreshGlobalSettings().pipe(
+      finalize(() => { this.globalSettingsLoading = false; })
+    ).subscribe({ error: () => {} });
   }
 
   refreshGlobalSettings(): Observable<GlobalSettings | undefined> {
@@ -155,12 +161,16 @@ export class SettingsService {
   }
 
   private loadUserSettings(): void {
-    if (!UserService.isLoggedIn()) {
+    if (!UserService.isLoggedIn() || this.userSettingsLoaded || this.userSettingsLoading) {
       return;
     }
 
-    this.http.getUserSettings().subscribe({
+    this.userSettingsLoading = true;
+    this.http.getUserSettings().pipe(
+      finalize(() => { this.userSettingsLoading = false; })
+    ).subscribe({
       next: res => {
+        this.userSettingsLoaded = true;
         this.userSettings = res;
         this.userSettingsSubject.next(this.userSettings);
       },
@@ -175,6 +185,7 @@ export class SettingsService {
   }
 
   private clearUserSettings(): void {
+    this.userSettingsLoaded = false;
     this.userSettings = undefined;
     this.userSettingsSubject.next(this.userSettings);
   }

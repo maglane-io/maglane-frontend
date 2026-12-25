@@ -2,7 +2,9 @@ import {feature} from 'topojson-client';
 import worldMap from 'world-atlas/countries-110m.json';
 import type {Feature} from 'geojson';
 import type {GeometryCollection, Topology} from 'topojson-specification';
+import {COUNTRY_ALIASES} from './country-aliases';
 
+export {COUNTRY_ALIASES};
 export type CountryFeature = Feature & { properties: { name: string } };
 
 const WORLD_TOPO = worldMap as unknown as Topology<{countries: GeometryCollection<{name: string}>}>;
@@ -10,48 +12,6 @@ const WORLD_FEATURES_ALL = feature(WORLD_TOPO, WORLD_TOPO.objects.countries).fea
 export const WORLD_FEATURES = WORLD_FEATURES_ALL.filter(
   (feat) => (feat.properties?.name ?? '').toLowerCase() !== 'antarctica'
 );
-export const COUNTRY_ALIASES: Record<string, string> = {
-  usa: 'United States of America',
-  'united states': 'United States of America',
-  'united states of america': 'United States of America',
-  uk: 'United Kingdom',
-  'south korea': 'South Korea',
-  'north korea': 'North Korea',
-  russia: 'Russia',
-  'czech republic': 'Czechia',
-  laos: 'Laos',
-  'lao people\'s democratic republic': 'Laos',
-  vietnam: 'Vietnam',
-  venezuela: 'Venezuela',
-  bolivia: 'Bolivia',
-  tanzania: 'Tanzania',
-  syria: 'Syria',
-  iran: 'Iran',
-  moldova: 'Moldova',
-  palestine: 'Palestine',
-  'palestinian territories': 'Palestine',
-  macedonia: 'Macedonia',
-  'north macedonia': 'Macedonia',
-  'bosnia and herzegovina': 'Bosnia and Herz.',
-  'saint lucia': 'Saint Lucia',
-  'st lucia': 'Saint Lucia',
-  'st. lucia': 'Saint Lucia',
-  'democratic republic of the congo': 'Dem. Rep. Congo',
-  'congo (drc)': 'Dem. Rep. Congo',
-  'congo drc': 'Dem. Rep. Congo',
-  drc: 'Dem. Rep. Congo',
-  'republic of the congo': 'Congo',
-  'congo republic': 'Congo',
-  congo: 'Congo',
-  'dr congo': 'Dem. Rep. Congo',
-  ivorycoast: "Côte d'Ivoire",
-  "cote d'ivoire": "Côte d'Ivoire",
-  'ivory coast': "Côte d'Ivoire",
-  swaziland: 'eSwatini',
-  eswatini: 'eSwatini',
-  'the netherlands': 'Netherlands',
-  'trinidad and tobago': 'Trinidad and Tobago'
-};
 
 // Centroids from world-atlas/countries-50m.json for regions omitted at 110m.
 // Keep their markers without bundling the larger atlas into proxy details.

@@ -46,35 +46,13 @@ export class AuthGuardService implements CanActivate, CanActivateChild {
   }
 
   private waitForAuthResolution(returnUrl: string, requiresAdmin: boolean): Promise<boolean | UrlTree> {
-    const timeoutMs = 10000;
-    const intervalMs = 50;
-    const start = Date.now();
-
-    return new Promise(resolve => {
-      const tick = () => {
-        const state = UserService.authState();
-        if (state !== 'checking') {
-          if (state === 'authenticated') {
-            resolve(this.authorizeAuthenticatedUser(requiresAdmin));
-            return;
-          }
-          resolve(this.router.createUrlTree(['login'], {
-            queryParams: returnUrl ? { returnUrl } : undefined,
-          }));
-          return;
-        }
-
-        if (Date.now() - start >= timeoutMs) {
-          resolve(this.router.createUrlTree(['login'], {
-            queryParams: returnUrl ? { returnUrl } : undefined,
-          }));
-          return;
-        }
-
-        setTimeout(tick, intervalMs);
-      };
-
-      tick();
+    return UserService.whenAuthResolved(10000).then(state => {
+      if (state === 'authenticated') {
+        return this.authorizeAuthenticatedUser(requiresAdmin);
+      }
+      return this.router.createUrlTree(['login'], {
+        queryParams: returnUrl ? { returnUrl } : undefined,
+      });
     });
   }
 

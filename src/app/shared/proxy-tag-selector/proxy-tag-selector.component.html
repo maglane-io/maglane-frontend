@@ -1,4 +1,5 @@
-<hlm-popover #tagPopover="brnPopover">
+@if (popoverMounted()) {
+<hlm-popover #tagPopover="brnPopover" [state]="popoverOpen() ? 'open' : 'closed'" (stateChanged)="onPopoverStateChanged($event)">
   <button
     #tagTrigger
     type="button"
@@ -28,10 +29,7 @@
           <span class="proxy-tag-selector__more">+{{ hiddenTagCount() }}</span>
         }
       </span>
-      <i
-        class="icon icon-pencil proxy-tag-selector__edit"
-        aria-hidden="true"
-      ></i>
+      <i class="icon icon-pencil proxy-tag-selector__edit" aria-hidden="true"></i>
     }
     @if (fitToWidth && displayTags().length > 0) {
       <span #tagMeasurements class="proxy-tag-selector__measurements" aria-hidden="true">
@@ -116,3 +114,48 @@
     </div>
   </hlm-popover-content>
 </hlm-popover>
+} @else {
+  <button
+    #tagTrigger
+    type="button"
+    class="proxy-tag-selector"
+    [class.proxy-tag-selector--compact]="compact"
+    [class.proxy-tag-selector--empty]="displayTags().length === 0"
+    [disabled]="disabled || saving"
+    [attr.aria-label]="
+      purpose === 'source' ? 'Edit automatic source tags' : (displayTags().length ? 'Edit proxy tags' : 'Add proxy tags')
+    "
+    (click)="open($event)"
+  >
+    @if (saving) {
+      <i class="icon icon-spin icon-loader-circle" aria-hidden="true"></i>
+    } @else if (displayTags().length === 0) {
+      <i class="icon icon-plus" aria-hidden="true"></i>
+      <span>Add tags</span>
+    } @else {
+      <span #tagChips class="proxy-tag-selector__chips">
+        @for (tag of visibleTags(); track tag.id) {
+          <span class="proxy-tag-chip" [style.--proxy-tag-color]="tag.color">
+            <span class="proxy-tag-chip__name">{{ tag.name }}</span>
+          </span>
+        }
+        @if (hiddenTagCount() > 0) {
+          <span class="proxy-tag-selector__more">+{{ hiddenTagCount() }}</span>
+        }
+      </span>
+      <i class="icon icon-pencil proxy-tag-selector__edit" aria-hidden="true"></i>
+    }
+    @if (fitToWidth && displayTags().length > 0) {
+      <span #tagMeasurements class="proxy-tag-selector__measurements" aria-hidden="true">
+        @for (tag of candidateTags(); track tag.id) {
+          <span class="proxy-tag-chip" [style.--proxy-tag-color]="tag.color">
+            <span class="proxy-tag-chip__name">{{ tag.name }}</span>
+          </span>
+        }
+        @for (count of overflowCounts(); track count) {
+          <span class="proxy-tag-selector__more" [attr.data-hidden-count]="count">+{{ count }}</span>
+        }
+      </span>
+    }
+  </button>
+}

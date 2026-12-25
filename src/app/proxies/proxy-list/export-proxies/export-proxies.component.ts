@@ -45,6 +45,11 @@ type ExportFormDefaults = {
 export class ExportProxiesComponent implements OnChanges {
   @Input() selectedProxies: ProxyInfo[] = [];
   @Input() allProxies: ProxyInfo[] = [];
+  @Input() set openTrigger(value: number) {
+    if (value > 0 && !this.dialogVisible) {
+      this.openDialog();
+    }
+  }
   dialogVisible = false;
   isExporting = false;
   exportOption: 'all' | 'selected' = 'all';

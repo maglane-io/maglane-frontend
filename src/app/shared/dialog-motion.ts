@@ -1,5 +1,3 @@
-import {gsap} from 'gsap';
-
 export function animateDialogSections(dialogClass: string): void {
   if (typeof window === 'undefined' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
     return;
@@ -16,17 +14,19 @@ export function animateDialogSections(dialogClass: string): void {
       '.bulk-dialog-heading > *, .bulk-dialog-body > *, .bulk-dialog-footer > *, .tag-manager > *'
     );
 
-    gsap.fromTo(
-      sections,
-      {opacity: 0, y: 12},
-      {
-        opacity: 1,
-        y: 0,
-        duration: 0.42,
-        stagger: 0.035,
-        ease: 'power3.out',
-        clearProps: 'opacity,transform',
-      },
-    );
+    sections.forEach((section, index) => {
+      section.animate?.(
+        [
+          {opacity: 0, transform: 'translateY(12px)'},
+          {opacity: 1, transform: 'translateY(0)'},
+        ],
+        {
+          duration: 420,
+          delay: index * 35,
+          easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+          fill: 'backwards',
+        },
+      );
+    });
   });
 }

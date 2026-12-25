@@ -1,87 +1,105 @@
-<app-bulk-action-dialog
-  [visible]="dialogVisible()"
-  (visibleChange)="dialogVisible.set($event)"
-  dialogClass="proxy-add-dialog"
-  width="38rem"
-  triggerLabel="Add proxies"
-  triggerIcon="icon icon-plus"
-  headingTitle="Add proxies"
-  actionLabel="Add proxies"
-  actionIcon="icon icon-check"
-  [actionDisabled]="!file() && !proxyTextarea() && !clipboardProxies()"
-  (openRequested)="openDialog()"
-  (cancelRequested)="closeDialog()"
-  (actionRequested)="submitProxies()"
-  (hidden)="onDialogHide()"
->
-  <app-import-dialog-content
-    inputTitle="Proxies"
-    inputHint="One proxy per line as host:port, user:pass@host:port, or host:port:user:pass. Put IPv6 addresses in brackets. Invalid lines are skipped and reported after the import."
-    optionsTitle="Tags"
-    [optionsOptional]="true"
-    [textareaValue]="proxyTextarea()"
-    [textareaPlaceholder]="'gateway.provider.example:8080\n192.0.2.1:8080\n[2001:db8::1]:8080\nuser:pass@host:port'"
-    textareaLabel="Proxies"
-    [clipboardPresent]="!!clipboardProxies()"
-    [filePresent]="file() !== undefined"
-    (textareaValueChange)="onTextareaChange($event)"
-    (pasteRequested)="pasteFromClipboard()"
-    (clipboardClearRequested)="clearClipboardProxies()"
-    (fileSelected)="onFileSelected($event)"
-    (fileClearRequested)="onFileClear()"
+@defer (when dialogVisible()) {
+  <app-bulk-action-dialog
+    [visible]="dialogVisible()"
+    (visibleChange)="dialogVisible.set($event)"
+    dialogClass="proxy-add-dialog"
+    width="38rem"
+    triggerLabel="Add proxies"
+    triggerIcon="icon icon-plus"
+    headingTitle="Add proxies"
+    actionLabel="Add proxies"
+    actionIcon="icon icon-check"
+    [actionDisabled]="!file() && !proxyTextarea() && !clipboardProxies()"
+    (openRequested)="openDialog()"
+    (cancelRequested)="closeDialog()"
+    (actionRequested)="submitProxies()"
+    (hidden)="onDialogHide()"
   >
-    <dl import-summary>
-      <div>
-        <dt>Entries</dt>
-        <dd>{{ getProxiesWithoutAuthCount() + getProxiesWithAuthCount() }}</dd>
-      </div>
-      <div>
-        <dt>Unique</dt>
-        <dd>{{ getUniqueProxiesCount() }}</dd>
-      </div>
-      <div>
-        <dt>With auth</dt>
-        <dd>{{ getProxiesWithAuthCount() }}</dd>
-      </div>
-      <div>
-        <dt>Without auth</dt>
-        <dd>{{ getProxiesWithoutAuthCount() }}</dd>
-      </div>
-    </dl>
+    <app-import-dialog-content
+      inputTitle="Proxies"
+      inputHint="One proxy per line as host:port, user:pass@host:port, or host:port:user:pass. Put IPv6 addresses in brackets. Invalid lines are skipped and reported after the import."
+      optionsTitle="Tags"
+      [optionsOptional]="true"
+      [textareaValue]="proxyTextarea()"
+      [textareaPlaceholder]="'gateway.provider.example:8080\n192.0.2.1:8080\n[2001:db8::1]:8080\nuser:pass@host:port'"
+      textareaLabel="Proxies"
+      [clipboardPresent]="!!clipboardProxies()"
+      [filePresent]="file() !== undefined"
+      (textareaValueChange)="onTextareaChange($event)"
+      (pasteRequested)="pasteFromClipboard()"
+      (clipboardClearRequested)="clearClipboardProxies()"
+      (fileSelected)="onFileSelected($event)"
+      (fileClearRequested)="onFileClear()"
+    >
+      <dl import-summary>
+        <div>
+          <dt>Entries</dt>
+          <dd>{{ getProxiesWithoutAuthCount() + getProxiesWithAuthCount() }}</dd>
+        </div>
+        <div>
+          <dt>Unique</dt>
+          <dd>{{ getUniqueProxiesCount() }}</dd>
+        </div>
+        <div>
+          <dt>With auth</dt>
+          <dd>{{ getProxiesWithAuthCount() }}</dd>
+        </div>
+        <div>
+          <dt>Without auth</dt>
+          <dd>{{ getProxiesWithoutAuthCount() }}</dd>
+        </div>
+      </dl>
 
-    <div import-options class="import-tags">
-      <app-proxy-tag-selector
-        [availableTags]="tagService.tags()"
-        [selectedTags]="selectedTags()"
-        [compact]="false"
-        [maxVisibleTags]="3"
-        (selectionChange)="onTagSelectionChange($event)"
-        (manageTags)="importTagManager.open()"
-      ></app-proxy-tag-selector>
-      <p class="field-hint">
-        Added to the imported proxies. Tags on proxies you already own are kept.
-      </p>
-      <app-proxy-tag-manager
-        #importTagManager
-        [showTrigger]="false"
-        (tagsChanged)="pruneSelectedTags()"
-      ></app-proxy-tag-manager>
-    </div>
-  </app-import-dialog-content>
-</app-bulk-action-dialog>
-
-@if (showPopup()) {
-  <app-procesing-popup
-    [status]="popupStatus()"
-    [count]="addedProxyCount()"
-    [item]="'proxies'"
-    [showDetailsButton]="hasUploadDetails()"
-    [autoCloseOnSuccess]="!hasUploadDetails()"
-    (closed)="onPopupClose()"
-    (detailsRequested)="openDetails()"
-  ></app-procesing-popup>
+      <div import-options class="import-tags">
+        <app-proxy-tag-selector
+          [availableTags]="tagService.tags()"
+          [selectedTags]="selectedTags()"
+          [compact]="false"
+          [maxVisibleTags]="3"
+          (selectionChange)="onTagSelectionChange($event)"
+          (manageTags)="importTagManager.open()"
+        ></app-proxy-tag-selector>
+        <p class="field-hint">
+          Added to the imported proxies. Tags on proxies you already own are kept.
+        </p>
+        <app-proxy-tag-manager
+          #importTagManager
+          [showTrigger]="false"
+          (tagsChanged)="pruneSelectedTags()"
+        ></app-proxy-tag-manager>
+      </div>
+    </app-import-dialog-content>
+  </app-bulk-action-dialog>
+} @placeholder {
+  <div class="flex items-center">
+    <button
+      type="button"
+      (pointerenter)="routePrefetch.prefetchPanel('dialog')"
+      (focus)="routePrefetch.prefetchPanel('dialog')"
+      (click)="openDialog()"
+      hlmBtn
+      variant="default"
+    >
+      <i class="icon icon-plus" aria-hidden="true"></i>Add proxies
+    </button>
+  </div>
 }
 
+@if (showPopup()) {
+  @defer (when showPopup(); prefetch on idle) {
+    <app-procesing-popup
+      [status]="popupStatus()"
+      [count]="addedProxyCount()"
+      [item]="'proxies'"
+      [showDetailsButton]="hasUploadDetails()"
+      [autoCloseOnSuccess]="!hasUploadDetails()"
+      (closed)="onPopupClose()"
+      (detailsRequested)="openDetails()"
+    ></app-procesing-popup>
+  }
+}
+
+@defer (when detailsVisible(); prefetch on idle) {
 <app-dialog
   [visible]="detailsVisible()"
   (visibleChange)="detailsVisible.set($event)"
@@ -137,3 +155,4 @@
     </div>
   </ng-template>
 </app-dialog>
+}

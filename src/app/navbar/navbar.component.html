@@ -14,6 +14,8 @@
         routerLinkActive="active"
         ariaCurrentWhenActive="page"
         [routerLinkActiveOptions]="{ exact: true }"
+        (pointerenter)="prefetch('/')"
+        (focus)="prefetch('/')"
       >
         <span class="navbar-item__icon"
           ><i class="icon icon-chart-no-axes-combined" aria-hidden="true"></i
@@ -21,21 +23,24 @@
         <span>Dashboard</span>
       </a>
       <a class="navbar-item" routerLink="/proxies" routerLinkActive="active"
-        ariaCurrentWhenActive="page">
+        ariaCurrentWhenActive="page"
+        (pointerenter)="prefetch('/proxies')" (focus)="prefetch('/proxies')">
         <span class="navbar-item__icon"
           ><i class="icon icon-server" aria-hidden="true"></i
         ></span>
         <span>Proxies</span>
       </a>
       <a class="navbar-item" routerLink="/scraper" routerLinkActive="active"
-        ariaCurrentWhenActive="page">
+        ariaCurrentWhenActive="page"
+        (pointerenter)="prefetch('/scraper')" (focus)="prefetch('/scraper')">
         <span class="navbar-item__icon"
           ><i class="icon icon-download" aria-hidden="true"></i
         ></span>
         <span>Scrape sources</span>
       </a>
       <a class="navbar-item" routerLink="/rotating" routerLinkActive="active"
-        ariaCurrentWhenActive="page">
+        ariaCurrentWhenActive="page"
+        (pointerenter)="prefetch('/rotating')" (focus)="prefetch('/rotating')">
         <span class="navbar-item__icon"
           ><i class="icon icon-refresh-cw" aria-hidden="true"></i
         ></span>
@@ -45,7 +50,8 @@
 
     <section class="nav-section" aria-label="Operational alerts">
       <a class="navbar-item" routerLink="/alerts" routerLinkActive="active"
-        ariaCurrentWhenActive="page">
+        ariaCurrentWhenActive="page"
+        (pointerenter)="prefetch('/alerts')" (focus)="prefetch('/alerts')">
         <span class="navbar-item__icon"><i class="icon icon-bell" aria-hidden="true"></i></span>
         <span>Alerts</span>
       </a>
@@ -53,7 +59,8 @@
 
     <section class="nav-section nav-section--settings" aria-label="Configuration">
       <a class="navbar-item" routerLink="/settings" [class.active]="settingsActive()"
-        [attr.aria-current]="settingsActive() ? 'page' : null">
+        [attr.aria-current]="settingsActive() ? 'page' : null"
+        (pointerenter)="prefetch('/settings')" (focus)="prefetch('/settings')">
         <span class="navbar-item__icon"><i class="icon icon-settings" aria-hidden="true"></i></span>
         <span>Settings</span>
       </a>

@@ -15,6 +15,7 @@
   and a delete confirmation. The form replaces the list instead of opening a second popup,
   and Back returns to the list.
 -->
+@if (visible()) {
 <app-dialog
   [visible]="visible()"
   (visibleChange)="setVisible($event)"
@@ -203,3 +204,4 @@
     </div>
   </ng-template>
 </app-dialog>
+}

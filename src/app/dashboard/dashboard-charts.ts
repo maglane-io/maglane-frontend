@@ -2,25 +2,13 @@ import {areaY, defineChart, lineY} from '@tanstack/charts';
 import {scaleLinear} from '@tanstack/charts/scales/linear';
 import {hlmChartTooltip, HLM_CHART_THEME} from '@spartan-ng/helm/chart';
 import type {PoolPoint} from './dashboard-data';
+export {POOL_RANGES, pointsInRange, type PoolRange} from './pool-ranges';
 
 /** The Console skin (src/ui-styles) retunes these through custom properties. */
 export const ALIVE_COLOR = 'var(--ui-chart-series, #61b399)';
 export const ACTIVE_COLOR = 'var(--ui-text-3, #878787)';
 
 const HOUR = 3_600_000;
-
-export const POOL_RANGES = [
-  {id: '24h', label: '24 h', hours: 24},
-  {id: '7d', label: '7 d', hours: 7 * 24},
-  {id: '30d', label: '30 d', hours: 30 * 24},
-] as const;
-export type PoolRange = typeof POOL_RANGES[number]['id'];
-
-/** The points of the last `hours`, counted back from the newest one. */
-export function pointsInRange(points: readonly PoolPoint[], hours: number): PoolPoint[] {
-  const last = points[points.length - 1];
-  return last ? points.filter(point => point.time >= last.time - hours * HOUR) : [];
-}
 
 /** Round local times inside the range: every four hours for a day, at most eight midnights for longer ranges. */
 export function poolTicks(from: number, to: number): number[] {

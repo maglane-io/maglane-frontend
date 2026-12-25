@@ -1,4 +1,4 @@
-import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { ComponentFixture, DeferBlockBehavior, DeferBlockState, TestBed } from '@angular/core/testing';
 import {Component, signal} from '@angular/core';
 import {By} from '@angular/platform-browser';
 import {provideRouter} from '@angular/router';
@@ -92,6 +92,7 @@ describe('DashboardComponent', () => {
 
     await TestBed.configureTestingModule({
       animationsEnabled: true,
+      deferBlockBehavior: DeferBlockBehavior.Manual,
       imports: [DashboardComponent],
       providers: [
         {provide: GraphqlService, useValue: graphqlService},
@@ -124,13 +125,17 @@ describe('DashboardComponent', () => {
     expect(text('app-proxies-per-country-card')).toContain('Germany 80 100%');
   });
 
-  it('draws the history only once there are samples, and compares with the day before', () => {
+  it('draws the history only once there are samples, and compares with the day before', async () => {
     expect(fixture.nativeElement.querySelector('app-pool-card app-chart')).toBeNull();
     const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
     dashboardData.viewer.recentAliveHistory = [
       {count: 58, recordedAt: hoursAgo(25)}, {count: 64, recordedAt: hoursAgo(2)}, {count: 70, recordedAt: hoursAgo(0)},
     ];
     refresh();
+    for (const block of await fixture.getDeferBlocks()) {
+      await block.render(DeferBlockState.Complete);
+    }
+    fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('app-pool-card app-chart')).not.toBeNull();
     expect(text('.pool-now__change')).toBe('12 more than 24 h ago');
   });

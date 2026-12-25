@@ -1,15 +1,14 @@
 import {DecimalPipe, formatNumber} from '@angular/common';
 import {ChangeDetectionStrategy, Component, computed, inject, input, LOCALE_ID, signal} from '@angular/core';
 import {RouterLink} from '@angular/router';
-import {ChartComponent} from '../../../shared/ui/chart.component';
-import type {AppChartDefinition} from '../../../shared/ui/chart.component';
-import {buildPoolChart, pointsInRange, POOL_RANGES, PoolRange} from '../../dashboard-charts';
+import {pointsInRange, POOL_RANGES, PoolRange} from '../../pool-ranges';
 import {aliveChangeInDay, PoolPoint, PoolSummary} from '../../dashboard-data';
+import {PoolHistoryChartComponent} from './pool-history-chart.component';
 
 /** How many proxies work now, and how that number moved. */
 @Component({
   selector: 'app-pool-card',
-  imports: [ChartComponent, DecimalPipe, RouterLink],
+  imports: [PoolHistoryChartComponent, DecimalPipe, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './pool-card.component.html',
   styleUrl: './pool-card.component.scss',
@@ -34,8 +33,6 @@ export class PoolCardComponent {
   readonly change = computed(() => aliveChangeInDay(this.recent(), this.pool().alive));
   readonly visiblePoints = computed(() =>
     pointsInRange(this.range() === '24h' ? this.recent() : this.month(), POOL_RANGES.find(range => range.id === this.range())!.hours));
-  readonly chart = computed(() =>
-    buildPoolChart(this.visiblePoints(), this.locale, value => this.format(value)) as AppChartDefinition);
   readonly chartSummary = computed(() => {
     const points = this.visiblePoints();
     if (!points.length) return '';

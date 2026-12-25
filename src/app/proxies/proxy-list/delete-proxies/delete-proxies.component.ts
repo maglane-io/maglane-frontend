@@ -44,6 +44,11 @@ export class DeleteProxiesComponent implements OnChanges {
   /** Total records in the workspace, not just the loaded page. */
   @Input() totalCount: number | null = null;
   @Input() allProxies: ProxyInfo[] = [];
+  @Input() set openTrigger(value: number) {
+    if (value > 0 && !this.dialogVisible) {
+      this.openDialog();
+    }
+  }
   @Output() proxiesDeleted = new EventEmitter<void>();
 
   dialogVisible = false;

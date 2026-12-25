@@ -1,5 +1,6 @@
+import {HlmButton} from '@spartan-ng/helm/button';
 import {DialogComponent} from '../../../shared/ui/dialog.component';
-import {Component, EventEmitter, Output, computed, signal} from '@angular/core';
+import {Component, EventEmitter, inject, Output, computed, signal} from '@angular/core';
 
 import {ProcesingPopupComponent} from './procesing-popup/procesing-popup.component';
 
@@ -13,10 +14,11 @@ import {ProxyTagManagerComponent} from '../../../shared/proxy-tag-manager/proxy-
 import {ProxyTag} from '../../../models/ProxyTag';
 import {BulkActionDialogComponent} from '../../../shared/bulk-action-dialog/bulk-action-dialog.component';
 import {ImportDialogContentComponent} from '../../../shared/import-dialog-content/import-dialog-content.component';
+import {RoutePrefetchService} from '../../../services/route-prefetch.service';
 
 @Component({
     selector: 'app-add-proxies',
-  imports: [DialogComponent,
+  imports: [HlmButton, DialogComponent,
     ProcesingPopupComponent,
 
     ProxyTagSelectorComponent,
@@ -50,6 +52,7 @@ export class AddProxiesComponent {
   readonly uniqueClipboardProxiesCount = signal(0);
 
   readonly dialogVisible = signal(false);
+  protected readonly routePrefetch = inject(RoutePrefetchService);
   readonly showPopup = signal(false);
   readonly popupStatus = signal<'processing' | 'success' | 'error'>('processing');
   readonly addedProxyCount = signal(0);

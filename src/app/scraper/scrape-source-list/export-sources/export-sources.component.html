@@ -29,6 +29,7 @@
   (actionRequested)="submitExport()"
   (hidden)="onDialogHide()"
 >
+  @if (dialogVisible) {
   <section class="dialog-section" aria-labelledby="export-source-scope-title">
     <div class="section-heading">
       <div>
@@ -87,4 +88,5 @@
       inputId="sourceOutputFormat"
     ></app-export-format-builder>
   </div>
+  }
 </app-bulk-action-dialog>

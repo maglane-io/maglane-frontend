@@ -4,13 +4,12 @@
   "scripts": {
     "ng": "ng",
     "start": "ng serve",
-    "build": "ng build",
+    "build": "ng build --stats-json && node scripts/postbuild.mjs",
     "watch": "ng build --watch --configuration development",
     "test": "ng test"
   },
   "private": true,
   "dependencies": {
-    "@angular/animations": "^21.2.25",
     "@angular/cdk": "^21.2.14",
     "@angular/common": "^21.2.25",
     "@angular/compiler": "^21.2.25",
@@ -20,7 +19,6 @@
     "@angular/router": "^21.2.25",
     "@fontsource-variable/geist": "^5.3.0",
     "@fontsource-variable/geist-mono": "^5.3.0",
-    "@fontsource-variable/outfit": "^5.3.0",
     "@ng-icons/core": "^33.4.0",
     "@ng-icons/lucide": "^33.4.0",
     "@spartan-ng/brain": "^1.4.1",
@@ -31,7 +29,6 @@
     "clsx": "^2.1.1",
     "d3-geo": "3.1.1",
     "d3-shape": "3.2.0",
-    "gsap": "^3.15.0",
     "marked": "^18.0.2",
     "rxjs": "~7.8.2",
     "tailwind-merge": "^3.5.0",

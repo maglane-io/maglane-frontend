@@ -10,42 +10,33 @@
 
   @if (countries.length) {
     <div class="country-body">
-      <div #mapFrame class="map-frame" tabindex="0" role="group" aria-label="Interactive proxy country map"
-        aria-description="Drag or use arrow keys to move. Scroll or use plus and minus to zoom; Home resets the view."
-        [class.map-frame--dragging]="isMapDragging()"
-        (pointerdown)="startMapPan($event)" (pointermove)="moveMapPan($event)" (pointerup)="endMapPan($event)"
-        (pointercancel)="endMapPan($event)" (lostpointercapture)="endMapPan($event)"
-        (wheel)="onMapWheel($event)" (keydown)="onMapKeyDown($event)">
-        <div class="map-controls" role="group" aria-label="Map controls">
-          <button type="button" class="dashboard-control map-zoom" aria-label="Zoom out" title="Zoom out"
-            [disabled]="!canZoomOut()" (click)="zoomMapBy(1 / 1.25)"><span aria-hidden="true">−</span></button>
-          <button type="button" class="dashboard-control map-zoom" aria-label="Zoom in" title="Zoom in"
-            [disabled]="!canZoomIn()" (click)="zoomMapBy(1.25)"><span aria-hidden="true">+</span></button>
-          <button type="button" class="dashboard-control" [disabled]="!hasChangedMapView()"
-            (click)="resetMapView()">Reset view</button>
-        </div>
-        <app-chart [definition]="mapChart" label="Proxy counts by country" class="map-chart" />
-      </div>
+      @defer (on viewport; prefetch on idle) {
+        <app-country-map-canvas [countries]="countries" />
+      } @placeholder {
+        <div class="map-frame map-frame--placeholder" aria-hidden="true"></div>
+      }
       <ng-container *ngTemplateOutlet="countryList; context: {$implicit: visibleCountries()}" />
     </div>
   } @else {
     <p class="dashboard-note">Countries appear once active proxies have a known location.</p>
   }
 
-  <app-dialog
-    header="All countries"
-    [(visible)]="showAllCountries"
-    [panelStyle]="{ width: '32rem', maxWidth: 'calc(100vw - 2rem)' }"
-  >
-    <div class="all-countries">
-      <label class="country-search">
-        <i class="icon icon-search" aria-hidden="true"></i>
-        <span class="sr-only">Search countries</span>
-        <input type="search" [(ngModel)]="searchTerm" placeholder="Search countries" />
-      </label>
-      <ng-container *ngTemplateOutlet="countryList; context: {$implicit: filteredCountries()}" />
-    </div>
-  </app-dialog>
+  @defer (when showAllCountries) {
+    <app-dialog
+      header="All countries"
+      [(visible)]="showAllCountries"
+      [panelStyle]="{ width: '32rem', maxWidth: 'calc(100vw - 2rem)' }"
+    >
+      <div class="all-countries">
+        <label class="country-search">
+          <i class="icon icon-search" aria-hidden="true"></i>
+          <span class="sr-only">Search countries</span>
+          <input type="search" [value]="searchTerm" (input)="searchTerm = $any($event.target).value" placeholder="Search countries" />
+        </label>
+        <ng-container *ngTemplateOutlet="countryList; context: {$implicit: filteredCountries()}" />
+      </div>
+    </app-dialog>
+  }
 
   <ng-template #countryList let-entries>
     <ul class="country-list">

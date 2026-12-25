@@ -43,7 +43,15 @@
 
   @if (visiblePoints().length > 1) {
     <div class="pool-chart">
-      <app-chart [definition]="chart()" label="Alive and active proxies over time" [summary]="chartSummary()" />
+      @defer (on immediate) {
+        <app-pool-history-chart
+          [points]="visiblePoints()"
+          label="Alive and active proxies over time"
+          [summary]="chartSummary()"
+        />
+      } @placeholder {
+        <div class="pool-chart__placeholder" aria-hidden="true"></div>
+      }
     </div>
   } @else {
     <p class="dashboard-note pool-chart__empty">The chart starts once a few checks have been recorded.</p>

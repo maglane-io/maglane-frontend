@@ -11,109 +11,111 @@
   </button>
 </div>
 
-<app-dialog
-  [visible]="visible"
-  autoFocus="first-heading"
-  (visibleChange)="visibleChange.emit($event)"
-  [styleClass]="styleClass"
-  (onShow)="onShow()"
-  (onHide)="hidden.emit()"
-  [panelStyle]="{ width }"
->
-  <ng-template #dialogHeader>
-    <div
-      class="bulk-dialog-heading"
-      [class.bulk-dialog-heading--danger]="tone === 'danger'"
-    >
-      @if (headingIcon) {
-        <span class="bulk-dialog-heading__icon"
-          ><i [class]="headingIcon" aria-hidden="true"></i
-        ></span>
-      }
-      <div class="bulk-dialog-heading__copy">
-        @if (headingEyebrow) {
-          <span>{{ headingEyebrow }}</span>
+@if (visible) {
+  <app-dialog
+    [visible]="visible"
+    autoFocus="first-heading"
+    (visibleChange)="visibleChange.emit($event)"
+    [styleClass]="styleClass"
+    (onShow)="onShow()"
+    (onHide)="hidden.emit()"
+    [panelStyle]="{ width }"
+  >
+    <ng-template #dialogHeader>
+      <div
+        class="bulk-dialog-heading"
+        [class.bulk-dialog-heading--danger]="tone === 'danger'"
+      >
+        @if (headingIcon) {
+          <span class="bulk-dialog-heading__icon"
+            ><i [class]="headingIcon" aria-hidden="true"></i
+          ></span>
         }
-        <strong>{{ headingTitle }}</strong>
-      </div>
-      @if (headingTooltip) {
-        <app-tooltip
-          class="bulk-dialog-heading__tooltip"
-          [text]="headingTooltip"
-        ></app-tooltip>
-      }
-    </div>
-  </ng-template>
-
-  <div class="bulk-dialog-body">
-    @if (introTitle) {
-      <section class="bulk-dialog-intro">
-        <span class="bulk-dialog-intro__icon"
-          ><i [class]="introIcon" aria-hidden="true"></i
-        ></span>
-        <div>
-          <h3>{{ introTitle }}</h3>
-          <p>{{ introDescription }}</p>
-        </div>
-        <span class="bulk-dialog-intro__state"
-          >{{ selectedCount }} selected</span
-        >
-      </section>
-    }
-
-    <ng-content></ng-content>
-
-    @if (confirmLabel) {
-      <label class="bulk-dialog-confirm" [class.bulk-dialog-confirm--danger]="tone === 'danger'">
-        <input
-          type="checkbox"
-          [checked]="confirmed"
-          (change)="confirmed = $any($event.target).checked"
-        />
-        <span>{{ confirmLabel }}</span>
-      </label>
-    }
-  </div>
-
-  <ng-template #dialogFooter>
-    <div class="bulk-dialog-footer">
-      @if (footerNote) {
-        <span>{{ footerNote }}</span>
-      }
-      <div class="bulk-dialog-footer__actions">
-        <button
-          type="button"
-          [disabled]="cancelDisabled"
-          class="dialog-button dialog-button--quiet"
-          (click)="cancelRequested.emit()"
-          hlmBtn
-          variant="ghost"
-        >
-          Cancel
-        </button>
-        <button
-          type="button"
-          [class]="
-            'dialog-button dialog-button--' +
-            (tone === 'danger' ? 'danger' : 'primary')
-          "
-          (click)="actionRequested.emit()"
-          hlmBtn
-          [disabled]="actionBlocked"
-          variant="default"
-        >
-          @if (actionLoading) {
-            <i class="icon icon-loader-circle icon-spin" aria-hidden="true"></i>
-          } @else {
-            <i
-              [class]="actionIcon"
-              [style.order]="actionIconPos === 'right' ? 1 : 0"
-              aria-hidden="true"
-            ></i>
+        <div class="bulk-dialog-heading__copy">
+          @if (headingEyebrow) {
+            <span>{{ headingEyebrow }}</span>
           }
-          {{ actionLabel }}
-        </button>
+          <strong>{{ headingTitle }}</strong>
+        </div>
+        @if (headingTooltip) {
+          <app-tooltip
+            class="bulk-dialog-heading__tooltip"
+            [text]="headingTooltip"
+          ></app-tooltip>
+        }
       </div>
+    </ng-template>
+
+    <div class="bulk-dialog-body">
+      @if (introTitle) {
+        <section class="bulk-dialog-intro">
+          <span class="bulk-dialog-intro__icon"
+            ><i [class]="introIcon" aria-hidden="true"></i
+          ></span>
+          <div>
+            <h3>{{ introTitle }}</h3>
+            <p>{{ introDescription }}</p>
+          </div>
+          <span class="bulk-dialog-intro__state"
+            >{{ selectedCount }} selected</span
+          >
+        </section>
+      }
+
+      <ng-content></ng-content>
+
+      @if (confirmLabel) {
+        <label class="bulk-dialog-confirm" [class.bulk-dialog-confirm--danger]="tone === 'danger'">
+          <input
+            type="checkbox"
+            [checked]="confirmed"
+            (change)="confirmed = $any($event.target).checked"
+          />
+          <span>{{ confirmLabel }}</span>
+        </label>
+      }
     </div>
-  </ng-template>
-</app-dialog>
+
+    <ng-template #dialogFooter>
+      <div class="bulk-dialog-footer">
+        @if (footerNote) {
+          <span>{{ footerNote }}</span>
+        }
+        <div class="bulk-dialog-footer__actions">
+          <button
+            type="button"
+            [disabled]="cancelDisabled"
+            class="dialog-button dialog-button--quiet"
+            (click)="cancelRequested.emit()"
+            hlmBtn
+            variant="ghost"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            [class]="
+              'dialog-button dialog-button--' +
+              (tone === 'danger' ? 'danger' : 'primary')
+            "
+            (click)="actionRequested.emit()"
+            hlmBtn
+            [disabled]="actionBlocked"
+            variant="default"
+          >
+            @if (actionLoading) {
+              <i class="icon icon-loader-circle icon-spin" aria-hidden="true"></i>
+            } @else {
+              <i
+                [class]="actionIcon"
+                [style.order]="actionIconPos === 'right' ? 1 : 0"
+                aria-hidden="true"
+              ></i>
+            }
+            {{ actionLabel }}
+          </button>
+        </div>
+      </div>
+    </ng-template>
+  </app-dialog>
+}
