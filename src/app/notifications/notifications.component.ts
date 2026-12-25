@@ -1,18 +1,14 @@
 import {DialogComponent} from '../shared/ui/dialog.component';
 import {PageLoadErrorComponent} from '../shared/page-load-error/page-load-error.component';
 import { CommonModule, DatePipe } from '@angular/common';
-import { Component, DestroyRef, ElementRef, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
 import {ActivatedRoute, Router} from '@angular/router';
 
-import { gsap } from 'gsap';
-import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { marked } from 'marked';
 import { BuildInfo, ReleaseNote, UpdateNotificationService } from '../services/update-notification.service';
 import { LoadingComponent } from '../ui-elements/loading/loading.component';
 import {NotificationReadService} from '../services/notification-read.service';
-
-gsap.registerPlugin(ScrollTrigger);
 
 const RELEASE_SECTION_HEADINGS = new Set([
   "what's changed",
@@ -108,7 +104,7 @@ function normalizeTag(tag: string | null | undefined): string {
   templateUrl: './notifications.component.html',
   styleUrl: './notifications.component.scss'
 })
-export class NotificationsComponent implements OnInit, OnDestroy {
+export class NotificationsComponent implements OnInit {
   status = signal<{ loading: boolean; error?: string | null }>({ loading: true, error: null });
   allReleases = signal<ReleaseNote[]>([]);
   readonly newReleases = computed(() => this.allReleases().filter(release => this.notificationReads.isUnread(`release-${release.id}`)));
@@ -161,14 +157,11 @@ export class NotificationsComponent implements OnInit, OnDestroy {
       gfm: true
     }) as string;
   });
-  private archiveScrollContext?: gsap.Context;
-  private archivePinFrame?: number;
   private requestedReleaseId: number | null = null;
   private readonly destroyRef = inject(DestroyRef);
 
   constructor(
     private updates: UpdateNotificationService,
-    private elementRef: ElementRef<HTMLElement>,
     private readonly route: ActivatedRoute,
     private readonly router: Router,
     readonly notificationReads: NotificationReadService,
@@ -181,13 +174,6 @@ export class NotificationsComponent implements OnInit, OnDestroy {
       else this.onReleaseDialogVisibleChange(false);
     });
     this.loadReleases();
-  }
-
-  ngOnDestroy(): void {
-    if (this.archivePinFrame !== undefined) {
-      cancelAnimationFrame(this.archivePinFrame);
-    }
-    this.archiveScrollContext?.revert();
   }
 
   markAllRead(): void {
@@ -244,7 +230,6 @@ export class NotificationsComponent implements OnInit, OnDestroy {
         this.backendBuild.set(feed.backendBuild);
         this.status.set({ loading: false, error: null });
         this.openRequestedRelease();
-        this.scheduleArchivePin();
       },
       error: (err: Error) => {
         this.status.set({
@@ -253,53 +238,5 @@ export class NotificationsComponent implements OnInit, OnDestroy {
         });
       }
     });
-  }
-
-  private scheduleArchivePin(): void {
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      return;
-    }
-
-    if (this.archivePinFrame !== undefined) {
-      cancelAnimationFrame(this.archivePinFrame);
-    }
-    this.archivePinFrame = requestAnimationFrame(() => {
-      this.archivePinFrame = undefined;
-      this.pinArchiveIntro();
-    });
-  }
-
-  private pinArchiveIntro(): void {
-    this.archiveScrollContext?.revert();
-
-    const host = this.elementRef.nativeElement;
-    const scrollContainer = host.closest('main') as HTMLElement | null;
-    const scroller = scrollContainer ?? undefined;
-
-    this.archiveScrollContext = gsap.context(() => {
-      const archiveLayout = host.querySelector<HTMLElement>('.archive-layout');
-      const archiveIntro = host.querySelector<HTMLElement>('.archive-intro');
-      const archiveList = host.querySelector<HTMLElement>('.archive-list');
-
-      if (
-        archiveLayout &&
-        archiveIntro &&
-        archiveList &&
-        window.matchMedia('(min-width: 901px)').matches &&
-        archiveList.scrollHeight > archiveIntro.offsetHeight + 180
-      ) {
-        ScrollTrigger.create({
-          trigger: archiveLayout,
-          endTrigger: archiveList,
-          scroller,
-          start: 'top top+=24',
-          end: 'bottom bottom-=24',
-          pin: archiveIntro,
-          pinSpacing: false
-        });
-      }
-    }, host);
-
-    ScrollTrigger.refresh();
   }
 }

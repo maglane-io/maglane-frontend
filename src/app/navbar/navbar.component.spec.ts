@@ -4,8 +4,6 @@ import { NavbarComponent } from './navbar.component';
 import {provideRouter, Router} from '@angular/router';
 import {UserService} from '../services/authorization/user.service';
 import {OverlayContainer} from '@angular/cdk/overlay';
-import {BreakpointObserver} from '@angular/cdk/layout';
-import {BehaviorSubject} from 'rxjs';
 import {By} from '@angular/platform-browser';
 import {HlmDropdownMenuTrigger} from '@spartan-ng/helm/dropdown-menu';
 
@@ -13,19 +11,33 @@ describe('NavbarComponent', () => {
   let component: NavbarComponent;
   let fixture: ComponentFixture<NavbarComponent>;
   let overlay: OverlayContainer;
-  let mobile: BehaviorSubject<{matches: boolean}>;
+  let mobileListeners: Array<(event: MediaQueryListEvent) => void>;
+  let setMobile: (matches: boolean) => void;
   let logout: jasmine.Spy;
 
   beforeEach(async () => {
-    mobile = new BehaviorSubject<{matches: boolean}>({matches: false});
+    mobileListeners = [];
+    let isMobileMatches = false;
+    setMobile = (matches: boolean) => {
+      isMobileMatches = matches;
+      mobileListeners.forEach(listener => listener({matches} as MediaQueryListEvent));
+    };
     logout = jasmine.createSpy('logoutAndRedirect');
-    spyOn(window, 'matchMedia').and.returnValue({matches: true} as MediaQueryList);
+    spyOn(window, 'matchMedia').and.callFake((query: string) => ({
+      matches: query === '(max-width: 768px)' ? isMobileMatches : true,
+      media: query,
+      addEventListener: (_type: string, listener: (event: MediaQueryListEvent) => void) => {
+        if (query === '(max-width: 768px)') mobileListeners.push(listener);
+      },
+      removeEventListener: (_type: string, listener: (event: MediaQueryListEvent) => void) => {
+        mobileListeners = mobileListeners.filter(item => item !== listener);
+      },
+    }) as unknown as MediaQueryList);
     await TestBed.configureTestingModule({
       imports: [NavbarComponent],
       providers: [
         provideRouter([]),
         { provide: UserService, useValue: {logoutAndRedirect: logout, email: () => 'member@example.test'} },
-        { provide: BreakpointObserver, useValue: {observe: () => mobile} },
       ]
     })
     .compileComponents();
@@ -75,7 +87,7 @@ describe('NavbarComponent', () => {
   });
 
   it('positions the menu above the trigger on narrow screens', () => {
-    mobile.next({matches: true});
+    setMobile(true);
     fixture.detectChanges();
     const trigger = fixture.debugElement.query(By.directive(HlmDropdownMenuTrigger)).injector.get(HlmDropdownMenuTrigger);
     expect(trigger.side()).toBe('top');

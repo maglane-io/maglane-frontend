@@ -10,8 +10,11 @@ import {PaginationComponent} from '../../shared/ui/pagination.component';
 import {PageScrollTarget, readPageSize, writePageSize, scrollTableToPageTarget} from '../../shared/table-pagination';
 import {SourceScrapeStatusComponent} from '../source-scrape-status/source-scrape-status.component';
 import {
+  afterNextRender,
   Component,
   ElementRef,
+  inject,
+  Injector,
   OnDestroy,
   OnInit,
   signal,
@@ -19,6 +22,7 @@ import {
 } from '@angular/core';
 import {CommonModule} from '@angular/common';
 import {FormBuilder, FormGroup, FormsModule} from '@angular/forms';
+import {CdkMenuTrigger} from '@angular/cdk/menu';
 import {SelectionModel} from '@angular/cdk/collections';
 import {Router} from '@angular/router';
 import {HttpService} from '../../services/http.service';
@@ -46,6 +50,7 @@ import {asapScheduler, Subscription} from 'rxjs';
 import {HealthBarCellComponent} from '../../shared/health-bar-cell/health-bar-cell.component';
 import {ColumnPickerPanelComponent} from '../../shared/column-picker-panel/column-picker-panel.component';
 import {WorkspaceService} from '../../services/workspace.service';
+import {InteractivePanelKey, RoutePrefetchService} from '../../services/route-prefetch.service';
 import {InventoryPageShellComponent} from '../../shared/inventory-page-shell/inventory-page-shell.component';
 
 interface ScrapeSourceView extends ScrapeSourceInfo {
@@ -94,6 +99,8 @@ export class ScrapeSourceListComponent implements OnInit, OnDestroy {
   private readonly pageSizeStorageKey = 'maglane-scrape-source-list-page-size';
 
   @ViewChild('scrapeSourceTableRoot', { read: ElementRef }) private scrapeSourceTableRoot?: ElementRef<HTMLElement>;
+  @ViewChild('activeSourceActionsTrigger', { read: CdkMenuTrigger }) private activeSourceActionsTrigger?: CdkMenuTrigger;
+  readonly activeActionsSourceId = signal<number | null>(null);
 
   scrapeSources = signal<ScrapeSourceView[]>([]);
   selection = new SelectionModel<ScrapeSourceView>(true, []);
@@ -109,6 +116,9 @@ export class ScrapeSourceListComponent implements OnInit, OnDestroy {
   scrapingSources: Record<number, boolean> = {};
   respectRobotsEnabled = false;
   filterPanelOpen = false;
+  private readonly routePrefetch = inject(RoutePrefetchService);
+  private readonly injector = inject(Injector);
+  private notifiedPrefetch = false;
   columnPanelOpen = false;
   sortField: string | null = null;
   sortOrder: number | null = null;
@@ -234,6 +244,12 @@ export class ScrapeSourceListComponent implements OnInit, OnDestroy {
         this.syncSelectionWithData();
         this.hasLoaded.set(true);
         this.applyPendingPageScroll();
+        if (!this.notifiedPrefetch) {
+          this.notifiedPrefetch = true;
+          afterNextRender(() => {
+            this.routePrefetch.notifyPageLoaded('scraper');
+          }, {injector: this.injector});
+        }
       },
       error: err => {
         const message = err?.error?.message ?? err?.message ?? 'Unknown error';
@@ -369,6 +385,17 @@ export class ScrapeSourceListComponent implements OnInit, OnDestroy {
 
   closeColumnPanel(): void {
     this.columnPanelOpen = false;
+  }
+
+  prefetchPanel(panel: InteractivePanelKey): void {
+    this.routePrefetch.prefetchPanel(panel);
+  }
+
+  openSourceActionsMenu(source: ScrapeSourceInfo): void {
+    this.activeActionsSourceId.set(source.id);
+    afterNextRender(() => {
+      this.activeSourceActionsTrigger?.open();
+    }, {injector: this.injector});
   }
 
   onFilterPopoverStateChanged(state: string): void {

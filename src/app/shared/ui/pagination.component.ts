@@ -3,7 +3,6 @@ import { FormsModule } from '@angular/forms';
 import { DecimalPipe } from '@angular/common';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmNativeSelectImports } from '@spartan-ng/helm/native-select';
-import { HlmTooltip } from '@spartan-ng/helm/tooltip';
 import { PageScrollTarget, readPageScrollTarget, writePageScrollTarget } from '../table-pagination';
 
 export interface TablePageEvent {
@@ -14,7 +13,7 @@ export interface TablePageEvent {
 }
 @Component({
   selector: 'app-pagination',
-  imports: [HlmButton, HlmNativeSelectImports, HlmTooltip, FormsModule, DecimalPipe],
+  imports: [HlmButton, HlmNativeSelectImports, FormsModule, DecimalPipe],
   styleUrl: './pagination.component.scss',
   template: `
     <nav class="table-pagination" [attr.aria-label]="ariaLabel">
@@ -114,7 +113,7 @@ export interface TablePageEvent {
           class="page-jump__scroll-toggle"
           [attr.aria-label]="pageScrollTargetLabel"
           [attr.aria-pressed]="pageScrollTarget === 'top'"
-          [hlmTooltip]="pageScrollTargetLabel"
+          [title]="pageScrollTargetLabel"
           (click)="togglePageScrollTarget()"
         >
           <i class="icon" [class.icon-arrow-up]="pageScrollTarget === 'top'"

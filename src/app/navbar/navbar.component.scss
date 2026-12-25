@@ -343,6 +343,43 @@
   outline-offset: 0.16rem;
 }
 
+@keyframes navbar-mark-in {
+  from { opacity: 0; transform: scale(0.82); }
+}
+
+@keyframes navbar-copy-in {
+  from { opacity: 0; transform: translateX(-8px); }
+}
+
+@keyframes navbar-section-in {
+  from { opacity: 0; transform: translateY(10px); }
+}
+
+@keyframes navbar-account-in {
+  from { opacity: 0; transform: translateY(8px); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .navbar-brand__mark {
+    animation: navbar-mark-in 0.55s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  }
+
+  .navbar-brand__copy {
+    animation: navbar-copy-in 0.5s 0.08s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  }
+
+  .nav-section {
+    animation: navbar-section-in 0.42s 0.12s cubic-bezier(0.25, 0.46, 0.45, 0.94) backwards;
+  }
+
+  .nav-section:nth-child(2) { animation-delay: 0.175s; }
+  .nav-section:nth-child(3) { animation-delay: 0.23s; }
+
+  .account-section {
+    animation: navbar-account-in 0.45s 0.3s cubic-bezier(0.25, 0.46, 0.45, 0.94) backwards;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .navbar-item,
   .navbar-item::after,

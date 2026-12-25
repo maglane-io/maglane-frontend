@@ -1,6 +1,6 @@
 import {BrnPopover} from '@spartan-ng/brain/popover';
 import {HlmPopoverImports} from '@spartan-ng/helm/popover';
-import {AfterViewInit, Component, ElementRef, EventEmitter, Input, OnChanges, OnDestroy, Output, ViewChild, signal} from '@angular/core';
+import {AfterViewInit, ChangeDetectionStrategy, Component, ElementRef, EventEmitter, Input, OnChanges, OnDestroy, Output, ViewChild, signal} from '@angular/core';
 
 import {ProxyTag} from '../../models/ProxyTag';
 
@@ -10,6 +10,7 @@ import {ProxyTag} from '../../models/ProxyTag';
   imports: [HlmPopoverImports],
   templateUrl: './proxy-tag-selector.component.html',
   styleUrl: './proxy-tag-selector.component.scss',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   host: {'[class.fit-to-width]': 'fitToWidth'},
 })
 export class ProxyTagSelectorComponent implements AfterViewInit, OnChanges, OnDestroy {
@@ -29,22 +30,28 @@ export class ProxyTagSelectorComponent implements AfterViewInit, OnChanges, OnDe
 
   readonly inputPrefix = `proxy-tag-selector-${ProxyTagSelectorComponent.nextId++}`;
   draftTagIds: number[] = [];
+  readonly popoverMounted = signal(false);
+  readonly popoverOpen = signal(false);
   private readonly fittedTagCount = signal(0);
   private viewInitialized = false;
   private resizeObserver?: ResizeObserver;
   private observedMeasurements?: HTMLElement;
   private fitFrame?: number;
+  private cachedDisplayTags: ProxyTag[] = [];
+  private cachedCandidateTags: ProxyTag[] = [];
 
-  @ViewChild('tagTrigger', {static: true}) private trigger!: ElementRef<HTMLButtonElement>;
+  @ViewChild('tagTrigger') private trigger?: ElementRef<HTMLButtonElement>;
   @ViewChild('tagChips') private chips?: ElementRef<HTMLElement>;
   @ViewChild('tagMeasurements') private measurements?: ElementRef<HTMLElement>;
 
   ngAfterViewInit(): void {
     this.viewInitialized = true;
+    this.rebuildDisplayTags();
     this.observeSize();
   }
 
   ngOnChanges(): void {
+    this.rebuildDisplayTags();
     if (this.viewInitialized) {
       this.observeSize();
     }
@@ -62,22 +69,41 @@ export class ProxyTagSelectorComponent implements AfterViewInit, OnChanges, OnDe
     if (this.disabled || this.saving) {
       return;
     }
-    this.draftTagIds = this.displayTags().map(tag => tag.id);
+    this.draftTagIds = this.cachedDisplayTags.map(tag => tag.id);
+    if (!this.popoverMounted()) {
+      this.popoverMounted.set(true);
+      this.popoverOpen.set(true);
+    }
+  }
 
+  onPopoverStateChanged(state: 'open' | 'closed'): void {
+    this.popoverOpen.set(state === 'open');
   }
 
   displayTags(): ProxyTag[] {
-    if (this.availableTags.length === 0) {
-      return [...(this.selectedTags ?? [])];
-    }
-    const catalog = new Map(this.availableTags.map(tag => [tag.id, tag] as const));
-    return (this.selectedTags ?? [])
-      .map(tag => catalog.get(tag.id) ?? tag)
-      .filter(tag => catalog.has(tag.id));
+    return this.cachedDisplayTags;
   }
 
   candidateTags(): ProxyTag[] {
-    return this.displayTags().slice(0, Math.max(1, this.maxVisibleTags));
+    return this.cachedCandidateTags;
+  }
+
+  private rebuildDisplayTags(): void {
+    const selected = this.selectedTags ?? [];
+    if (selected.length === 0) {
+      this.cachedDisplayTags = [];
+      this.cachedCandidateTags = [];
+      return;
+    }
+    if (this.availableTags.length === 0) {
+      this.cachedDisplayTags = [...selected];
+    } else {
+      const catalog = new Map(this.availableTags.map(tag => [tag.id, tag] as const));
+      this.cachedDisplayTags = selected
+        .map(tag => catalog.get(tag.id) ?? tag)
+        .filter(tag => catalog.has(tag.id));
+    }
+    this.cachedCandidateTags = this.cachedDisplayTags.slice(0, Math.max(1, this.maxVisibleTags));
   }
 
   visibleTags(): ProxyTag[] {
@@ -96,7 +122,7 @@ export class ProxyTagSelectorComponent implements AfterViewInit, OnChanges, OnDe
   }
 
   private observeSize(): void {
-    if (!this.fitToWidth) {
+    if (!this.fitToWidth || this.displayTags().length === 0) {
       this.resizeObserver?.disconnect();
       this.resizeObserver = undefined;
       this.observedMeasurements = undefined;
@@ -104,9 +130,12 @@ export class ProxyTagSelectorComponent implements AfterViewInit, OnChanges, OnDe
         cancelAnimationFrame(this.fitFrame);
         this.fitFrame = undefined;
       }
+      if (this.fittedTagCount() !== 0) {
+        this.fittedTagCount.set(0);
+      }
       return;
     }
-    if (!this.resizeObserver) {
+    if (!this.resizeObserver && this.trigger) {
       this.resizeObserver = new ResizeObserver(() => this.scheduleFit());
       this.resizeObserver.observe(this.trigger.nativeElement);
     }

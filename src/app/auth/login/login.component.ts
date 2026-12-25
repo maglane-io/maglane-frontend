@@ -4,6 +4,7 @@ import {HlmCheckbox} from '@spartan-ng/helm/checkbox';
 import {getHttpErrorMessage} from '../../shared/http-error';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, ElementRef, OnDestroy, inject, model, signal } from '@angular/core';
+import { Subscription } from 'rxjs';
 import { FormBuilder, FormGroup, Validators, ReactiveFormsModule, FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
@@ -42,7 +43,7 @@ export class LoginComponent implements OnDestroy {
   readonly submitError = signal<string | null>(null);
   private readonly host = inject(ElementRef<HTMLElement>);
   private autoLoginTimeoutId?: ReturnType<typeof setTimeout>;
-  private autoLoginIntervalId?: ReturnType<typeof setInterval>;
+  private autoLoginSub?: Subscription;
 
   constructor(
     private fb: FormBuilder,
@@ -142,24 +143,14 @@ export class LoginComponent implements OnDestroy {
 
   private startAutoLoginWatcher(): void {
     const timeoutMs = 10000;
-    const intervalMs = 50;
-    const start = Date.now();
-
-    this.autoLoginIntervalId = setInterval(() => {
-      const state = UserService.authState();
+    this.autoLoginSub = UserService.authState$.subscribe(state => {
       if (state !== 'checking') {
         if (state === 'unauthenticated') {
           this.autoLoginChecking.set(false);
         }
         this.clearAutoLoginTimers();
-        return;
       }
-
-      if (Date.now() - start >= timeoutMs) {
-        this.autoLoginChecking.set(false);
-        this.clearAutoLoginTimers();
-      }
-    }, intervalMs);
+    });
 
     this.autoLoginTimeoutId = setTimeout(() => {
       this.autoLoginChecking.set(false);
@@ -168,9 +159,9 @@ export class LoginComponent implements OnDestroy {
   }
 
   private clearAutoLoginTimers(): void {
-    if (this.autoLoginIntervalId) {
-      clearInterval(this.autoLoginIntervalId);
-      this.autoLoginIntervalId = undefined;
+    if (this.autoLoginSub) {
+      this.autoLoginSub.unsubscribe();
+      this.autoLoginSub = undefined;
     }
     if (this.autoLoginTimeoutId) {
       clearTimeout(this.autoLoginTimeoutId);

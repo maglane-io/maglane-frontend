@@ -16,6 +16,7 @@
   (actionRequested)="submitScrapeSources()"
   (hidden)="onDialogHide()"
 >
+  @if (dialogVisible()) {
   <app-import-dialog-content
     inputTitle="Source URLs"
     inputHint="One URL per line, each pointing to a page or file that lists proxies. Text and CSV files work too."
@@ -66,6 +67,7 @@
       />
     </div>
   </app-import-dialog-content>
+  }
 </app-bulk-action-dialog>
 
 @if (showPopup()) {

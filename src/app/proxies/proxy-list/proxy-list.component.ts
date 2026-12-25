@@ -1,9 +1,13 @@
+import {HlmButton} from '@spartan-ng/helm/button';
 import {HlmPopoverImports} from '@spartan-ng/helm/popover';
 import {TablePageEvent} from '../../shared/ui/pagination.component';
 import {readPageSize, writePageSize} from '../../shared/table-pagination';
 import {loadProxyFilterOptions} from '../../shared/proxy-filter-options';
 import {
+  afterNextRender,
   Component,
+  inject,
+  Injector,
   OnDestroy,
   OnInit,
   computed,
@@ -59,6 +63,7 @@ import {
 import {ProxyTagService} from '../../services/proxy-tag.service';
 import {ProxyTagManagerComponent} from '../../shared/proxy-tag-manager/proxy-tag-manager.component';
 import {WorkspaceService} from '../../services/workspace.service';
+import {InteractivePanelKey, RoutePrefetchService} from '../../services/route-prefetch.service';
 import {ManagedProxyState} from '../../models/Workspace';
 import {InventoryPageShellComponent} from '../../shared/inventory-page-shell/inventory-page-shell.component';
 
@@ -66,6 +71,7 @@ import {InventoryPageShellComponent} from '../../shared/inventory-page-shell/inv
   selector: 'app-proxy-list',
   standalone: true,
   imports: [
+    HlmButton,
     HlmPopoverImports,
     ReactiveFormsModule,
     FormsModule,
@@ -105,6 +111,13 @@ export class ProxyListComponent implements OnInit, OnDestroy {
   displayedColumns = signal<ProxyTableColumnId[]>([...DEFAULT_PROXY_TABLE_COLUMNS]);
   columnPickerColumns = signal(PROXY_TABLE_COLUMN_DEFINITIONS);
   columnPanelOpen = signal(false);
+  tagManagerOpenSeq = signal(0);
+  exportOpenSeq = signal(0);
+  deleteOpenSeq = signal(0);
+  deferredActionsReady = signal(false);
+  protected readonly routePrefetch = inject(RoutePrefetchService);
+  private readonly injector = inject(Injector);
+  private notifiedPrefetch = false;
   isSavingColumnPreferences = signal(false);
   checkingProxyIds = signal<Record<number, boolean>>({});
   savingTagProxyIds = signal<Record<number, boolean>>({});
@@ -262,6 +275,13 @@ export class ProxyListComponent implements OnInit, OnDestroy {
           this.pruneSelection();
           this.hasLoaded.set(true);
           this.restoreScrollPosition();
+          if (!this.notifiedPrefetch) {
+            this.notifiedPrefetch = true;
+            afterNextRender(() => {
+              this.deferredActionsReady.set(true);
+              this.routePrefetch.notifyPageLoaded('proxies');
+            }, {injector: this.injector});
+          }
         },
         error: err => {
           if (this.isNavigatingAway) {
@@ -409,6 +429,7 @@ export class ProxyListComponent implements OnInit, OnDestroy {
   toggleFilterPanel(): void {
     const nextState = !this.filterPanelOpen();
     if (nextState) {
+      this.routePrefetch.prefetchPanel('proxyFilter');
       this.syncFilterFormWithApplied();
       this.ensureFilterOptionsLoaded();
       this.columnPanelOpen.set(false);
@@ -421,12 +442,32 @@ export class ProxyListComponent implements OnInit, OnDestroy {
       this.columnPanelOpen.set(false);
       return;
     }
+    this.routePrefetch.prefetchPanel('columnPicker');
     this.filterPanelOpen.set(false);
     this.columnPanelOpen.set(true);
   }
 
   closeColumnPanel(): void {
     this.columnPanelOpen.set(false);
+  }
+
+  openTagManager(): void {
+    this.routePrefetch.prefetchPanel('tagManager');
+    this.tagManagerOpenSeq.update(n => n + 1);
+  }
+
+  openExportDialog(): void {
+    this.routePrefetch.prefetchPanel('exportProxies');
+    this.exportOpenSeq.update(n => n + 1);
+  }
+
+  openDeleteDialog(): void {
+    this.routePrefetch.prefetchPanel('deleteProxies');
+    this.deleteOpenSeq.update(n => n + 1);
+  }
+
+  prefetchPanel(panel: InteractivePanelKey): void {
+    this.routePrefetch.prefetchPanel(panel);
   }
 
   saveColumnPreferences(nextColumns: string[]): void {

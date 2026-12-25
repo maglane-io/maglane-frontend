@@ -22,6 +22,7 @@
   (actionRequested)="submitDelete()"
   (hidden)="onDialogHide()"
 >
+  @if (dialogVisible) {
   <section class="form-step" aria-labelledby="delete-source-scope-title">
     <header class="form-step__heading">
       <h3 id="delete-source-scope-title">Sources to delete</h3>
@@ -61,4 +62,5 @@
       </p>
     }
   </section>
+  }
 </app-bulk-action-dialog>

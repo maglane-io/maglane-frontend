@@ -7,7 +7,7 @@
 .notifications-page {
   width: 100%;
   padding: 0.35rem 0 3rem;
-  overflow-x: hidden;
+  overflow-x: clip;
   container: notifications-page / inline-size;
 }
 
@@ -616,6 +616,11 @@ dl {
 .archive-intro {
   align-self: start;
   padding: 0.15rem 0;
+
+  @media (min-width: 901px) {
+    position: sticky;
+    top: 1.5rem;
+  }
 
   h2 {
     margin-top: 1.15rem;

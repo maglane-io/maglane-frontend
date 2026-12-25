@@ -1,5 +1,5 @@
 import {DatePipe} from '@angular/common';
-import {AfterViewInit, Component, computed, DestroyRef, effect, ElementRef, inject, signal, OnDestroy, OnInit, untracked} from '@angular/core';
+import {Component, computed, DestroyRef, effect, inject, signal, OnDestroy, OnInit, untracked} from '@angular/core';
 import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
 import {NavigationEnd, NavigationStart, Router, RouterLink} from '@angular/router';
 import {Title} from '@angular/platform-browser';
@@ -18,12 +18,13 @@ import {AlertIncident} from '../../models/Alert';
 import {buildNotificationFeed, formatNotificationAge} from './notification-feed';
 import {NotificationReadService} from '../../services/notification-read.service';
 import {UnsavedChangesService} from '../../settings/unsaved-changes/unsaved-changes.service';
-import {gsap} from 'gsap';
 
 export {buildTopbarBreadcrumbs} from './breadcrumbs';
 export type {TopbarBreadcrumb} from './breadcrumbs';
 
 const pathOf = (url: string) => url.split(/[?#]/, 1)[0];
+const sameStringList = (a: readonly string[], b: readonly string[]) =>
+  a.length === b.length && a.every((value, index) => value === b[index]);
 
 @Component({
   selector: 'app-topbar',
@@ -36,7 +37,7 @@ const pathOf = (url: string) => url.split(/[?#]/, 1)[0];
   templateUrl: './topbar.component.html',
   styleUrls: ['./topbar.component.scss']
 })
-export class TopbarComponent implements OnInit, AfterViewInit, OnDestroy {
+export class TopbarComponent implements OnInit, OnDestroy {
   private readonly currentUrl = signal('/');
   private readonly breadcrumbService = inject(BreadcrumbService);
   private readonly title = inject(Title);
@@ -54,6 +55,10 @@ export class TopbarComponent implements OnInit, AfterViewInit, OnDestroy {
   readonly recentNotifications = computed(() => buildNotificationFeed(
     this.invitations.invitations(), this.alertIncidents(), this.releases(),
   ));
+  private readonly notificationIds = computed(
+    () => this.recentNotifications().map(item => item.id),
+    {equal: sameStringList},
+  );
   readonly unreadCount = computed(() => this.recentNotifications()
     .filter(item => this.notificationReads.isUnread(item.id)).length);
   readonly notificationsLoading = computed(() =>
@@ -67,14 +72,12 @@ export class TopbarComponent implements OnInit, AfterViewInit, OnDestroy {
   private readonly destroyRef = inject(DestroyRef);
   private sub?: Subscription;
   private alertsRequest?: Subscription;
-  private motionContext?: gsap.Context;
 
   constructor(public layout: LayoutService,
               private router: Router,
               readonly workspaces: WorkspaceService,
               readonly invitations: WorkspaceInvitationService,
               private notification: NotificationService,
-              private elementRef: ElementRef,
               private readonly alerts: AlertsService,
               private readonly updates: UpdateNotificationService,
               readonly notificationReads: NotificationReadService) {
@@ -89,8 +92,10 @@ export class TopbarComponent implements OnInit, AfterViewInit, OnDestroy {
       });
     });
     effect(() => {
-      const ids = this.recentNotifications().map(item => item.id);
-      untracked(() => this.notificationReads.load(ids));
+      const ids = this.notificationIds();
+      if (ids.length > 0) {
+        untracked(() => this.notificationReads.load(ids));
+      }
     });
     effect(() => this.title.setTitle(buildDocumentTitle(this.breadcrumbs())));
   }
@@ -115,24 +120,8 @@ export class TopbarComponent implements OnInit, AfterViewInit, OnDestroy {
     this.refreshNotifications(false);
   }
 
-  ngAfterViewInit(): void {
-    if (typeof window !== 'undefined' && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
-      this.motionContext = gsap.context(() => {
-        gsap.from('.topbar__navigation', {opacity: 0, y: -7, duration: 0.42, ease: 'power2.out'});
-        gsap.from('.topbar-actions > *', {
-          opacity: 0,
-          duration: 0.4,
-          delay: 0.08,
-          stagger: 0.06,
-          ease: 'power2.out',
-        });
-      }, this.elementRef.nativeElement);
-    }
-  }
-
   ngOnDestroy() {
     this.sub?.unsubscribe?.();
-    this.motionContext?.revert();
   }
 
   onNotificationsStateChange(state: 'open' | 'closed'): void {

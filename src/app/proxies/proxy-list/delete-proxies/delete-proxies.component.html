@@ -48,19 +48,21 @@
     </header>
 
     @if (deleteForm.get("filter")?.value) {
-      <app-proxy-filter-panel
-        class="delete-filter-panel"
-        [form]="deleteForm"
-        [countryOptions]="countryOptions"
-        [typeOptions]="typeOptions"
-        [anonymityOptions]="anonymityOptions"
-        [proxyStatusOptions]="proxyStatusOptions"
-        [proxyReputationOptions]="proxyReputationOptions"
-        [tagOptions]="tagOptions"
-        [floating]="false"
-        [showHeader]="false"
-        (clear)="clearDeleteFilters()"
-      ></app-proxy-filter-panel>
+      @defer (when deleteForm.get("filter")?.value; prefetch on idle) {
+        <app-proxy-filter-panel
+          class="delete-filter-panel"
+          [form]="deleteForm"
+          [countryOptions]="countryOptions"
+          [typeOptions]="typeOptions"
+          [anonymityOptions]="anonymityOptions"
+          [proxyStatusOptions]="proxyStatusOptions"
+          [proxyReputationOptions]="proxyReputationOptions"
+          [tagOptions]="tagOptions"
+          [floating]="false"
+          [showHeader]="false"
+          (clear)="clearDeleteFilters()"
+        ></app-proxy-filter-panel>
+      }
     } @else {
       <p class="field-hint">
         No filters. Everything in the chosen scope is deleted.

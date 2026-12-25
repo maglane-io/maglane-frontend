@@ -2,10 +2,14 @@ import { CdkMenuTrigger } from '@angular/cdk/menu';
 import { computed, Directive, effect, forwardRef, inject, input } from '@angular/core';
 import { createMenuPosition, MENU_SIDE, type MenuAlign, type MenuSide } from '@spartan-ng/brain/core';
 import { injectHlmDropdownMenuConfig } from './hlm-dropdown-menu-token';
+import { APP_OVERLAY_PROVIDERS } from '../../../../shared/ui/no-popover-overlay';
 
 @Directive({
 	selector: '[hlmDropdownMenuTrigger]',
-	providers: [{ provide: MENU_SIDE, useExisting: forwardRef(() => HlmDropdownMenuTrigger) }],
+	providers: [
+		{ provide: MENU_SIDE, useExisting: forwardRef(() => HlmDropdownMenuTrigger) },
+		APP_OVERLAY_PROVIDERS,
+	],
 	hostDirectives: [
 		{
 			directive: CdkMenuTrigger,

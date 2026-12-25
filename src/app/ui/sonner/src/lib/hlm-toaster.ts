@@ -1,10 +1,21 @@
 import type { BooleanInput, NumberInput } from '@angular/cdk/coercion';
-import { ChangeDetectionStrategy, Component, booleanAttribute, computed, input, numberAttribute } from '@angular/core';
+import {
+	afterNextRender,
+	ChangeDetectionStrategy,
+	Component,
+	DestroyRef,
+	booleanAttribute,
+	computed,
+	inject,
+	input,
+	numberAttribute,
+} from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideCircleCheck, lucideInfo, lucideLoader2, lucideOctagonX, lucideTriangleAlert } from '@ng-icons/lucide';
-import { BrnSonnerImports, type ToasterProps } from '@spartan-ng/brain/sonner';
+import { BrnSonnerImports, toast, type ToasterProps } from '@spartan-ng/brain/sonner';
 import { hlm } from '@spartan-ng/helm/utils';
 import type { ClassValue } from 'clsx';
+import { NotificationService } from '../../../../services/notification-service.service';
 
 @Component({
 	selector: 'hlm-toaster',
@@ -92,4 +103,13 @@ export class HlmToaster {
 	);
 
 	protected readonly _computedClass = computed(() => hlm('toaster group', this.userClass()));
+
+	constructor() {
+		const notifications = inject(NotificationService, { optional: true });
+		if (notifications) {
+			const detach = notifications.attachToaster(toast);
+			inject(DestroyRef).onDestroy(detach);
+			afterNextRender(() => notifications.flushPending());
+		}
+	}
 }

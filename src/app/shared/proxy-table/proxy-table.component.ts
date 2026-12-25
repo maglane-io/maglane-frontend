@@ -1,7 +1,7 @@
 import {TablePageEvent} from '../ui/pagination.component';
+import {CdkMenuTrigger} from '@angular/cdk/menu';
 import {HlmCheckbox} from '@spartan-ng/helm/checkbox';
 import {HlmSkeleton} from '@spartan-ng/helm/skeleton';
-import {HlmTooltip} from '@spartan-ng/helm/tooltip';
 import {HlmDropdownMenuImports} from '@spartan-ng/helm/dropdown-menu';
 import {HlmTableImports} from '@spartan-ng/helm/table';
 import {PaginationComponent} from '../ui/pagination.component';
@@ -14,18 +14,19 @@ import {
   ElementRef,
   EventEmitter,
   inject,
+  Injector,
   LOCALE_ID,
   Input,
   OnChanges,
   OnDestroy,
   Output,
+  signal,
   SimpleChanges,
   ViewChild
 } from '@angular/core';
 import {DecimalPipe, NgClass} from '@angular/common';
 import {SelectionModel} from '@angular/cdk/collections';
 
-import {FormsModule} from '@angular/forms';
 import {ProxyInfo} from '../../models/ProxyInfo';
 import {ProxyReputation} from '../../models/ProxyReputation';
 import {ClipboardService} from '../../services/clipboard.service';
@@ -45,6 +46,8 @@ import {
 } from './proxy-table-columns';
 
 interface ProxyRowMeta {
+  address: string;
+  hostParts: string[];
   hasReputation: boolean;
   reputationBadgeClass: string;
   reputationLabel: string;
@@ -57,10 +60,9 @@ type ProxyRow = ProxyInfo & { __meta?: ProxyRowMeta };
 @Component({
   selector: 'app-proxy-table',
   standalone: true,
-  imports: [HlmDropdownMenuImports, HlmCheckbox, HlmSkeleton, HlmTooltip, HlmTableImports, PaginationComponent,
+  imports: [HlmDropdownMenuImports, HlmCheckbox, HlmSkeleton, HlmTableImports, PaginationComponent,
     NgClass,
     DecimalPipe,
-    FormsModule,
 
     HealthBarCellComponent,
     ProxyTagSelectorComponent,
@@ -71,10 +73,15 @@ type ProxyRow = ProxyInfo & { __meta?: ProxyRowMeta };
 })
 export class ProxyTableComponent implements OnChanges, OnDestroy {
   @ViewChild('tableRoot', { read: ElementRef }) private tableRoot?: ElementRef<HTMLElement>;
+  @ViewChild('activeActionsTrigger', { read: CdkMenuTrigger }) private activeActionsTrigger?: CdkMenuTrigger;
 
   private _proxies: ProxyRow[] = [];
   private _columns: ProxyTableColumnId[] = [...DEFAULT_PROXY_TABLE_COLUMNS];
+  private _visibleColumns: ProxyTableColumnDefinition[] =
+    DEFAULT_PROXY_TABLE_COLUMNS.map(column => getProxyTableColumnDefinition(column));
   private readonly locale = inject(LOCALE_ID);
+  private readonly injector = inject(Injector);
+  readonly activeActionsProxyId = signal<number | null>(null);
 
   @Input()
   set proxies(value: ProxyInfo[]) {
@@ -87,6 +94,7 @@ export class ProxyTableComponent implements OnChanges, OnDestroy {
   @Input()
   set columns(value: ProxyTableColumnId[]) {
     this._columns = normalizeProxyTableColumns(value);
+    this._visibleColumns = this._columns.map(column => getProxyTableColumnDefinition(column));
   }
   get columns(): ProxyTableColumnId[] {
     return this._columns;
@@ -184,12 +192,20 @@ export class ProxyTableComponent implements OnChanges, OnDestroy {
     }
   }
 
+  openActionsMenu(proxy: ProxyInfo): void {
+    this.activeActionsProxyId.set(proxy.id);
+    this.cdr.markForCheck();
+    afterNextRender(() => {
+      this.activeActionsTrigger?.open();
+    }, { injector: this.injector });
+  }
+
   get columnCount(): number {
     return this.visibleColumns.length + (this.selectionEnabled ? 1 : 0);
   }
 
   get visibleColumns(): ProxyTableColumnDefinition[] {
-    return this.columns.map(column => getProxyTableColumnDefinition(column));
+    return this._visibleColumns;
   }
 
   get scoreFallback(): string {
@@ -318,12 +334,12 @@ export class ProxyTableComponent implements OnChanges, OnDestroy {
   }
 
   formatProxyAddress(proxy: ProxyInfo): string {
-    return formatHostPort(proxy.ip, proxy.port);
+    return (proxy as ProxyRow).__meta?.address ?? formatHostPort(proxy.ip, proxy.port);
   }
 
   /** Host part of the address (IPv6 in brackets), split at readable line-break points. */
   hostParts(proxy: ProxyInfo): string[] {
-    return addressBreakParts(splitHostPort(this.formatProxyAddress(proxy)).host);
+    return (proxy as ProxyRow).__meta?.hostParts ?? addressBreakParts(splitHostPort(this.formatProxyAddress(proxy)).host);
   }
 
   private decorateProxies(): void {
@@ -336,9 +352,13 @@ export class ProxyTableComponent implements OnChanges, OnDestroy {
   }
 
   private buildMeta(proxy: ProxyRow): ProxyRowMeta {
+    const address = formatHostPort(proxy.ip, proxy.port);
+    const hostParts = addressBreakParts(splitHostPort(address).host);
     const reputation = this.getPrimaryReputation(proxy);
     if (!reputation) {
       proxy.__meta = {
+        address,
+        hostParts,
         hasReputation: false,
         reputationBadgeClass: 'reputation-badge reputation-badge--unknown',
         reputationLabel: 'Unknown',
@@ -365,6 +385,8 @@ export class ProxyTableComponent implements OnChanges, OnDestroy {
       : Math.round(reputation.score).toString();
 
     proxy.__meta = {
+      address,
+      hostParts,
       hasReputation: true,
       reputationBadgeClass: badgeClass,
       reputationLabel: label,

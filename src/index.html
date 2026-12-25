@@ -7,6 +7,93 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="icon" type="image/x-icon" href="assets/logo/favicon.ico">
   <link rel="icon" type="image/svg+xml" href="assets/logo/favicon.svg">
+  <script>
+    (function () {
+      try {
+        var theme = localStorage.getItem('maglane.theme');
+        if (theme === 'green' || theme === 'blue' || theme === 'red' || theme === 'purple') {
+          document.documentElement.classList.add('theme-' + theme);
+        }
+        var token = sessionStorage.getItem('maglane-jwt') || localStorage.getItem('maglane-jwt');
+        var path = (location.pathname || '/').replace(/\/+$/, '') || '/';
+        var routeChunks = /*__MAGLANE_ROUTE_PRELOAD__*/null;
+        if (routeChunks) window.__maglaneRouteChunks = routeChunks;
+        if (routeChunks && document.head) {
+          var seen = Object.create(null);
+          var preloadList = function (key) {
+            var files = routeChunks[key];
+            if (!files) return;
+            for (var i = 0; i < files.length; i++) {
+              var href = files[i];
+              if (seen[href]) continue;
+              seen[href] = 1;
+              var link = document.createElement('link');
+              link.rel = 'modulepreload';
+              link.href = href;
+              document.head.appendChild(link);
+            }
+          };
+          if (path === '/forgot-password') preloadList('forgot');
+          else if (path === '/reset-password') preloadList('reset');
+          else if (!token) preloadList(path === '/register' ? 'register' : 'login');
+          else {
+            if (path === '/' || path === '/dashboard' || path === '/login' || path === '/register') preloadList('dashboard');
+            else if (path === '/proxies' || path === '/addProxies') preloadList('proxies');
+            else if (path === '/scraper') preloadList('scraper');
+            else if (path === '/rotating') preloadList('rotating');
+            else if (path === '/alerts') preloadList('alerts');
+            else if (path === '/notifications') preloadList('notifications');
+            preloadList('shell');
+          }
+        }
+        if (!token || typeof fetch !== 'function') return;
+        var ws = localStorage.getItem('maglane-workspace-id');
+        var baseHeaders = { Authorization: 'Bearer ' + token };
+        if (ws) baseHeaders['X-Workspace-ID'] = ws;
+        var list = (window.__maglaneBootstrap = []);
+        var start = function (method, url, body) {
+          var headers = Object.assign({}, baseHeaders);
+          if (body !== null) headers['Content-Type'] = 'application/json';
+          var entry = { method: method, url: url, body: body, token: token, workspaceId: ws, createdAt: Date.now(), resolved: undefined, promise: null };
+          var promise = fetch(url, { method: method, headers: headers, body: body }).then(function (res) {
+            var ct = res.headers.get('content-type') || '';
+            var read = ct.indexOf('application/json') !== -1 ? res.json() : res.text();
+            return read.catch(function () { return null; }).then(function (data) {
+              var out = {};
+              res.headers.forEach(function (v, k) { out[k] = v; });
+              var result = { status: res.status, statusText: res.statusText, body: data, headers: out };
+              entry.resolved = result;
+              return result;
+            });
+          });
+          promise.catch(function () {});
+          entry.promise = promise;
+          list.push(entry);
+        };
+        start('GET', '/api/user/profile', null);
+        start('GET', '/api/workspaces', null);
+        if (path === '/' || path === '/dashboard') {
+          start('POST', '/api/graphql', JSON.stringify({
+            query: 'query DashboardData { viewer { dashboardView { status rebuilding checkerSettingsPending healthOutdated collectedAt computedAt healthCollectedAt info { checksThisMonth reputationBreakdown { good neutral poor unknown } countryBreakdown { country count } judgeValidProxies { judgeUrl eliteProxies anonymousProxies transparentProxies } } recentProxyChecks(limit: 1) { latestCheck } fastestAliveProxies(limit: 8) { id ip port responseTime country reputationLabel reputationScore latestCheck } statusBreakdown { alive dead unchecked } aliveByProtocol { http https socks4 socks5 } proxyCount } proxyLimit proxyHistory(limit: 720) { count recordedAt } recentAliveHistory: aliveHistory(days: 2) { count recordedAt } aliveHistory(days: 30) { count recordedAt } } }'
+          }));
+        } else if (path === '/proxies' || path === '/addProxies') {
+          start('GET', '/api/user/settings', null);
+          start('GET', '/api/proxyTags', null);
+          if (!location.search && !localStorage.getItem('maglane-proxy-list-filters') && !sessionStorage.getItem('maglane-proxy-list-restore-state')) {
+            var storedSize = Number(localStorage.getItem('maglane-proxy-list-page-size'));
+            var size = (storedSize === 20 || storedSize === 40 || storedSize === 60 || storedSize === 100) ? storedSize : 40;
+            start('GET', '/api/getProxyPage/1?pageSize=' + size + '&includeHealth=false&includeReputation=true', null);
+          }
+        } else if (path === '/rotating') {
+          start('GET', '/api/rotatingProxies', null);
+        } else if (path === '/alerts') {
+          start('GET', '/api/alerts', null);
+        } else if (path === '/notifications') {
+          start('GET', '/api/releases', null);
+        }
+      } catch (e) {}
+    })();
+  </script>
 </head>
 <body>
   <app-root></app-root>

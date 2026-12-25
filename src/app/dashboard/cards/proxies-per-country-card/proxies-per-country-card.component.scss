@@ -19,54 +19,13 @@
   .country-list li:nth-child(2) { border-top: 0; }
 }
 
-.map-frame {
+.map-frame--placeholder {
   position: relative;
   min-height: 210px;
   flex: 1;
   overflow: hidden;
   border: 1px solid var(--ui-line-soft);
   border-radius: var(--ui-radius-sm);
-  cursor: grab;
-  touch-action: none;
-  user-select: none;
-
-  &--dragging { cursor: grabbing; }
-
-  &:focus-visible {
-    outline: 2px solid var(--theme-primary-300);
-    outline-offset: 2px;
-  }
-}
-
-.map-controls {
-  position: absolute;
-  z-index: 2;
-  top: 10px;
-  right: 10px;
-  display: flex;
-  gap: 6px;
-}
-
-.map-zoom {
-  width: 30px;
-  padding: 0;
-  font-size: 16px;
-}
-
-:host ::ng-deep .map-chart {
-  position: absolute;
-  inset: 0;
-}
-
-:host ::ng-deep .map-chart svg {
-  display: block;
-  width: 100% !important;
-  height: 100% !important;
-}
-
-:host ::ng-deep .map-chart .ts-chart__geo path:hover {
-  filter: brightness(1.25);
-  stroke: rgba(255, 255, 255, 0.85);
 }
 
 .country-list {
@@ -143,7 +102,8 @@
 
 // A world map is unreadable at phone width, and its drag area would trap scrolling.
 @container dashboard-card (max-width: 460px) {
-  .map-frame { display: none; }
+  app-country-map-canvas,
+  .map-frame--placeholder { display: none; }
   .country-body .country-list { grid-template-columns: minmax(0, 1fr); }
   .country-body .country-list li:nth-child(2) { border-top: 1px solid var(--ui-line-soft); }
 }

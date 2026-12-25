@@ -3,6 +3,7 @@ import {Observable, of, Subject} from 'rxjs';
 import {finalize, shareReplay, takeUntil, tap} from 'rxjs/operators';
 import {Workspace, WorkspaceRole} from '../models/Workspace';
 import {HttpService} from './http.service';
+import {clearBootstrapPrefetch} from './bootstrap-prefetch.interceptor';
 import {WorkspaceInvitationService} from './workspace-invitation.service';
 
 const workspaceStorageKey = 'maglane-workspace-id';
@@ -74,6 +75,7 @@ export class WorkspaceService {
 
     return this.http.selectWorkspace(workspace.id).pipe(
       tap(() => {
+        clearBootstrapPrefetch();
         this.persistWorkspaceId(workspace.id);
         this.current.set(workspace);
         this.reloadPage();
@@ -86,6 +88,7 @@ export class WorkspaceService {
   }
 
   reset(): void {
+    clearBootstrapPrefetch();
     this.sessionVersion += 1;
     this.loadRequestId += 1;
     this.sessionReset.next();

@@ -1,7 +1,9 @@
-import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { ComponentFixture, DeferBlockBehavior, DeferBlockState, TestBed } from '@angular/core/testing';
+import {By} from '@angular/platform-browser';
 import {provideRouter} from '@angular/router';
 import {createChartScene} from '@tanstack/charts';
 import {buildCountryMapProjection} from './country-map-chart';
+import {CountryMapCanvasComponent} from './country-map-canvas.component';
 
 import { ProxiesPerCountryCardComponent } from './proxies-per-country-card.component';
 
@@ -11,6 +13,7 @@ describe('ProxiesPerCountryCardComponent', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
+      deferBlockBehavior: DeferBlockBehavior.Manual,
       imports: [ProxiesPerCountryCardComponent],
       providers: [provideRouter([])]
     })
@@ -20,6 +23,19 @@ describe('ProxiesPerCountryCardComponent', () => {
     component = fixture.componentInstance;
     fixture.detectChanges();
   });
+
+  function mapCanvas(): CountryMapCanvasComponent {
+    return fixture.debugElement.query(By.directive(CountryMapCanvasComponent)).componentInstance as CountryMapCanvasComponent;
+  }
+
+  async function completeMapDefer() {
+    fixture.detectChanges();
+    const deferBlocks = await fixture.getDeferBlocks();
+    if (deferBlocks.length > 0) {
+      await deferBlocks[0].render(DeferBlockState.Complete);
+    }
+    fixture.detectChanges();
+  }
 
   async function render() {
     fixture.detectChanges();
@@ -35,15 +51,17 @@ describe('ProxiesPerCountryCardComponent', () => {
       {name: 'USA', percentage: 80, value: 1200},
       {name: 'Germany', percentage: 20, value: 300},
     ]);
+    await completeMapDefer();
     await render();
     const host = fixture.nativeElement.querySelector('.map-frame') as HTMLElement;
     const svg = host.querySelector('svg') as SVGSVGElement;
-    const chart = component.mapChart;
+    const canvas = mapCanvas();
+    const chart = canvas.mapChart;
     if (!('marks' in chart)) throw new Error('Expected country map chart');
     const bounds = createChartScene(chart, {
       width: svg.viewBox.baseVal.width, height: svg.viewBox.baseVal.height,
     }).chart;
-    return {host, svg, bounds};
+    return {host, svg, bounds, canvas};
   }
 
   function mockPointerCapture(host: HTMLElement, svg: SVGSVGElement) {
@@ -83,67 +101,68 @@ describe('ProxiesPerCountryCardComponent', () => {
     expect(component.countryFlag('Congo (DRC)')).toBe('🇨🇩');
   });
 
-  it('joins aliases to the same map feature and retains unknown countries in the list', () => {
+  it('joins aliases to the same map feature and retains unknown countries in the list', async () => {
     fixture.componentRef.setInput('countries', [
       {name: 'USA', percentage: 25, value: 10},
       {name: 'United States', percentage: 50, value: 20},
       {name: 'Unknown', percentage: 25, value: 10},
     ]);
-    fixture.detectChanges();
-    expect(component.mapFeatures.find(feature => feature.properties.name === 'United States of America')?.properties.value).toBe(30);
-    expect(component.maxCountryValue).toBe(30);
-    expect(component.mapFeatures.some(feature => feature.properties.name === 'Antarctica')).toBeFalse();
+    await completeMapDefer();
+    const canvas = mapCanvas();
+    expect(canvas.mapFeatures.find(feature => feature.properties.name === 'United States of America')?.properties.value).toBe(30);
+    expect(canvas.maxCountryValue).toBe(30);
+    expect(canvas.mapFeatures.some(feature => feature.properties.name === 'Antarctica')).toBeFalse();
     expect(fixture.nativeElement.querySelector('.country-list').textContent).toContain('Unknown');
     expect(fixture.nativeElement.querySelector('tanstack-chart')).not.toBeNull();
     expect(fixture.nativeElement.querySelector('canvas')).toBeNull();
   });
 
   it('zooms with the controls and resets the view while retaining country counts', async () => {
-    const {host, svg} = await openMap();
+    const {host, svg, canvas} = await openMap();
     const zoomIn = host.querySelector<HTMLButtonElement>('[aria-label="Zoom in"]')!;
     const zoomOut = host.querySelector<HTMLButtonElement>('[aria-label="Zoom out"]')!;
     const reset = host.querySelector<HTMLButtonElement>('.map-controls button:last-child')!;
     const initialPaths = [...svg.querySelectorAll('path')].map(path => path.getAttribute('d')).join();
-    const features = component.mapFeatures;
+    const features = canvas.mapFeatures;
     expect(zoomOut.disabled).toBeTrue();
     expect(reset.disabled).toBeTrue();
     zoomIn.click();
     await render();
-    expect(component.mapView().zoom).toBe(1.25);
+    expect(canvas.mapView().zoom).toBe(1.25);
     expect(zoomOut.disabled).toBeFalse();
     expect(reset.disabled).toBeFalse();
     expect([...host.querySelectorAll('svg path')].map(path => path.getAttribute('d')).join()).not.toBe(initialPaths);
-    expect(component.mapFeatures).toBe(features);
+    expect(canvas.mapFeatures).toBe(features);
     expect(document.activeElement).toBe(host);
     reset.click();
     await render();
-    expect(component.mapView()).toEqual({zoom: 1, pan: [0, 0]});
+    expect(canvas.mapView()).toEqual({zoom: 1, pan: [0, 0]});
     expect(zoomOut.disabled).toBeTrue();
     expect(reset.disabled).toBeTrue();
   });
 
   for (const pointerType of ['mouse', 'touch']) {
     it(`pans with a ${pointerType} drag at the rendered SVG scale and restores hover afterward`, async () => {
-      const {host, svg, bounds} = await openMap();
+      const {host, svg, bounds, canvas} = await openMap();
       const {capture, release} = mockPointerCapture(host, svg);
       pointer(svg, 'pointerdown', {pointerType});
       expect(capture).toHaveBeenCalledWith(7);
       expect(host.classList.contains('map-frame--dragging')).toBeTrue();
-      expect(component.mapChart.pointer).toBeFalse();
+      expect(canvas.mapChart.pointer).toBeFalse();
       pointer(host, 'pointermove', {clientX: 120, pointerType});
       await render();
-      expect(component.mapView().pan[0]).toBeCloseTo(40 / bounds.width, 5);
+      expect(canvas.mapView().pan[0]).toBeCloseTo(40 / bounds.width, 5);
       expect(host.querySelector('svg')).toBe(svg);
       pointer(host, 'pointerup', {clientX: 125, pointerType});
-      expect(component.mapView().pan[0]).toBeCloseTo(50 / bounds.width, 5);
+      expect(canvas.mapView().pan[0]).toBeCloseTo(50 / bounds.width, 5);
       expect(release).toHaveBeenCalledWith(7);
-      expect(component.mapChart.pointer).toBeTrue();
-      expect(component.isMapDragging()).toBeFalse();
+      expect(canvas.mapChart.pointer).toBeTrue();
+      expect(canvas.isMapDragging()).toBeFalse();
     });
   }
 
   it('ignores map controls, secondary pointers, and unrelated moves during a drag', async () => {
-    const {host, svg} = await openMap();
+    const {host, svg, canvas} = await openMap();
     const {capture, release} = mockPointerCapture(host, svg);
     pointer(host.querySelector('[aria-label="Zoom in"]')!, 'pointerdown');
     pointer(svg, 'pointerdown', {button: 2});
@@ -152,18 +171,18 @@ describe('ProxiesPerCountryCardComponent', () => {
     pointer(svg, 'pointerdown');
     pointer(host, 'pointermove', {pointerId: 8, clientX: 140});
     pointer(host, 'pointerup', {pointerId: 8});
-    expect(component.mapView().pan).toEqual([0, 0]);
+    expect(canvas.mapView().pan).toEqual([0, 0]);
     expect(release).not.toHaveBeenCalled();
     pointer(host, 'pointercancel');
     expect(release).toHaveBeenCalledWith(7);
-    expect(component.mapChart.pointer).toBeTrue();
+    expect(canvas.mapChart.pointer).toBeTrue();
   });
 
   it('zooms at the pointer location and clamps zoom to the whole world and close views', async () => {
-    const {host, svg, bounds} = await openMap();
+    const {host, svg, bounds, canvas} = await openMap();
     mockPointerCapture(host, svg);
     const point: [number, number] = [220, 140];
-    const before = buildCountryMapProjection(component.mapFeatures, bounds, component.mapView()).projection.invert!(point)!;
+    const before = buildCountryMapProjection(canvas.mapFeatures, bounds, canvas.mapView()).projection.invert!(point)!;
     const wheel = (deltaY: number) => {
       const event = new WheelEvent('wheel', {bubbles: true, cancelable: true, clientX: 120, clientY: 90, deltaY});
       host.dispatchEvent(event);
@@ -171,40 +190,40 @@ describe('ProxiesPerCountryCardComponent', () => {
       return event;
     };
     expect(wheel(-100).defaultPrevented).toBeTrue();
-    const after = buildCountryMapProjection(component.mapFeatures, bounds, component.mapView()).projection.invert!(point)!;
+    const after = buildCountryMapProjection(canvas.mapFeatures, bounds, canvas.mapView()).projection.invert!(point)!;
     expect(after[0]).toBeCloseTo(before[0], 5);
     expect(after[1]).toBeCloseTo(before[1], 5);
     for (let index = 0; index < 3; index++) wheel(-1000);
-    expect(component.mapView().zoom).toBe(8);
+    expect(canvas.mapView().zoom).toBe(8);
     expect(host.querySelector<HTMLButtonElement>('[aria-label="Zoom in"]')!.disabled).toBeTrue();
     for (let index = 0; index < 3; index++) wheel(1000);
-    expect(component.mapView().zoom).toBe(1);
+    expect(canvas.mapView().zoom).toBe(1);
     expect(host.querySelector<HTMLButtonElement>('[aria-label="Zoom out"]')!.disabled).toBeTrue();
     expect(wheel(0).defaultPrevented).toBeFalse();
   });
 
   it('supports keyboard panning, zooming, and reset without intercepting control keystrokes', async () => {
-    const {host, bounds} = await openMap();
+    const {host, bounds, canvas} = await openMap();
     expect(press(host, '+').defaultPrevented).toBeTrue();
-    expect(component.mapView().zoom).toBe(1.25);
-    const pan = component.mapView().pan;
+    expect(canvas.mapView().zoom).toBe(1.25);
+    const pan = canvas.mapView().pan;
     expect(press(host, 'ArrowRight').defaultPrevented).toBeTrue();
     press(host, 'ArrowDown');
-    expect(component.mapView().pan[0]).toBeCloseTo(pan[0] - 32 / bounds.width, 5);
-    expect(component.mapView().pan[1]).toBeCloseTo(pan[1] - 32 / bounds.height, 5);
+    expect(canvas.mapView().pan[0]).toBeCloseTo(pan[0] - 32 / bounds.width, 5);
+    expect(canvas.mapView().pan[1]).toBeCloseTo(pan[1] - 32 / bounds.height, 5);
     expect(press(host.querySelector('[aria-label="Zoom in"]')!, 'ArrowRight').defaultPrevented).toBeFalse();
     expect(press(host, 'Enter').defaultPrevented).toBeFalse();
     expect(press(host, 'Home').defaultPrevented).toBeTrue();
-    expect(component.mapView()).toEqual({zoom: 1, pan: [0, 0]});
+    expect(canvas.mapView()).toEqual({zoom: 1, pan: [0, 0]});
   });
 
   it('preserves the view across refreshed counts', async () => {
-    await openMap();
-    component.zoomMapBy(2);
+    const {canvas} = await openMap();
+    canvas.zoomMapBy(2);
     fixture.componentRef.setInput('countries', [{name: 'Germany', percentage: 100, value: 500}]);
     await render();
-    expect(component.mapView().zoom).toBe(2);
-    expect(component.mapFeatures.find(feature => feature.properties.name === 'Germany')?.properties.value).toBe(500);
+    expect(canvas.mapView().zoom).toBe(2);
+    expect(canvas.mapFeatures.find(feature => feature.properties.name === 'Germany')?.properties.value).toBe(500);
   });
 
   it('lists the largest countries, linked to their proxies, and the rest in a dialog', () => {
@@ -227,7 +246,6 @@ describe('ProxiesPerCountryCardComponent', () => {
     fixture.componentRef.setInput('countries', []);
     await render();
     expect(release).toHaveBeenCalledWith(7);
-    expect(component.isMapDragging()).toBeFalse();
     expect(fixture.nativeElement.querySelector('.map-frame')).toBeNull();
     const reopened = await openMap();
     const nextCapture = mockPointerCapture(reopened.host, reopened.svg);

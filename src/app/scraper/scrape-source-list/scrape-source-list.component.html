@@ -50,6 +50,8 @@
         class="tool-button"
         [class.is-active]="hasActiveFilters()"
         hlmPopoverTrigger
+        (pointerenter)="prefetchPanel('scrapeSourceFilter')"
+        (focus)="prefetchPanel('scrapeSourceFilter')"
       >
         <i class="icon icon-filter" aria-hidden="true"></i>
         {{ filterButtonLabel() }}
@@ -57,12 +59,14 @@
       <hlm-popover-content *hlmPopoverPortal
         class="phone-sheet-popover w-[min(720px,calc(100vw-2rem))] max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain p-0 gap-0"
         aria-label="Filters">
-        <app-scrape-source-filter-panel
-          [form]="filterForm"
-          [floating]="true"
-          (clear)="clearFilters()"
-          (apply)="applyFilters()"
-        ></app-scrape-source-filter-panel>
+        @defer (on immediate) {
+          <app-scrape-source-filter-panel
+            [form]="filterForm"
+            [floating]="true"
+            (clear)="clearFilters()"
+            (apply)="applyFilters()"
+          ></app-scrape-source-filter-panel>
+        }
       </hlm-popover-content>
     </hlm-popover>
 
@@ -75,6 +79,8 @@
         [class.is-active]="columnPanelOpen"
         [disabled]="isSavingColumnPreferences()"
         hlmPopoverTrigger
+        (pointerenter)="prefetchPanel('columnPicker')"
+        (focus)="prefetchPanel('columnPicker')"
       >
         <i class="icon icon-table" aria-hidden="true"></i>
         Columns
@@ -82,14 +88,16 @@
       <hlm-popover-content *hlmPopoverPortal
         class="column-picker-popover w-[min(720px,calc(100vw-2rem))] max-h-[calc(100dvh-2rem)] overflow-hidden rounded-xl p-0 gap-0"
         aria-label="Columns">
-        <app-column-picker-panel
-          [columns]="columnPickerColumns"
-          [selectedColumnIds]="displayedColumns"
-          [defaultColumnIds]="defaultScrapeSourceColumns"
-          [saving]="isSavingColumnPreferences()"
-          (cancel)="closeColumnPanel()"
-          (save)="saveColumnPreferences($event)"
-        ></app-column-picker-panel>
+        @defer (on immediate) {
+          <app-column-picker-panel
+            [columns]="columnPickerColumns"
+            [selectedColumnIds]="displayedColumns"
+            [defaultColumnIds]="defaultScrapeSourceColumns"
+            [saving]="isSavingColumnPreferences()"
+            (cancel)="closeColumnPanel()"
+            (save)="saveColumnPreferences($event)"
+          ></app-column-picker-panel>
+        }
       </hlm-popover-content>
     </hlm-popover>
 
@@ -136,7 +144,7 @@
             <th hlmTh class="select-column" style="width: 3rem">
               <hlm-checkbox
                 aria-label="Select all sources on this page"
-                [ngModel]="isAllSelected()"
+                [checked]="isAllSelected()"
                 [disabled]="scrapeSources().length === 0"
                 [indeterminate]="isSomeSelected()"
                 (checkedChange)="masterToggle()"
@@ -286,7 +294,7 @@
               <td hlmTd class="select-cell" (click)="$event.stopPropagation()">
                 <hlm-checkbox
                   [aria-label]="'Select source ' + source.url"
-                  [ngModel]="selection.isSelected(source)"
+                  [checked]="selection.isSelected(source)"
                   (checkedChange)="toggleSelection(source)"
                 />
               </td>
@@ -399,47 +407,63 @@
                   }
                   @case ("actions") {
                     <td hlmTd [attr.data-label]="column.label" class="text-center column-actions" (click)="$event.stopPropagation()">
-                      <button
-                        type="button"
-                        class="source-actions-trigger"
-                        [hlmDropdownMenuTrigger]="actionsMenu"
-                        align="end"
-                        [attr.aria-label]="'Actions for source ' + source.url"
-                      >
-                        <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">
-                          <circle cx="5" cy="12" r="1.8" />
-                          <circle cx="12" cy="12" r="1.8" />
-                          <circle cx="19" cy="12" r="1.8" />
-                        </svg>
-                      </button>
-                      <ng-template #actionsMenu>
-                        <hlm-dropdown-menu class="source-actions-menu">
-                          <hlm-dropdown-menu-label>Actions</hlm-dropdown-menu-label>
-                          <button hlmDropdownMenuItem (triggered)="onViewSource({}, source)">
-                            View details
-                          </button>
-                          <button hlmDropdownMenuItem (triggered)="clipboardService.copyText(source.url)">
-                            Copy URL
-                          </button>
-                          @if (isAdmin || respectRobotsEnabled) {
-                            <hlm-dropdown-menu-separator />
-                          }
-                          @if (isAdmin) {
-                            <button hlmDropdownMenuItem
-                              [disabled]="isScrapingSource(source.id)"
-                              (triggered)="scrapeSourceNow(source)">
-                              {{ isScrapingSource(source.id) ? 'Scrape queued…' : 'Scrape now' }}
+                      @if (activeActionsSourceId() === source.id) {
+                        <button
+                          #activeSourceActionsTrigger
+                          type="button"
+                          class="source-actions-trigger"
+                          [hlmDropdownMenuTrigger]="actionsMenu"
+                          align="end"
+                          [attr.aria-label]="'Actions for source ' + source.url"
+                        >
+                          <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">
+                            <circle cx="5" cy="12" r="1.8" />
+                            <circle cx="12" cy="12" r="1.8" />
+                            <circle cx="19" cy="12" r="1.8" />
+                          </svg>
+                        </button>
+                        <ng-template #actionsMenu>
+                          <hlm-dropdown-menu class="source-actions-menu">
+                            <hlm-dropdown-menu-label>Actions</hlm-dropdown-menu-label>
+                            <button hlmDropdownMenuItem (triggered)="onViewSource({}, source)">
+                              View details
                             </button>
-                          }
-                          @if (respectRobotsEnabled) {
-                            <button hlmDropdownMenuItem
-                              [disabled]="isCheckingRobots(source.id)"
-                              (triggered)="checkRobots(source)">
-                              {{ isCheckingRobots(source.id) ? 'Checking robots.txt…' : 'Check robots.txt' }}
+                            <button hlmDropdownMenuItem (triggered)="clipboardService.copyText(source.url)">
+                              Copy URL
                             </button>
-                          }
-                        </hlm-dropdown-menu>
-                      </ng-template>
+                            @if (isAdmin || respectRobotsEnabled) {
+                              <hlm-dropdown-menu-separator />
+                            }
+                            @if (isAdmin) {
+                              <button hlmDropdownMenuItem
+                                [disabled]="isScrapingSource(source.id)"
+                                (triggered)="scrapeSourceNow(source)">
+                                {{ isScrapingSource(source.id) ? 'Scrape queued…' : 'Scrape now' }}
+                              </button>
+                            }
+                            @if (respectRobotsEnabled) {
+                              <button hlmDropdownMenuItem
+                                [disabled]="isCheckingRobots(source.id)"
+                                (triggered)="checkRobots(source)">
+                                {{ isCheckingRobots(source.id) ? 'Checking robots.txt…' : 'Check robots.txt' }}
+                              </button>
+                            }
+                          </hlm-dropdown-menu>
+                        </ng-template>
+                      } @else {
+                        <button
+                          type="button"
+                          class="source-actions-trigger"
+                          [attr.aria-label]="'Actions for source ' + source.url"
+                          (click)="openSourceActionsMenu(source)"
+                        >
+                          <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">
+                            <circle cx="5" cy="12" r="1.8" />
+                            <circle cx="12" cy="12" r="1.8" />
+                            <circle cx="19" cy="12" r="1.8" />
+                          </svg>
+                        </button>
+                      }
                     </td>
                   }
                   @case ("actions_buttons") {

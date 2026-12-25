@@ -26,12 +26,28 @@
   (clearSelection)="clearSelection()"
 >
   <ng-container inventory-actions>
-    <app-proxy-tag-manager
-      #tagManager
-      class="toolbar-action toolbar-action--tags"
-      [showTrigger]="workspaces.canOperate()"
-      (tagsChanged)="onTagCatalogChanged()"
-    ></app-proxy-tag-manager>
+    @defer (when tagManagerOpenSeq() > 0 || (deferredActionsReady() && routePrefetch.isWarmed('tagManager'))) {
+      <app-proxy-tag-manager
+        class="toolbar-action toolbar-action--tags"
+        [showTrigger]="workspaces.canOperate()"
+        [openTrigger]="tagManagerOpenSeq()"
+        (tagsChanged)="onTagCatalogChanged()"
+      ></app-proxy-tag-manager>
+    } @placeholder {
+      @if (workspaces.canOperate()) {
+        <button
+          type="button"
+          class="toolbar-action toolbar-action--tags ui-button-outlined"
+          hlmBtn
+          variant="default"
+          (pointerenter)="prefetchPanel('tagManager')"
+          (focus)="prefetchPanel('tagManager')"
+          (click)="openTagManager()"
+        >
+          <i class="icon icon-tags" aria-hidden="true"></i>Manage tags
+        </button>
+      }
+    }
 
     <button
       type="button"
@@ -57,6 +73,8 @@
         class="tool-button"
         [class.is-active]="hasActiveFilters()"
         hlmPopoverTrigger
+        (pointerenter)="prefetchPanel('proxyFilter')"
+        (focus)="prefetchPanel('proxyFilter')"
       >
         <i class="icon icon-filter" aria-hidden="true"></i>
         {{ filterButtonLabel() }}
@@ -64,18 +82,20 @@
       <hlm-popover-content *hlmPopoverPortal
         class="phone-sheet-popover w-[min(720px,calc(100vw-2rem))] max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain p-0 gap-0"
         aria-label="Filters">
-        <app-proxy-filter-panel
-          [form]="filterForm"
-          [countryOptions]="countryOptions()"
-          [typeOptions]="typeOptions()"
-          [anonymityOptions]="anonymityOptions()"
-          [proxyStatusOptions]="proxyStatusOptions"
-          [proxyReputationOptions]="proxyReputationOptions"
-          [tagOptions]="tagService.tags()"
-          [floating]="true"
-          (clear)="clearFilters()"
-          (apply)="applyFilters()"
-        ></app-proxy-filter-panel>
+        @defer (on immediate) {
+          <app-proxy-filter-panel
+            [form]="filterForm"
+            [countryOptions]="countryOptions()"
+            [typeOptions]="typeOptions()"
+            [anonymityOptions]="anonymityOptions()"
+            [proxyStatusOptions]="proxyStatusOptions"
+            [proxyReputationOptions]="proxyReputationOptions"
+            [tagOptions]="tagService.tags()"
+            [floating]="true"
+            (clear)="clearFilters()"
+            (apply)="applyFilters()"
+          ></app-proxy-filter-panel>
+        }
       </hlm-popover-content>
     </hlm-popover>
 
@@ -88,6 +108,8 @@
         [class.is-active]="columnPanelOpen()"
         [disabled]="isSavingColumnPreferences()"
         hlmPopoverTrigger
+        (pointerenter)="prefetchPanel('columnPicker')"
+        (focus)="prefetchPanel('columnPicker')"
       >
         <i class="icon icon-table" aria-hidden="true"></i>
         Columns
@@ -95,32 +117,70 @@
       <hlm-popover-content *hlmPopoverPortal
         class="column-picker-popover w-[min(720px,calc(100vw-2rem))] max-h-[calc(100dvh-2rem)] overflow-hidden rounded-xl p-0 gap-0"
         aria-label="Columns">
-        <app-column-picker-panel
-          [columns]="columnPickerColumns()"
-          [selectedColumnIds]="displayedColumns()"
-          [defaultColumnIds]="defaultProxyTableColumns"
-          [saving]="isSavingColumnPreferences()"
-          (cancel)="closeColumnPanel()"
-          (save)="saveColumnPreferences($event)"
-        ></app-column-picker-panel>
+        @defer (on immediate) {
+          <app-column-picker-panel
+            [columns]="columnPickerColumns()"
+            [selectedColumnIds]="displayedColumns()"
+            [defaultColumnIds]="defaultProxyTableColumns"
+            [saving]="isSavingColumnPreferences()"
+            (cancel)="closeColumnPanel()"
+            (save)="saveColumnPreferences($event)"
+          ></app-column-picker-panel>
+        }
       </hlm-popover-content>
     </hlm-popover>
 
-    <app-export-proxies
-      class="toolbar-action toolbar-action--export"
-      [allProxies]="dataSource()"
-      [selectedProxies]="selectedProxies()"
-    ></app-export-proxies>
+    @defer (when exportOpenSeq() > 0 || (deferredActionsReady() && routePrefetch.isWarmed('exportProxies'))) {
+      <app-export-proxies
+        class="toolbar-action toolbar-action--export"
+        [allProxies]="dataSource()"
+        [selectedProxies]="selectedProxies()"
+        [openTrigger]="exportOpenSeq()"
+      ></app-export-proxies>
+    } @placeholder {
+      <div class="toolbar-action toolbar-action--export flex items-center">
+        <button
+          type="button"
+          class="ui-button-primary"
+          hlmBtn
+          variant="default"
+          [disabled]="dataSource().length === 0"
+          (pointerenter)="prefetchPanel('exportProxies')"
+          (focus)="prefetchPanel('exportProxies')"
+          (click)="openExportDialog()"
+        >
+          <i class="icon icon-upload" aria-hidden="true"></i>Export
+        </button>
+      </div>
+    }
 
     @if (workspaces.canOperate()) {
       <div class="proxy-mutation-actions">
-        <app-delete-proxies
-          class="toolbar-action toolbar-action--delete"
-          [allProxies]="dataSource()"
-          [totalCount]="totalItems()"
-          [selectedProxies]="selectedProxies()"
-          (proxiesDeleted)="onProxiesDeleted()"
-        ></app-delete-proxies>
+        @defer (when deleteOpenSeq() > 0 || (deferredActionsReady() && routePrefetch.isWarmed('deleteProxies'))) {
+          <app-delete-proxies
+            class="toolbar-action toolbar-action--delete"
+            [allProxies]="dataSource()"
+            [totalCount]="totalItems()"
+            [selectedProxies]="selectedProxies()"
+            [openTrigger]="deleteOpenSeq()"
+            (proxiesDeleted)="onProxiesDeleted()"
+          ></app-delete-proxies>
+        } @placeholder {
+          <div class="toolbar-action toolbar-action--delete flex items-center">
+            <button
+              type="button"
+              class="ui-button-danger"
+              hlmBtn
+              variant="default"
+              [disabled]="dataSource().length === 0 && totalItems() === 0"
+              (pointerenter)="prefetchPanel('deleteProxies')"
+              (focus)="prefetchPanel('deleteProxies')"
+              (click)="openDeleteDialog()"
+            >
+              <i class="icon icon-trash" aria-hidden="true"></i>Delete
+            </button>
+          </div>
+        }
 
         <app-add-proxies
           class="toolbar-action toolbar-action--add"
@@ -164,7 +224,7 @@
     (checkNow)="checkProxyNow($event)"
     (viewProxy)="onViewProxy($event)"
     (tagSelectionChange)="onTagSelectionChange($event)"
-    (manageTags)="tagManager.open()"
+    (manageTags)="openTagManager()"
     (lifecycleChange)="onLifecycleChange($event)"
   ></app-proxy-table>
 </app-inventory-page-shell>

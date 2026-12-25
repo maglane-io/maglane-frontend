@@ -1,13 +1,14 @@
 import {HlmToaster} from '@spartan-ng/helm/sonner';
 import {afterNextRender, Component, DestroyRef, effect, ElementRef, inject, Injector, untracked} from '@angular/core';
-import {BreakpointObserver} from '@angular/cdk/layout';
-import {takeUntilDestroyed, toSignal} from '@angular/core/rxjs-interop';
+import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
 import {NavigationEnd, Router, RouterOutlet} from '@angular/router';
-import {filter, map} from 'rxjs/operators';
+import {filter} from 'rxjs/operators';
+import {observeMediaQuery} from './shared/media-query';
 import { NavbarComponent } from './navbar/navbar.component';
 import { UserService } from './services/authorization/user.service';
 
 import {LayoutService} from './services/layout.service';
+import {NotificationService} from './services/notification-service.service';
 import {ThemeService} from './services/theme.service';
 import {TopbarComponent} from './navbar/topbar/topbar.component';
 import {LoadingComponent} from './ui-elements/loading/loading.component';
@@ -27,11 +28,12 @@ export const MOBILE_LAYOUT_QUERY = '(max-width: 48rem)';
 })
 export class AppComponent {
   layout = inject(LayoutService);
+  protected readonly notification = inject(NotificationService);
   private readonly host = inject(ElementRef<HTMLElement>);
   private readonly injector = inject(Injector);
-  protected readonly isMobile = toSignal(
-    inject(BreakpointObserver).observe(MOBILE_LAYOUT_QUERY).pipe(map(result => result.matches)),
-    {initialValue: typeof window !== 'undefined' && window.innerWidth <= 768},
+  protected readonly isMobile = observeMediaQuery(
+    MOBILE_LAYOUT_QUERY,
+    typeof window !== 'undefined' && window.innerWidth <= 768,
   );
   private drawerWasOpen = false;
 

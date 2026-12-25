@@ -7,17 +7,26 @@
     >
       <a class="skip-link" href="#main-content" [attr.inert]="workspaceInert() ? '' : null" (click)="focusMain($event)">Skip to content</a>
 
-      <app-navbar
-        id="app-sidebar"
-        class="h-full overflow-hidden transition-[width,transform] duration-200 ease-in-out shrink-0"
-        [style.width.px]="layout.sidebarOpen() ? 240 : 0"
-        [attr.inert]="layout.sidebarOpen() ? null : ''"
-        [attr.role]="isMobile() ? 'dialog' : null"
-        [attr.aria-modal]="isMobile() && layout.sidebarOpen() ? 'true' : null"
-        [attr.aria-label]="isMobile() ? 'Navigation' : null"
-        (keydown)="trapDrawerFocus($event)"
-      >
-      </app-navbar>
+      @defer (on immediate) {
+        <app-navbar
+          id="app-sidebar"
+          class="h-full overflow-hidden transition-[width,transform] duration-200 ease-in-out shrink-0"
+          [style.width.px]="layout.sidebarOpen() ? 240 : 0"
+          [attr.inert]="layout.sidebarOpen() ? null : ''"
+          [attr.role]="isMobile() ? 'dialog' : null"
+          [attr.aria-modal]="isMobile() && layout.sidebarOpen() ? 'true' : null"
+          [attr.aria-label]="isMobile() ? 'Navigation' : null"
+          (keydown)="trapDrawerFocus($event)"
+        >
+        </app-navbar>
+      } @placeholder {
+        <div
+          id="app-sidebar"
+          class="h-full overflow-hidden shrink-0"
+          [style.width.px]="layout.sidebarOpen() ? 240 : 0"
+          aria-hidden="true"
+        ></div>
+      }
 
       @if (layout.sidebarOpen()) {
         <button
@@ -30,7 +39,11 @@
       }
 
       <div class="app-workspace flex-1 min-w-0 flex flex-col" [attr.inert]="workspaceInert() ? '' : null">
-        <app-topbar></app-topbar>
+        @defer (on immediate) {
+          <app-topbar></app-topbar>
+        } @placeholder {
+          <div style="height: var(--ui-topbar-h, 48px)" aria-hidden="true"></div>
+        }
 
         <main id="main-content" tabindex="-1" class="px-3 md:px-5 pb-5 pt-2 flex-1 overflow-y-auto">
           <router-outlet></router-outlet>
@@ -49,4 +62,6 @@
 }
 
 <!-- At the top, because Save and Create sit at the bottom right. -->
-<hlm-toaster theme="dark" position="top-center" [offset]="64" [closeButton]="true" />
+@defer (when notification.toasterNeeded()) {
+  <hlm-toaster theme="dark" position="top-center" [offset]="64" [closeButton]="true" />
+}

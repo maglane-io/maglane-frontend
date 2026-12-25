@@ -70,4 +70,11 @@ describe('UserService', () => {
     expect(getUserProfile).toHaveBeenCalledTimes(1);
     expect(UserService.authState()).toBe('authenticated');
   });
+
+  it('resolves whenAuthResolved immediately once auth state settles', async () => {
+    UserService.setChecking();
+    const pending = UserService.whenAuthResolved(5000);
+    UserService.setLoggedIn(true);
+    await expectAsync(pending).toBeResolvedTo('authenticated');
+  });
 });

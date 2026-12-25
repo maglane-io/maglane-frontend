@@ -191,4 +191,17 @@ describe('SettingsService values without a page', () => {
     service.saveGlobalSettings({retries: 2}).subscribe();
     expect(http.saveGlobalSettings.calls.mostRecent().args[0].runtime).toEqual(runtime);
   });
+
+  it('fetches user and global settings only once during startup', () => {
+    spyOn(UserService, 'isLoggedIn').and.returnValue(true);
+    spyOn(UserService, 'isAdmin').and.returnValue(true);
+    const http = jasmine.createSpyObj<HttpService>('HttpService', ['getGlobalSettings', 'getUserSettings']);
+    http.getGlobalSettings.and.returnValue(of({} as GlobalSettings));
+    http.getUserSettings.and.returnValue(of({} as UserSettings));
+
+    new SettingsService(http, {role$: of('admin')} as unknown as UserService, {} as NotificationService);
+
+    expect(http.getUserSettings).toHaveBeenCalledTimes(1);
+    expect(http.getGlobalSettings).toHaveBeenCalledTimes(1);
+  });
 });

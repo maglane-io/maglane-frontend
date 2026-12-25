@@ -1,4 +1,4 @@
-import {ChangeDetectionStrategy, Component, computed, inject, LOCALE_ID, OnDestroy, OnInit, signal, WritableSignal} from '@angular/core';
+import {afterNextRender, ChangeDetectionStrategy, Component, computed, inject, Injector, LOCALE_ID, OnDestroy, OnInit, signal, WritableSignal} from '@angular/core';
 import {RouterLink} from '@angular/router';
 import {HlmButton} from '@spartan-ng/helm/button';
 import {HlmSkeleton} from '@spartan-ng/helm/skeleton';
@@ -11,6 +11,7 @@ import {WorkspaceAllowances} from '../models/Workspace';
 import {AlertsService} from '../services/alerts.service';
 import {DASHBOARD_BACKEND_UNAVAILABLE_ERROR, DashboardView, DashboardViewer, GraphqlService} from '../services/graphql.service';
 import {HttpService} from '../services/http.service';
+import {RoutePrefetchService} from '../services/route-prefetch.service';
 import {WorkspaceService} from '../services/workspace.service';
 import {PageLoadErrorComponent} from '../shared/page-load-error/page-load-error.component';
 import {formatTimeAgo} from '../shared/time-ago';
@@ -79,8 +80,11 @@ export class DashboardComponent implements OnInit, OnDestroy {
   private readonly alertsService = inject(AlertsService);
   private readonly http = inject(HttpService);
   private readonly workspaces = inject(WorkspaceService);
+  private readonly routePrefetch = inject(RoutePrefetchService);
+  private readonly injector = inject(Injector);
   private readonly locale = inject(LOCALE_ID);
   private readonly destroy$ = new Subject<void>();
+  private notifiedPrefetch = false;
 
   readonly dashboardInfo = signal<DashboardStatus>({loading: false, loaded: false});
   readonly refreshing = signal(false);
@@ -233,6 +237,10 @@ export class DashboardComponent implements OnInit, OnDestroy {
         next: ({viewer}) => {
           this.applyDashboardData(viewer);
           this.dashboardInfo.set({loading: false, loaded: true});
+          if (!this.notifiedPrefetch) {
+            this.notifiedPrefetch = true;
+            afterNextRender(() => this.routePrefetch.notifyPageLoaded('dashboard'), {injector: this.injector});
+          }
         },
         error: (error: Error) => this.dashboardInfo.set({
           loading: false, loaded: false, ...this.resolveDashboardError(error, 'Failed to load dashboard data'),
