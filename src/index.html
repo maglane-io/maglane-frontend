@@ -75,7 +75,7 @@
         if (path === '/' || path === '/dashboard') {
           // The same query as DASHBOARD_QUERY in graphql.service.ts.
           start('POST', '/api/graphql', JSON.stringify({
-            query: 'query DashboardData { viewer { dashboardView { status rebuilding checkerSettingsPending healthOutdated collectedAt computedAt healthCollectedAt info { checksThisMonth reputationBreakdown { good neutral poor unknown } countryBreakdown { country count } } statusBreakdown { alive dead unchecked } aliveByProtocol { http https socks4 socks5 } proxyCount } proxyLimit proxyHistory(limit: 720) { count recordedAt } recentAliveHistory: aliveHistory(days: 2) { count recordedAt } aliveHistory(days: 30) { count recordedAt } } }'
+            query: 'query DashboardData { viewer { dashboardView { status rebuilding checkerSettingsPending healthOutdated collectedAt computedAt healthCollectedAt info { checksThisMonth reputationBreakdown { good neutral poor unknown } } statusBreakdown { alive dead unchecked } aliveByProtocol { http https socks4 socks5 } aliveByCountry { country count } proxyCount } proxyLimit proxyHistory(limit: 720) { count recordedAt } recentAliveHistory: aliveHistory(days: 2) { count recordedAt } aliveHistory(days: 30) { count recordedAt } } }'
           }));
         } else if (path === '/proxies' || path === '/addProxies') {
           start('GET', '/api/user/settings', null);

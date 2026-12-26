@@ -232,14 +232,33 @@ describe('ProxiesPerCountryCardComponent', () => {
     fixture.detectChanges();
     const rows = fixture.nativeElement.querySelectorAll('.country-row') as NodeListOf<HTMLAnchorElement>;
     expect(rows.length).toBe(component.listLimit);
-    expect(rows[0].getAttribute('href')).toBe('/proxies?state=active&country=N%2FA&country=Unknown&country=UNK');
-    expect(rows[1].getAttribute('href')).toBe('/proxies?state=active&country=A');
+    expect(rows[0].getAttribute('href')).toBe('/proxies?state=active&status=alive&country=N%2FA&country=Unknown&country=UNK');
+    expect(rows[1].getAttribute('href')).toBe('/proxies?state=active&status=alive&country=A');
     expect(fixture.nativeElement.querySelector('.dashboard-card__link').textContent).toContain('View all 10');
     component.searchTerm.set('unk');
     expect(component.filteredCountries().map(country => country.name)).toEqual(['Unknown']);
   });
 
-  it('tells missing counts from no active proxies', () => {
+  it('has no links while the proxy list hides alive proxies, and marks earlier results', () => {
+    fixture.componentRef.setInput('countries', [{name: 'Germany', value: 3, percentage: 100}]);
+    fixture.componentRef.setInput('healthCurrent', false);
+    fixture.componentRef.setInput('healthOutdated', true);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('a')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.country-row').textContent).toContain('Germany');
+    expect(fixture.nativeElement.querySelector('h2').textContent).toMatch(/Alive proxies by country\s+Previous results/);
+  });
+
+  it('counts active proxies for an older backend', () => {
+    fixture.componentRef.setInput('countries', [{name: 'Germany', value: 3, percentage: 100}]);
+    fixture.componentRef.setInput('alive', false);
+    fixture.componentRef.setInput('healthCurrent', false);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('h2').textContent.trim()).toBe('Active proxies by country');
+    expect(fixture.nativeElement.querySelector('a').getAttribute('href')).toBe('/proxies?state=active&country=Germany');
+  });
+
+  it('tells missing counts from no alive proxies', () => {
     fixture.componentRef.setInput('countries', null);
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('Not available yet.');

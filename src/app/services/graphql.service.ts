@@ -26,10 +26,6 @@ export const DASHBOARD_QUERY = `#graphql
             poor
             unknown
           }
-          countryBreakdown {
-            country
-            count
-          }
         }
         statusBreakdown {
           alive
@@ -41,6 +37,10 @@ export const DASHBOARD_QUERY = `#graphql
           https
           socks4
           socks5
+        }
+        aliveByCountry {
+          country
+          count
         }
         proxyCount
       }
@@ -60,6 +60,11 @@ export const DASHBOARD_QUERY = `#graphql
     }
   }
 `;
+
+/** For backends that do not count alive proxies per country yet: all active ones instead. */
+const DASHBOARD_QUERY_WITHOUT_ALIVE_COUNTRIES = DASHBOARD_QUERY
+  .replace(/aliveByCountry \{[^}]*\}/, '')
+  .replace('checksThisMonth', 'checksThisMonth countryBreakdown { country count }');
 
 // Only the per-judge alive counts, for the Judges settings page.
 const JUDGE_RESULTS_QUERY = `#graphql
@@ -114,7 +119,7 @@ export type DashboardSnapshotStatus = 'FRESH' | 'STALE' | 'PENDING' | 'FAILED';
  * The dashboard served from a shared snapshot. Parts the snapshot has no value
  * for are null, never zero. The check count is read live.
  *
- * The health parts (statusBreakdown and aliveByProtocol) are the previous result while healthOutdated:
+ * The health parts (statusBreakdown, aliveByProtocol and aliveByCountry) are the previous result while healthOutdated:
  * checker settings changed and results under them are not built yet.
  */
 export interface DashboardView {
@@ -131,6 +136,8 @@ export interface DashboardView {
   info: DashboardViewInfo;
   statusBreakdown: StatusBreakdown | null;
   aliveByProtocol: ProtocolBreakdown | null;
+  /** Alive active proxies per country. Absent on an older backend, where `info.countryBreakdown` takes its place. */
+  aliveByCountry?: CountryBreakdownEntry[] | null;
   proxyCount: number | null;
 }
 
@@ -153,7 +160,8 @@ export interface ProtocolBreakdown {
 export interface DashboardViewInfo {
   checksThisMonth: number;
   reputationBreakdown: ReputationBreakdown | null;
-  countryBreakdown: CountryBreakdownEntry[] | null;
+  /** Active proxies per country, only from a backend without `aliveByCountry`. */
+  countryBreakdown?: CountryBreakdownEntry[] | null;
 }
 
 export interface ReputationBreakdown {
@@ -194,10 +202,19 @@ interface GraphQLResponse<T> {
 export class GraphqlService {
   private graphqlUrl = `${environment.apiUrl}/graphql`;
 
+  /** The older query once the backend has rejected the current one, until the page is loaded again. */
+  private dashboardQuery = DASHBOARD_QUERY;
+
   constructor(private http: HttpClient) {}
 
   fetchDashboardData(): Observable<DashboardQueryData> {
-    return this.query<DashboardQueryData>(DASHBOARD_QUERY, 'Failed to fetch dashboard data');
+    const message = 'Failed to fetch dashboard data';
+    return this.query<DashboardQueryData>(this.dashboardQuery, message).pipe(catchError((error: unknown) => {
+      const outdatedBackend = error instanceof Error && error.message.includes('Cannot query field "aliveByCountry"');
+      if (!outdatedBackend || this.dashboardQuery !== DASHBOARD_QUERY) return throwError(() => error);
+      this.dashboardQuery = DASHBOARD_QUERY_WITHOUT_ALIVE_COUNTRIES;
+      return this.query<DashboardQueryData>(this.dashboardQuery, message);
+    }));
   }
 
   /** Alive proxies per judge URL from the dashboard snapshot; null when the snapshot has none yet. */

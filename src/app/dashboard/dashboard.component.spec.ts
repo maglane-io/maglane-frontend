@@ -100,10 +100,10 @@ describe('DashboardComponent', () => {
           info: {
             checksThisMonth: 250,
             reputationBreakdown: {good: 60, neutral: 10, poor: 5, unknown: 5},
-            countryBreakdown: [{country: 'Germany', count: 80}]
           },
           statusBreakdown: {alive: 70, dead: 6, unchecked: 4},
           aliveByProtocol: {http: 70, https: 35, socks4: 0, socks5: 14},
+          aliveByCountry: [{country: 'Germany', count: 70}],
           proxyCount: 100
         },
         proxyLimit: null,
@@ -150,7 +150,7 @@ describe('DashboardComponent', () => {
     expect(text('app-usage-card')).toContain('250 of 1,000');
     expect(text('app-usage-card')).toContain('Runs every 1 hour Lasts until the reset');
     expect(text('app-usage-card')).toContain('No scrapes scheduled');
-    expect(text('app-proxies-per-country-card')).toContain('Germany 80 100%');
+    expect(text('app-proxies-per-country-card')).toContain('Alive proxies by country 🇩🇪 Germany 70 100%');
   });
 
   it('draws the history only once there are samples, and compares with the start of the chosen range', async () => {
@@ -199,8 +199,16 @@ describe('DashboardComponent', () => {
       '/proxies?state=active&protocol=socks4', '/proxies?state=active&protocol=socks5',
       '/proxies?state=active&reputation=good', '/proxies?state=active&reputation=neutral',
       '/proxies?state=active&reputation=poor', '/proxies?state=active&reputation=unknown',
-      '/proxies?state=active&country=Germany',
+      '/proxies?state=active&status=alive&country=Germany',
     ]);
+  });
+
+  it('shows the active proxies per country from an older backend', () => {
+    const view = dashboardData.viewer.dashboardView;
+    delete view.aliveByCountry;
+    view.info.countryBreakdown = [{country: 'Germany', count: 80}];
+    refresh();
+    expect(text('app-proxies-per-country-card')).toContain('Active proxies by country 🇩🇪 Germany 80 100%');
   });
 
   it('gives an empty workspace a way to start', () => {
@@ -596,7 +604,8 @@ describe('DashboardComponent', () => {
     view.statusBreakdown = null;
     view.aliveByProtocol = null;
     view.proxyCount = null;
-    view.info = {checksThisMonth: 34, reputationBreakdown: null, countryBreakdown: null};
+    view.info = {checksThisMonth: 34, reputationBreakdown: null};
+    view.aliveByCountry = null;
     refresh();
 
     expect(text('.pool-now__value')).toBe('—');
@@ -604,6 +613,7 @@ describe('DashboardComponent', () => {
       .toEqual(['—', '—', '—', '—']);
     expect(text('app-protocols-card')).toBe('Protocols Not available yet.');
     expect(text('app-breakdown-card')).toBe('Reputation Not available yet.');
+    expect(text('app-proxies-per-country-card')).toBe('Alive proxies by country Not available yet.');
     expect(status()).toBe('Updating');
     // The live check count is shown even before a snapshot exists.
     expect(text('app-usage-card')).toContain('34 of 1,000');

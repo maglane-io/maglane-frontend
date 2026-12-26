@@ -178,8 +178,14 @@ function getRegionLookup(): Map<string, string> {
   styleUrl: './proxies-per-country-card.component.scss'
 })
 export class ProxiesPerCountryCardComponent {
-  /** Active proxies per country, the most first. Null while the counts are not available. */
+  /** Proxies per country, the most first. Null while the counts are not available. */
   readonly countries = input<CountryShare[] | null>(null);
+  /** The counts are alive proxies, not all active ones. */
+  readonly alive = input(true);
+  /** The proxy list can show the alive proxies; it hides them until check results are current. */
+  readonly healthCurrent = input(true);
+  /** The alive counts are results from earlier checker settings. */
+  readonly healthOutdated = input(false);
 
   readonly listLimit = 8;
   readonly showAllCountries = signal(false);
@@ -192,6 +198,8 @@ export class ProxiesPerCountryCardComponent {
     return (this.countries() ?? []).filter(entry => entry.name.toLowerCase().includes(term));
   });
 
+  readonly linked = computed(() => !this.alive() || this.healthCurrent());
+
   countryFlag(name: string): string {
     const code = this.resolveCountryCode(name);
     const emoji = code ? this.toFlagEmoji(code) : undefined;
@@ -200,7 +208,7 @@ export class ProxiesPerCountryCardComponent {
 
   /** Opens the proxy list with the proxies this row counts. A missing country is stored in one of three spellings. */
   countryFilter(country: CountryShare): Params {
-    return {state: 'active', country: country.name === 'Unknown' ? ['N/A', 'Unknown', 'UNK'] : country.name};
+    return {state: 'active', ...(this.alive() ? {status: 'alive'} : {}), country: country.name === 'Unknown' ? ['N/A', 'Unknown', 'UNK'] : country.name};
   }
 
   private resolveCountryCode(name: string | undefined | null): string | undefined {

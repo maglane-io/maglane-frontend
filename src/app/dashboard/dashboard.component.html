@@ -133,7 +133,13 @@
                 [now]="now()"
               />
               @if (!empty()) {
-                <app-proxies-per-country-card class="dashboard-grid__half" [countries]="countries()" />
+                <app-proxies-per-country-card
+                  class="dashboard-grid__half"
+                  [countries]="countries()"
+                  [alive]="countriesAlive()"
+                  [healthCurrent]="healthCurrent()"
+                  [healthOutdated]="healthOutdated()"
+                />
               }
             </div>
           }

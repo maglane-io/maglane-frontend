@@ -1,6 +1,11 @@
 <section class="dashboard-card" aria-labelledby="dashboard-countries-title">
   <header class="dashboard-card__header">
-    <h2 id="dashboard-countries-title" class="dashboard-card__title">Active proxies by country</h2>
+    <h2 id="dashboard-countries-title" class="dashboard-card__title">
+      {{ alive() ? "Alive" : "Active" }} proxies by country
+      @if (alive() && healthOutdated()) {
+        <span class="dashboard-card__aside">Previous results</span>
+      }
+    </h2>
     @if (hasMoreCountries()) {
       <button type="button" class="dashboard-card__link" (click)="showAllCountries.set(true)">
         View all {{ countries()?.length }}
@@ -19,7 +24,7 @@
     </div>
   } @else {
     <p class="dashboard-note">
-      {{ countries() === null ? "Not available yet." : "Countries appear once there are active proxies." }}
+      {{ countries() === null ? "Not available yet." : "Countries appear once there are " + (alive() ? "alive" : "active") + " proxies." }}
     </p>
   }
 
@@ -44,16 +49,24 @@
     <ul class="country-list">
       @for (country of entries; track country.name) {
         <li>
-          <a class="country-row" routerLink="/proxies" [queryParams]="countryFilter(country)">
-            <span class="country-row__flag" aria-hidden="true">{{ countryFlag(country.name) }}</span>
-            <span class="country-row__name">{{ country.name }}</span>
-            <span class="country-row__value">{{ country.value | number }}</span>
-            <span class="country-row__share">{{ country.percentage | number: "1.0-1" }}%</span>
-          </a>
+          @if (linked()) {
+            <a class="country-row" routerLink="/proxies" [queryParams]="countryFilter(country)">
+              <ng-container *ngTemplateOutlet="countryRow; context: {$implicit: country}" />
+            </a>
+          } @else {
+            <span class="country-row"><ng-container *ngTemplateOutlet="countryRow; context: {$implicit: country}" /></span>
+          }
         </li>
       } @empty {
         <li class="dashboard-note">No country matches.</li>
       }
     </ul>
+  </ng-template>
+
+  <ng-template #countryRow let-country>
+    <span class="country-row__flag" aria-hidden="true">{{ countryFlag(country.name) }}</span>
+    <span class="country-row__name">{{ country.name }}</span>
+    <span class="country-row__value">{{ country.value | number }}</span>
+    <span class="country-row__share">{{ country.percentage | number: "1.0-1" }}%</span>
   </ng-template>
 </section>

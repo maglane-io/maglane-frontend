@@ -138,7 +138,12 @@ export class DashboardComponent implements OnInit, OnDestroy {
   });
   readonly protocols = computed(() => protocolCounts(this.view()?.aliveByProtocol ?? null, this.pool().alive));
   readonly proxyLimit = computed(() => this.viewer()?.proxyLimit ?? null);
-  readonly countries = computed(() => summarizeCountries(this.view()?.info.countryBreakdown ?? null));
+  /** An older backend only has the active proxies per country. */
+  readonly countriesAlive = computed(() => this.view()?.aliveByCountry !== undefined);
+  readonly countries = computed(() => {
+    const view = this.view();
+    return summarizeCountries((this.countriesAlive() ? view?.aliveByCountry : view?.info.countryBreakdown) ?? null);
+  });
   readonly reputation = computed(() => reputationParts(this.view()?.info.reputationBreakdown ?? null));
   /** The workspace owns no proxies at all; a missing count is not zero. */
   readonly empty = computed(() => this.view()?.proxyCount === 0);
