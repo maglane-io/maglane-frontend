@@ -3,9 +3,10 @@ import type {PoolPoint} from './dashboard-data';
 const HOUR = 3_600_000;
 
 export const POOL_RANGES = [
-  {id: '24h', label: '24 h', hours: 24},
-  {id: '7d', label: '7 d', hours: 7 * 24},
-  {id: '30d', label: '30 d', hours: 30 * 24},
+  // Samples are ten minutes apart for the day and two hours apart for the longer ranges.
+  {id: '24h', label: '24 h', hours: 24, maxGap: HOUR / 2},
+  {id: '7d', label: '7 d', hours: 7 * 24, maxGap: 3 * HOUR},
+  {id: '30d', label: '30 d', hours: 30 * 24, maxGap: 3 * HOUR},
 ] as const;
 export type PoolRange = typeof POOL_RANGES[number]['id'];
 

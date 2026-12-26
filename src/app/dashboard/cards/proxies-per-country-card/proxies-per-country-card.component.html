@@ -1,27 +1,34 @@
 <section class="dashboard-card" aria-labelledby="dashboard-countries-title">
   <header class="dashboard-card__header">
-    <h2 id="dashboard-countries-title" class="dashboard-card__title">Countries</h2>
+    <h2 id="dashboard-countries-title" class="dashboard-card__title">
+      {{ alive() ? "Alive" : "Active" }} proxies by country
+      @if (alive() && healthOutdated()) {
+        <span class="dashboard-card__aside">Previous results</span>
+      }
+    </h2>
     @if (hasMoreCountries()) {
-      <button type="button" class="dashboard-card__link" (click)="showAllCountries = true">
-        All {{ countries.length }} countries
+      <button type="button" class="dashboard-card__link" (click)="showAllCountries.set(true)">
+        View all {{ countries()?.length }}
       </button>
     }
   </header>
 
-  @if (countries.length) {
+  @if (countries()?.length) {
     <div class="country-body">
       @defer (on viewport; prefetch on idle) {
-        <app-country-map-canvas [countries]="countries" />
+        <app-country-map-canvas [countries]="countries() ?? []" />
       } @placeholder {
         <div class="map-frame map-frame--placeholder" aria-hidden="true"></div>
       }
       <ng-container *ngTemplateOutlet="countryList; context: {$implicit: visibleCountries()}" />
     </div>
   } @else {
-    <p class="dashboard-note">Countries appear once active proxies have a known location.</p>
+    <p class="dashboard-note">
+      {{ countries() === null ? "Not available yet." : "Countries appear once there are " + (alive() ? "alive" : "active") + " proxies." }}
+    </p>
   }
 
-  @defer (when showAllCountries) {
+  @defer (when showAllCountries()) {
     <app-dialog
       header="All countries"
       [(visible)]="showAllCountries"
@@ -31,7 +38,7 @@
         <label class="country-search">
           <i class="icon icon-search" aria-hidden="true"></i>
           <span class="sr-only">Search countries</span>
-          <input type="search" [value]="searchTerm" (input)="searchTerm = $any($event.target).value" placeholder="Search countries" />
+          <input type="search" [value]="searchTerm()" (input)="searchTerm.set($any($event.target).value)" placeholder="Search countries" />
         </label>
         <ng-container *ngTemplateOutlet="countryList; context: {$implicit: filteredCountries()}" />
       </div>
@@ -42,16 +49,24 @@
     <ul class="country-list">
       @for (country of entries; track country.name) {
         <li>
-          <a class="country-row" routerLink="/proxies" [queryParams]="countryFilter(country)">
-            <span class="country-row__flag" aria-hidden="true">{{ countryFlag(country.name) }}</span>
-            <span class="country-row__name">{{ country.name }}</span>
-            <span class="country-row__value">{{ country.value | number }}</span>
-            <span class="country-row__share">{{ country.percentage | number: "1.0-1" }}%</span>
-          </a>
+          @if (linked()) {
+            <a class="country-row" routerLink="/proxies" [queryParams]="countryFilter(country)">
+              <ng-container *ngTemplateOutlet="countryRow; context: {$implicit: country}" />
+            </a>
+          } @else {
+            <span class="country-row"><ng-container *ngTemplateOutlet="countryRow; context: {$implicit: country}" /></span>
+          }
         </li>
       } @empty {
         <li class="dashboard-note">No country matches.</li>
       }
     </ul>
+  </ng-template>
+
+  <ng-template #countryRow let-country>
+    <span class="country-row__flag" aria-hidden="true">{{ countryFlag(country.name) }}</span>
+    <span class="country-row__name">{{ country.name }}</span>
+    <span class="country-row__value">{{ country.value | number }}</span>
+    <span class="country-row__share">{{ country.percentage | number: "1.0-1" }}%</span>
   </ng-template>
 </section>

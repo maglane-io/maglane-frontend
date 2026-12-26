@@ -199,3 +199,52 @@ hlm-skeleton.dashboard-bone:nth-child(even) { width: 52%; }
   opacity: 0.45;
   cursor: not-allowed;
 }
+
+/* A choice between views of one card. */
+.dashboard-toggle {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-radius-sm);
+}
+
+.dashboard-toggle button {
+  height: 24px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ui-text-2);
+  font: inherit;
+  font-size: var(--ui-fs-xs);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.dashboard-toggle button:hover { color: var(--ui-text); }
+
+.dashboard-toggle button[aria-pressed="true"] {
+  background: var(--ui-hover);
+  color: var(--ui-text);
+}
+
+.dashboard-toggle button:focus-visible {
+  outline: 2px solid var(--theme-primary-300);
+  outline-offset: 1px;
+}
+
+.dashboard-card__title .dashboard-card__aside {
+  margin-left: 8px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
+/* A quiet line at the bottom edge of a card. */
+.dashboard-card__foot {
+  margin: auto 0 0;
+  padding: 12px var(--ui-pad-x);
+  color: var(--ui-text-3);
+  font-size: var(--ui-fs-sm);
+}

@@ -18,12 +18,8 @@
         @for (part of rows(); track part.label) {
           <li>
             <span class="dashboard-dot" [style.background]="part.color"></span>
-            @if (part.filter) {
-              <a routerLink="/proxies" [queryParams]="part.filter">{{ part.label }}</a>
-              <span class="breakdown-legend__count">{{ part.count | number }}</span>
-            } @else {
-              <span class="breakdown-legend__label">{{ part.label }}</span>
-            }
+            <a routerLink="/proxies" [queryParams]="part.filter">{{ part.label }}</a>
+            <span class="breakdown-legend__count">{{ part.count | number }}</span>
             <span class="breakdown-legend__share">{{ part.share | number: "1.0-0" }}%</span>
           </li>
         }

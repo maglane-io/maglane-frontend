@@ -16,9 +16,11 @@ export class PoolHistoryChartComponent {
   readonly points = input.required<PoolPoint[]>();
   readonly label = input('Alive and active proxies over time');
   readonly summary = input('');
+  /** The longest time between two samples that is drawn as a line. */
+  readonly maxGap = input(Infinity);
 
   private readonly locale = inject(LOCALE_ID);
 
   readonly chart = computed(() =>
-    buildPoolChart(this.points(), this.locale, value => formatNumber(value, this.locale, '1.0-0')) as AppChartDefinition);
+    buildPoolChart(this.points(), this.locale, value => formatNumber(value, this.locale, '1.0-0'), this.maxGap()) as AppChartDefinition);
 }

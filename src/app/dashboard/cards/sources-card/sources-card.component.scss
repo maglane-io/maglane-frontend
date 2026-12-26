@@ -1,0 +1,25 @@
+:host { display: block; height: 100%; }
+
+.sources-header { flex-wrap: wrap; }
+
+.dashboard-list { min-height: calc(var(--source-rows) * 61px + 6px); }
+
+.sources-actions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.sources-status {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+// The buttons get their own line below the title.
+@container dashboard-card (max-width: 460px) {
+  .sources-actions:has(.dashboard-toggle) {
+    flex: 1 0 100%;
+    justify-content: space-between;
+  }
+}

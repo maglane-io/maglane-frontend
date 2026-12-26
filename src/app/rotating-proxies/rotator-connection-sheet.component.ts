@@ -24,6 +24,8 @@ type CopyField = 'url' | 'curl' | 'host' | 'port' | 'username' | 'password';
 export class RotatorConnectionSheetComponent {
   readonly rotators = input<RotatingProxy[]>([]);
   readonly filterOptions = input<ProxyFilterOptions>();
+  /** False while the alive counts are not known to be right, which hides the warning about an empty one. */
+  readonly healthCurrent = input(true);
   /** With a single instance there is nothing to tell apart, so its name stays out of the way. */
   readonly showInstance = input(false);
   /** Lives in the page, so the list and the next rotating proxy use it too. */

@@ -9,6 +9,22 @@
   font-variant-numeric: tabular-nums;
 }
 
+// Clear of the top bar, which stays in place.
+.attention-title { scroll-margin-top: calc(var(--ui-topbar-h) + 32px); }
+
+.attention-title:focus-visible {
+  border-radius: 3px;
+  outline: 2px solid var(--theme-primary-300);
+  outline-offset: 4px;
+}
+
+.attention-title:focus:not(:focus-visible) { outline: 0; }
+
+.attention-more {
+  align-self: flex-start;
+  margin: 4px var(--ui-pad-x) 14px;
+}
+
 .attention-list {
   margin: 10px 0 0;
   padding: 0;

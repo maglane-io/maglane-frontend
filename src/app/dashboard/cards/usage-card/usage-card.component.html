@@ -17,31 +17,46 @@
             <span class="usage__label">{{ meter.label }}</span>
             <span class="usage__value">
               <strong>{{ meter.used | number }}</strong>
-              @if (meter.allowance !== null) {
-                of {{ meter.allowance | number }}
-              }
+              {{ meter.allowance === null ? "without a limit" : "of " + (meter.allowance | number) }}
             </span>
           </div>
           @if (meter.allowance !== null) {
             <div class="usage__track" aria-hidden="true">
               @if (meter.used > 0) {
-                <span [class.usage__fill--exhausted]="meter.exhausted" [style.width.%]="meter.percent"></span>
+                <span [class]="'usage__fill--' + meter.tone" [style.width.%]="meter.percent"></span>
               }
             </div>
           }
-          @if (meter.note) {
-            <span class="usage__note" [class.usage__note--exhausted]="meter.exhausted">{{ meter.note }}</span>
-          }
+          <div class="usage__line usage__note">
+            @if (meter.cadence) {
+              <span>{{ meter.cadence }}</span>
+            }
+            @if (meter.outlook) {
+              <span [class]="'usage__outlook--' + meter.tone">{{ meter.outlook }}</span>
+            }
+          </div>
         </div>
       } @empty {
         <div class="usage__meter">
           <div class="usage__line">
             <span class="usage__label">Checks</span>
-            <span class="usage__value"><strong>{{ checksThisMonth() | number }}</strong></span>
+            <span class="usage__value"><strong>{{ checksThisMonth() | number }}</strong> this month</span>
           </div>
-          <span class="usage__note">Allowances could not be loaded.</span>
+          <span class="usage__note">
+            {{ allowances() === null ? "Allowances could not be loaded." : "Allowance figures are not available yet." }}
+          </span>
         </div>
+      }
+      @if (trafficLabel(); as traffic) {
+        <p class="usage__value usage__traffic"><strong>{{ traffic }}</strong> through rotating proxies this month</p>
       }
     }
   </div>
+  <p class="dashboard-card__foot">
+    @if (canOperate()) {
+      <a class="dashboard-card__link" routerLink="/workspace" [queryParams]="{schedule: ''}">Change schedule</a>
+    } @else {
+      <a class="dashboard-card__link" routerLink="/workspace">View allowances</a>
+    }
+  </p>
 </section>

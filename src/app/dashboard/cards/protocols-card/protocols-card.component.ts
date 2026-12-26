@@ -14,5 +14,7 @@ import {ProtocolCount} from '../../dashboard-data';
 export class ProtocolsCardComponent {
   /** Null while the counts are not available. */
   readonly protocols = input.required<ProtocolCount[] | null>();
+  /** The counts are results from earlier checker settings, which the proxy list cannot show. */
+  readonly healthOutdated = input(false);
   readonly any = computed(() => this.protocols()?.some(protocol => protocol.count > 0) ?? false);
 }

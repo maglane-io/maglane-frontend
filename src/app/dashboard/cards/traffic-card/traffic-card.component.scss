@@ -1,0 +1,121 @@
+:host {
+  display: block;
+  height: 100%;
+}
+
+.traffic-now {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 14px;
+  padding: 8px var(--ui-pad-x) 0;
+  color: var(--ui-text-2);
+  font-size: var(--ui-fs-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.traffic-now__requests {
+  color: var(--ui-text);
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.traffic-now__since { color: var(--ui-text-3); }
+
+.traffic-chart {
+  position: relative;
+  flex: 1 0 150px;
+
+  // Out of the flow, so the drawn chart never keeps its card from shrinking.
+  app-traffic-chart,
+  .traffic-chart__placeholder {
+    position: absolute;
+    inset: 14px var(--ui-pad-x) 6px 12px;
+    width: auto;
+    height: auto;
+  }
+}
+
+.traffic-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 16px;
+  margin: 0;
+  padding: 0 var(--ui-pad-x);
+  list-style: none;
+  font-size: var(--ui-fs-xs);
+
+  li { display: inline-flex; align-items: center; }
+}
+
+.traffic-legend__succeeded { background: var(--ui-chart-series); }
+.traffic-legend__failed { background: var(--status-bad); }
+
+.traffic-facts {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  margin-top: 12px;
+  padding: 12px var(--ui-pad-x) 14px;
+  border-top: 1px solid var(--ui-line);
+  color: var(--ui-text-3);
+  font-size: var(--ui-fs-sm);
+  line-height: 1.45;
+
+  p { margin: 0; }
+}
+
+.traffic-reasons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 18px;
+  margin: 0;
+
+  div { display: flex; gap: 6px; }
+  dt { color: var(--ui-text-2); }
+
+  dd {
+    margin: 0;
+    color: var(--ui-text);
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+  }
+}
+
+.traffic-table {
+  width: 100%;
+  border-top: 1px solid var(--ui-line);
+  border-collapse: collapse;
+  font-size: var(--ui-fs-sm);
+  font-variant-numeric: tabular-nums;
+
+  th,
+  td {
+    padding: 6px 0;
+    font-weight: 400;
+    text-align: right;
+  }
+
+  th:first-child { padding-left: var(--ui-pad-x); text-align: left; }
+  td:last-child,
+  th:last-child { padding-right: var(--ui-pad-x); }
+  thead th { color: var(--ui-text-3); font-size: var(--ui-fs-xs); }
+  tbody tr { border-top: 1px solid var(--ui-line-soft); }
+  td { color: var(--ui-text); }
+}
+
+.traffic-empty {
+  display: flex;
+  min-height: 160px;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 18px var(--ui-pad-x) 22px;
+  color: var(--ui-text-3);
+  font-size: var(--ui-fs-sm);
+  text-align: center;
+
+  p { margin: 0; }
+}
