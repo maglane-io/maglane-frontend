@@ -58,6 +58,7 @@
       @defer (on immediate) {
         <app-pool-history-chart
           [points]="visiblePoints()"
+          [maxGap]="shownRange().maxGap"
           label="Alive and active proxies over time"
           [summary]="chartSummary()"
         />

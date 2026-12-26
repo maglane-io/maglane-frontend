@@ -41,17 +41,17 @@ export class PoolCardComponent {
     return !this.healthCurrent() || alive === null || !active ? null : Math.min(100, alive / active * 100);
   });
   private readonly history = computed(() => this.range() === '24h' ? this.recent() : this.month());
-  private readonly rangeHours = computed(() => POOL_RANGES.find(range => range.id === this.range())!.hours);
+  readonly shownRange = computed(() => POOL_RANGES.find(range => range.id === this.range())!);
   /** Against the start of the chosen range, worded with the real age of the sample. */
   readonly change = computed(() => {
     const change = this.healthCurrent()
-      ? aliveChange(this.history(), this.pool().alive, Date.parse(this.countedAt() ?? ''), this.rangeHours())
+      ? aliveChange(this.history(), this.pool().alive, Date.parse(this.countedAt() ?? ''), this.shownRange().hours)
       : null;
     if (!change) return null;
     const ago = change.hoursAgo < 36 ? `${Math.round(change.hoursAgo)} h ago` : `${Math.round(change.hoursAgo / 24)} d ago`;
     return {difference: change.difference, ago};
   });
-  readonly visiblePoints = computed(() => pointsInRange(this.history(), this.rangeHours()));
+  readonly visiblePoints = computed(() => pointsInRange(this.history(), this.shownRange().hours));
   /** The bar's parts; null while they are not known or do not belong together. */
   readonly parts = computed(() => {
     const parts = this.healthCurrent() ? poolParts(this.pool()) : null;

@@ -1,11 +1,13 @@
+import {HttpErrorResponse} from '@angular/common/http';
 import {afterNextRender, ChangeDetectionStrategy, Component, computed, inject, Injector, LOCALE_ID, OnDestroy, OnInit, signal, viewChild, WritableSignal} from '@angular/core';
 import {RouterLink} from '@angular/router';
 import {HlmButton} from '@spartan-ng/helm/button';
 import {HlmSkeleton} from '@spartan-ng/helm/skeleton';
-import {interval, Observable, Subject, Subscription, timer} from 'rxjs';
-import {finalize, map, takeUntil} from 'rxjs/operators';
+import {interval, Observable, of, Subject, Subscription, throwError, timer} from 'rxjs';
+import {catchError, finalize, map, takeUntil} from 'rxjs/operators';
 import {AlertsPage} from '../models/Alert';
 import {RotatingProxy} from '../models/RotatingProxy';
+import {RotatorTraffic, RotatorTrafficHours} from '../models/RotatorTraffic';
 import {ScrapeSourceInfo} from '../models/ScrapeSourceInfo';
 import {WorkspaceAllowances} from '../models/Workspace';
 import {AlertsService} from '../services/alerts.service';
@@ -17,19 +19,21 @@ import {PageLoadErrorComponent} from '../shared/page-load-error/page-load-error.
 import {formatTimeAgo} from '../shared/time-ago';
 import {AttentionCardComponent} from './cards/attention-card/attention-card.component';
 import {BreakdownCardComponent} from './cards/breakdown-card/breakdown-card.component';
-import {FastestCardComponent} from './cards/fastest-card/fastest-card.component';
 import {PoolCardComponent} from './cards/pool-card/pool-card.component';
 import {ProtocolsCardComponent} from './cards/protocols-card/protocols-card.component';
 import {ProxiesPerCountryCardComponent} from './cards/proxies-per-country-card/proxies-per-country-card.component';
 import {RotatorsCardComponent} from './cards/rotators-card/rotators-card.component';
 import {SourcesCardComponent} from './cards/sources-card/sources-card.component';
+import {TrafficCardComponent} from './cards/traffic-card/traffic-card.component';
 import {UsageCardComponent} from './cards/usage-card/usage-card.component';
 import {
   alertCoverage, AttentionInput, attentionNotes, buildAttentionItems, buildPoolHistory, DashboardPart, protocolCounts, reputationParts,
   SOURCE_PAGE_SIZE, summarizeCountries, summarizePool,
 } from './dashboard-data';
 
-type PartName = 'alerts' | 'rotating proxies' | 'scrape sources' | 'allowances';
+type PartName = 'alerts' | 'rotating proxies' | 'scrape sources' | 'allowances' | 'traffic' | 'weekly traffic';
+/** The answer of a backend that does not record traffic yet. */
+type TrafficPart = DashboardPart<RotatorTraffic | 'unsupported'>;
 
 interface DashboardStatus {
   loading: boolean;
@@ -63,7 +67,6 @@ const ALLOWANCES_MAX_AGE_MS = 60_000;
   imports: [
     AttentionCardComponent,
     BreakdownCardComponent,
-    FastestCardComponent,
     HlmButton,
     HlmSkeleton,
     PageLoadErrorComponent,
@@ -73,6 +76,7 @@ const ALLOWANCES_MAX_AGE_MS = 60_000;
     RotatorsCardComponent,
     RouterLink,
     SourcesCardComponent,
+    TrafficCardComponent,
     UsageCardComponent,
   ],
   styleUrls: ['./dashboard.component.scss']
@@ -104,8 +108,19 @@ export class DashboardComponent implements OnInit, OnDestroy {
   readonly rotators = signal<DashboardPart<RotatingProxy[]>>(undefined);
   readonly sources = signal<DashboardPart<ScrapeSourceInfo[]>>(undefined);
   readonly allowances = signal<DashboardPart<WorkspaceAllowances>>(undefined);
+  /** Traffic of the last 24 hours, for every card that mentions requests. */
+  private readonly dayTraffic = signal<TrafficPart>(undefined);
+  /** Loaded once somebody asks for seven days. */
+  private readonly weekTraffic = signal<TrafficPart>(undefined);
+  readonly trafficHours = signal<RotatorTrafficHours>(24);
   /** Parts that show earlier data because their last reload failed. */
   private readonly notRefreshed = signal<PartName[]>([]);
+
+  readonly traffic = computed(() => supportedTraffic(this.dayTraffic()));
+  readonly shownTraffic = computed(() => supportedTraffic(this.trafficHours() === 24 ? this.dayTraffic() : this.weekTraffic()));
+  readonly hasRotators = computed(() => !!this.rotators()?.length);
+  /** Without a rotating proxy or on an older backend there is nothing to say about traffic. */
+  readonly showsTraffic = computed(() => this.rotators()?.length !== 0 && this.dayTraffic() !== 'unsupported');
 
   readonly view = computed(() => this.viewer()?.dashboardView ?? null);
   readonly pool = computed(() => {
@@ -146,6 +161,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
     proxyLimit: this.proxyLimit(),
     alerts: this.alerts(),
     rotators: this.rotators(),
+    traffic: this.traffic(),
     sources: this.sources(),
     allowances: this.allowances(),
     now: this.now(),
@@ -157,24 +173,29 @@ export class DashboardComponent implements OnInit, OnDestroy {
     {name: 'rotating proxies', part: this.rotators()},
     {name: 'scrape sources', part: this.sources()},
     {name: 'allowances', part: this.allowances()},
+    {name: 'traffic', part: this.showsTraffic() ? this.dayTraffic() : 'unsupported'},
   ]);
   readonly attentionLoading = computed(() => this.attentionParts().some(({part}) => part === undefined));
   private readonly attentionMissing = computed(() =>
     this.attentionParts().filter(({part}) => part === null).map(({name}) => name));
   readonly attentionIncomplete = computed(() => this.attentionMissing().length > 0);
-  readonly attentionNotes = computed(() => attentionNotes(this.attentionInput(), this.attentionMissing(), this.notRefreshed()));
+  readonly attentionNotes = computed(() => attentionNotes(
+    this.attentionInput(), this.attentionMissing(), this.notRefreshed().filter(name => name !== 'weekly traffic')));
   readonly alertCoverage = computed(() => alertCoverage(this.alerts()));
   private readonly attentionCard = viewChild(AttentionCardComponent);
+  private readonly rotatorsCard = viewChild(RotatorsCardComponent);
   readonly suggestAlerts = computed(() => this.canOperate() && this.alerts()?.rules.length === 0);
 
   private readonly numberFormat = new Intl.NumberFormat(this.locale, {maximumFractionDigits: 1});
   private readonly dayFormat = new Intl.DateTimeFormat(this.locale, {day: '2-digit', month: '2-digit'});
+  private readonly timeFormat = new Intl.DateTimeFormat(this.locale, {hour: '2-digit', minute: '2-digit'});
   private readonly format = {
     count: (value: number) => this.numberFormat.format(value),
     day: (iso: string) => {
       const at = Date.parse(iso);
       return Number.isNaN(at) ? 'the next period' : this.dayFormat.format(at);
     },
+    time: (iso: string) => this.timeFormat.format(Date.parse(iso)),
   };
 
   /** Short state of the snapshot, or null when it is simply current. */
@@ -223,6 +244,18 @@ export class DashboardComponent implements OnInit, OnDestroy {
 
   showAttention(): void {
     this.attentionCard()?.focusHeading();
+  }
+
+  /** Opens the connection details of the rotating proxy at the top of the list. */
+  connectToRotator(): void {
+    const card = this.rotatorsCard();
+    const first = card?.visible()[0];
+    if (first) card.connect(first);
+  }
+
+  showTraffic(hours: RotatorTrafficHours): void {
+    this.trafficHours.set(hours);
+    if (hours === 168 && !this.weekTraffic()) this.loadWeekTraffic();
   }
 
   /** Reloads every card and keeps the current content on screen meanwhile. */
@@ -283,6 +316,21 @@ export class DashboardComponent implements OnInit, OnDestroy {
     this.loadPart('allowances', this.allowances, this.workspaces.load(force, ALLOWANCES_MAX_AGE_MS).pipe(
       map(() => this.workspaces.current()?.allowances ?? null),
     ));
+    this.loadPart('traffic', this.dayTraffic, this.requestTraffic(24));
+    // The other range is loaded again when it is chosen.
+    if (this.trafficHours() === 168) this.loadWeekTraffic();
+    else this.weekTraffic.set(undefined);
+  }
+
+  private loadWeekTraffic(): void {
+    // A failed range can be asked for again.
+    this.weekTraffic.update(traffic => traffic ?? undefined);
+    this.loadPart('weekly traffic', this.weekTraffic, this.requestTraffic(168));
+  }
+
+  private requestTraffic(hours: RotatorTrafficHours): Observable<RotatorTraffic | 'unsupported'> {
+    return this.http.getRotatorTraffic(hours).pipe(catchError((error: unknown) =>
+      error instanceof HttpErrorResponse && [404, 405].includes(error.status) ? of('unsupported' as const) : throwError(() => error)));
   }
 
   /** The parts that count alive proxies. */
@@ -371,6 +419,10 @@ export class DashboardComponent implements OnInit, OnDestroy {
         this.requestSnapshot(({viewer}) => this.applyDashboardData(viewer));
       });
   }
+}
+
+function supportedTraffic(traffic: TrafficPart): DashboardPart<RotatorTraffic> {
+  return traffic === 'unsupported' ? null : traffic;
 }
 
 function isHealthCurrent(view: DashboardView): boolean {

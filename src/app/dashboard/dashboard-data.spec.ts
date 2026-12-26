@@ -1,5 +1,6 @@
 import {AlertRule, AlertsPage} from '../models/Alert';
 import {RotatingProxy} from '../models/RotatingProxy';
+import {RotatorTraffic, RotatorTrafficCounts} from '../models/RotatorTraffic';
 import {ScrapeSourceInfo} from '../models/ScrapeSourceInfo';
 import {WorkspaceAllowances} from '../models/Workspace';
 import {DashboardView} from '../services/graphql.service';
@@ -7,6 +8,7 @@ import {
   alertCoverage, aliveChange, AttentionInput, attentionNotes, buildAttentionItems, buildPoolHistory, hasCurrentPacing, joinNames, PoolPoint, poolParts,
   protocolCounts, SOURCE_PAGE_SIZE, sourceCoverageNote, sourceName, summarizeCountries, summarizePool,
 } from './dashboard-data';
+import {sumCounts} from './dashboard-traffic';
 
 const view = (changes: Partial<DashboardView>, reputation: DashboardView['info']['reputationBreakdown'] = null) => ({
   statusBreakdown: null, proxyCount: null, info: {reputationBreakdown: reputation}, ...changes,
@@ -150,10 +152,11 @@ describe('buildAttentionItems', () => {
     proxyLimit: null,
     alerts: {rules: [], incidents: [], deliveries: []} as unknown as AlertsPage,
     rotators: [],
+    traffic: null,
     sources: [],
     allowances: pacing(),
     now: Date.parse(at('12:00')),
-    format: {count: String, day: iso => iso.slice(5, 10)},
+    format: {count: String, day: iso => iso.slice(5, 10), time: iso => iso.slice(11, 16)},
     ...changes,
   });
   const titles = (changes: Partial<AttentionInput>) => buildAttentionItems(input(changes)).map(item => item.title);
@@ -215,6 +218,59 @@ describe('buildAttentionItems', () => {
     };
     expect(titles(empty)).toEqual(['No proxy is alive', 'Crawler has no alive proxies']);
     expect(titles({...empty, healthCurrent: false})).toEqual([]);
+  });
+
+  describe('about failing requests', () => {
+    const traffic = (...recent: [id: number, counts: Partial<RotatorTrafficCounts>][]) => ({
+      recentFrom: at('11:45'),
+      rotators: recent.map(([id, counts]) => ({id, range: {http: null, tunnel: null}, recent: {http: {...sumCounts([]), ...counts}, tunnel: null}})),
+    }) as unknown as RotatorTraffic;
+    const rotator = (id: number, alive = 5) => ({id, name: `Proxy ${id}`, alive_proxy_count: alive}) as RotatingProxy;
+
+    it('names the share, the start and the main reason', () => {
+      const items = buildAttentionItems(input({
+        rotators: [rotator(1)], traffic: traffic([1, {succeeded: 744, upstreamFailed: 400, timedOut: 56}]),
+      }));
+      expect(items).toEqual([{
+        id: 'rotator-failing-1', tone: 'warn', title: 'Proxy 1: 38% of 1200 requests failed since 11:45',
+        detail: 'Most common reason: connection failed', link: '/rotating',
+      }]);
+    });
+
+    it('starts above 10% and turns into a problem above 50%, by the exact share', () => {
+      const tone = (succeeded: number, timedOut: number, more: Partial<RotatorTrafficCounts> = {}) =>
+        buildAttentionItems(input({rotators: [rotator(1)], traffic: traffic([1, {succeeded, timedOut, ...more}])}))[0]?.tone;
+      expect(tone(900, 100)).toBeUndefined();
+      expect(tone(89_999, 10_001)).toBe('warn');
+      expect(tone(50, 50)).toBe('warn');
+      expect(tone(49_999, 50_001)).toBe('bad');
+      expect(tone(0, 19)).toBeUndefined();
+      expect(tone(0, 20)).toBe('bad');
+      // Requests the client gave up on neither count as failed nor towards the 20.
+      expect(tone(5, 14, {cancelled: 500})).toBeUndefined();
+    });
+
+    it('does not repeat one without alive proxies, unless that count is not current', () => {
+      const failing = {rotators: [rotator(1, 0)], traffic: traffic([1, {noProxy: 100}])};
+      expect(titles(failing)).toEqual(['Proxy 1 has no alive proxies']);
+      expect(titles({...failing, healthCurrent: false})).toEqual(['Proxy 1: 100% of 100 requests failed since 11:45']);
+    });
+
+    it('lists the three worst and groups the rest', () => {
+      const failed = [30, 90, 60, 20, 40];
+      expect(titles({
+        rotators: failed.map((_, index) => rotator(index)),
+        traffic: traffic(...failed.map((count, index) => [index, {succeeded: 100 - count, timedOut: count}] as [number, object])),
+      })).toEqual([
+        'Proxy 1: 90% of 100 requests failed since 11:45', 'Proxy 2: 60% of 100 requests failed since 11:45',
+        'Proxy 4: 40% of 100 requests failed since 11:45', '2 more rotating proxies fail many requests',
+      ]);
+    });
+
+    it('ignores traffic of a rotating proxy that is no longer listed', () => {
+      expect(titles({rotators: [], traffic: traffic([1, {timedOut: 100}])})).toEqual([]);
+      expect(titles({rotators: undefined, traffic: traffic([1, {timedOut: 100}])})).toEqual([]);
+    });
   });
 
   it('lists problems before warnings', () => {

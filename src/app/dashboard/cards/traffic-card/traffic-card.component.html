@@ -1,0 +1,108 @@
+<section class="dashboard-card" aria-labelledby="dashboard-traffic-title">
+  <header class="dashboard-card__header">
+    <h2 id="dashboard-traffic-title" class="dashboard-card__title">Traffic</h2>
+    <div class="dashboard-toggle" role="group" aria-label="Traffic range">
+      @for (option of ranges; track option.hours) {
+        <button type="button" [attr.aria-pressed]="hours() === option.hours" (click)="hoursChange.emit(option.hours)">
+          {{ option.label }}
+        </button>
+      }
+    </div>
+  </header>
+
+  @if (traffic() === undefined) {
+    <div class="dashboard-loading" aria-label="Loading traffic">
+      @for (row of [1, 2, 3, 4]; track row) {
+        <hlm-skeleton class="dashboard-bone" />
+      }
+    </div>
+  } @else if (traffic() === null) {
+    <p class="dashboard-note">Traffic could not be loaded.</p>
+  } @else if (!recorded()) {
+    <div class="traffic-empty">
+      <p>No requests recorded since {{ since() }} for the current rotating proxies.</p>
+      @if (canConnect()) {
+        <button hlmBtn type="button" variant="outline" size="sm" (click)="connect.emit()">Connect</button>
+      }
+    </div>
+  } @else {
+    <div class="traffic-now">
+      <strong class="traffic-now__requests">{{ headline().requests }}</strong>
+      @if (headline().failed; as failed) {
+        <span>{{ failed }}</span>
+      }
+      @if (headline().cancelled; as cancelled) {
+        <span>{{ cancelled }}</span>
+      }
+      @if (headline().bytes; as bytes) {
+        <span>{{ bytes }}</span>
+      }
+      <span class="traffic-now__since">since {{ since() }}</span>
+    </div>
+
+    @if (bars().length) {
+      <div class="traffic-chart">
+        @defer (on immediate) {
+          <app-traffic-chart [bars]="bars()" [summary]="chartSummary()" />
+        } @placeholder {
+          <div class="traffic-chart__placeholder" aria-hidden="true"></div>
+        }
+      </div>
+      <ul class="traffic-legend">
+        <li><span class="dashboard-dot traffic-legend__succeeded"></span>Answered or opened</li>
+        <li><span class="dashboard-dot traffic-legend__failed"></span>Failed</li>
+      </ul>
+    }
+
+    <div class="traffic-facts">
+      @if (reasons().length) {
+        <dl class="traffic-reasons" aria-label="Why requests failed">
+          @for (reason of reasons(); track reason.label) {
+            <div>
+              <dt>{{ reason.label }}</dt>
+              <dd>{{ reason.count }}</dd>
+            </div>
+          }
+        </dl>
+      }
+      @if (errorStatuses(); as statuses) {
+        <p>{{ statuses }}</p>
+      }
+      @if (latency(); as sentence) {
+        <p>{{ sentence }}</p>
+      }
+      <button
+        type="button"
+        class="dashboard-card__link traffic-more"
+        [attr.aria-expanded]="showsDetails()"
+        aria-controls="dashboard-traffic-details"
+        (click)="showsDetails.set(!showsDetails())"
+      >
+        {{ showsDetails() ? "Hide details" : "Details" }}
+      </button>
+    </div>
+
+    <div id="dashboard-traffic-details" [hidden]="!showsDetails()">
+      @if (showsDetails()) {
+        <table class="traffic-table">
+          <thead>
+            <tr>
+              <th scope="col">Since {{ since() }}</th>
+              <th scope="col">Requests</th>
+              <th scope="col">Tunnels</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of details(); track row.label) {
+              <tr>
+                <th scope="row">{{ row.label }}</th>
+                <td>{{ row.http }}</td>
+                <td>{{ row.tunnel }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      }
+    </div>
+  }
+</section>

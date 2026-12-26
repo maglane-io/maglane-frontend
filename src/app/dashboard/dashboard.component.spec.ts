@@ -1,4 +1,5 @@
 import { ComponentFixture, DeferBlockBehavior, DeferBlockState, TestBed } from '@angular/core/testing';
+import {HttpErrorResponse} from '@angular/common/http';
 import {Component, signal} from '@angular/core';
 import {By} from '@angular/platform-browser';
 import {provideRouter} from '@angular/router';
@@ -14,12 +15,14 @@ import {PoolCardComponent} from './cards/pool-card/pool-card.component';
 import {RotatorsCardComponent} from './cards/rotators-card/rotators-card.component';
 import {AlertsPage} from '../models/Alert';
 import {RotatingProxy} from '../models/RotatingProxy';
+import {RotatorTraffic, RotatorTrafficCounts, RotatorTrafficHours} from '../models/RotatorTraffic';
 import {ScrapeSourceInfo} from '../models/ScrapeSourceInfo';
 import {Workspace, WorkspaceAllowances} from '../models/Workspace';
 import {AlertsService} from '../services/alerts.service';
 import { DashboardQueryData, GraphqlService } from '../services/graphql.service';
 import {HttpService} from '../services/http.service';
 import {WorkspaceService} from '../services/workspace.service';
+import {sumCounts} from './dashboard-traffic';
 
 @Component({template: '<h1>Other page</h1>'})
 class OtherPageComponent {}
@@ -51,6 +54,20 @@ describe('DashboardComponent', () => {
     fixture.detectChanges();
   };
   const status = () => text('.dashboard-context__status');
+  const trafficCounts = (changes: Partial<RotatorTrafficCounts>): RotatorTrafficCounts => ({...sumCounts([]), ...changes});
+  /** Traffic of rotating proxies by ID: requests in the range, and of those the recent ones. */
+  const trafficOf = (
+    hours: RotatorTrafficHours, rotators: Record<number, {range: Partial<RotatorTrafficCounts>; recent?: Partial<RotatorTrafficCounts>}> = {}, monthBytes = 0,
+  ): RotatorTraffic => {
+    const entries = Object.entries(rotators);
+    return {
+      from: new Date(Math.floor(Date.now() / 3_600_000) * 3_600_000 - (hours - 1) * 3_600_000).toISOString(), to: new Date().toISOString(),
+      stepSeconds: hours === 24 ? 3600 : 21_600, recentFrom: new Date(Date.now() - 20 * 60_000).toISOString(), monthBytes, series: [],
+      rotators: entries.map(([id, {range, recent}]) => ({
+        id: Number(id), range: {http: trafficCounts(range), tunnel: null}, recent: {http: recent ? trafficCounts(recent) : null, tunnel: null},
+      })),
+    };
+  };
   const refresh = () => {
     component.refresh();
     fixture.detectChanges();
@@ -60,9 +77,10 @@ describe('DashboardComponent', () => {
     canOperate.set(true);
     graphqlService = jasmine.createSpyObj<GraphqlService>('GraphqlService', ['fetchDashboardData']);
     alertsService = jasmine.createSpyObj<AlertsService>('AlertsService', ['load']);
-    http = jasmine.createSpyObj<HttpService>('HttpService', ['getRotatingProxies', 'getScrapingSourcePage']);
+    http = jasmine.createSpyObj<HttpService>('HttpService', ['getRotatingProxies', 'getRotatorTraffic', 'getScrapingSourcePage']);
     alertsService.load.and.returnValue(of({rules: [{active_incident_id: null, enabled: true}], incidents: [], deliveries: []} as unknown as AlertsPage));
     http.getRotatingProxies.and.returnValue(of([]));
+    http.getRotatorTraffic.and.callFake(hours => of(trafficOf(hours)));
     http.getScrapingSourcePage.and.returnValue(of([]));
     allowances = {
       used_checks: 0, monthly_checks: 1000, checks_per_cycle: 80, check_interval_seconds: 3600,
@@ -84,7 +102,6 @@ describe('DashboardComponent', () => {
             reputationBreakdown: {good: 60, neutral: 10, poor: 5, unknown: 5},
             countryBreakdown: [{country: 'Germany', count: 80}]
           },
-          fastestAliveProxies: [],
           statusBreakdown: {alive: 70, dead: 6, unchecked: 4},
           aliveByProtocol: {http: 70, https: 35, socks4: 0, socks5: 14},
           proxyCount: 100
@@ -190,7 +207,7 @@ describe('DashboardComponent', () => {
     dashboardData.viewer.dashboardView.proxyCount = 0;
     refresh();
     expect(text('.dashboard-start')).toContain('Add proxies');
-    expect(fixture.nativeElement.querySelector('app-pool-card, app-fastest-card')).toBeNull();
+    expect(fixture.nativeElement.querySelector('app-pool-card, app-usage-card')).toBeNull();
     canOperate.set(false);
     fixture.detectChanges();
     expect(text('.dashboard-start')).toBe('No proxies yet Nobody has added proxies to this workspace.');
@@ -208,6 +225,133 @@ describe('DashboardComponent', () => {
       row.querySelector('.dashboard-list__title')?.textContent, row.querySelector('.rotator-row__protocol')?.textContent,
       row.querySelector('.dashboard-list__mono')?.textContent,
     ])).toEqual([['Empty', 'HTTP', '127.0.0.1:20002'], ['Crawler', 'HTTP', '127.0.0.1:20001'], ['Unused', 'HTTP', '127.0.0.1:20000']]);
+  });
+
+  describe('traffic of rotating proxies', () => {
+    const rotator = (id: number, name: string, alive = 4, used?: string) =>
+      ({id, name, protocol: 'http', listen_port: 20000 + id, alive_proxy_count: alive, last_rotation_at: used}) as RotatingProxy;
+    const rows = () => [...fixture.nativeElement.querySelectorAll('app-rotators-card li')].map((row: HTMLElement) => [
+      row.querySelector('.dashboard-list__title')?.textContent?.trim(), row.querySelector('.rotator-row__activity')?.textContent?.trim(),
+    ]);
+    const card = () => fixture.nativeElement.querySelector('app-traffic-card') as HTMLElement | null;
+
+    beforeEach(() => http.getRotatingProxies.and.returnValue(of([rotator(1, 'Crawler')])));
+
+    it('sums up the requests, the failures and the bytes, and says why and how fast', () => {
+      http.getRotatorTraffic.and.callFake(hours => of(trafficOf(hours, {1: {
+        range: {succeeded: 46_474, upstreamFailed: 1_216, timedOut: 480, noProxy: 40, bytes: 6_100_000_000, http4xx: 1_204, http5xx: 14, le250: 40_000, le1000: 6_474},
+      }}, 84_000_000_000)));
+      refresh();
+      expect(text('.traffic-now')).toMatch(/^48,210 requests 3.6% failed 6.1 GB since \d+\/\d+, .+$/);
+      expect(text('.traffic-reasons')).toBe('Connection failed 1,216 Timed out 480 No eligible proxy 40');
+      expect(text('.traffic-facts')).toContain('1,204 answered with HTTP 4xx, 14 with 5xx');
+      expect(text('.traffic-facts')).toContain('at least half took 250 ms or less and at least 95% took 1 s or less');
+      expect(rows()).toEqual([['Crawler', '48,210 requests, 3.6% failed']]);
+      expect(text('app-usage-card')).toContain('84 GB through rotating proxies this month');
+    });
+
+    it('lists requests and tunnels apart on request', () => {
+      http.getRotatorTraffic.and.callFake(hours => {
+        const traffic = trafficOf(hours, {1: {range: {succeeded: 30, cancelled: 3}}});
+        traffic.rotators[0].range.tunnel = trafficCounts({succeeded: 12, timedOut: 2});
+        return of(traffic);
+      });
+      refresh();
+      expect(fixture.nativeElement.querySelector('.traffic-table')).toBeNull();
+      press('Details');
+      expect(button('Hide details').getAttribute('aria-expanded')).toBe('true');
+      expect(text('.traffic-table')).toContain('Answered or opened 30 12');
+      expect(text('.traffic-table')).toContain('Timed out 0 2');
+      expect(text('.traffic-table')).toContain('Cancelled by the client 3 0');
+    });
+
+    it('loads seven days when asked, and keeps the other cards on the last day', () => {
+      http.getRotatorTraffic.and.callFake(hours => of(trafficOf(hours, {1: {range: {succeeded: hours}}})));
+      refresh();
+      expect(http.getRotatorTraffic.calls.allArgs().flat()).not.toContain(168);
+      press('7 d');
+      expect(text('.traffic-now')).toContain('168 requests');
+      expect(rows()).toEqual([['Crawler', '24 requests, none failed']]);
+      http.getRotatorTraffic.calls.reset();
+      press('24 h');
+      press('7 d');
+      expect(http.getRotatorTraffic).not.toHaveBeenCalled();
+      refresh();
+      expect(http.getRotatorTraffic.calls.allArgs().flat()).toEqual([24, 168]);
+    });
+
+    it('asks again for seven days that could not be loaded', () => {
+      http.getRotatorTraffic.and.callFake(hours => hours === 168 ? throwError(() => new Error('down')) : of(trafficOf(hours)));
+      refresh();
+      press('7 d');
+      expect(text('app-traffic-card')).toContain('Traffic could not be loaded.');
+      expect(text('app-attention-card')).toContain('No problems found 1 alert rule on');
+      http.getRotatorTraffic.and.callFake(hours => of(trafficOf(hours, {1: {range: {succeeded: 9}}})));
+      press('7 d');
+      expect(text('.traffic-now')).toContain('9 requests');
+    });
+
+    it('puts the ones without alive proxies first, then the failing, then the busiest', () => {
+      http.getRotatingProxies.and.returnValue(of([
+        rotator(1, 'Quiet', 4, new Date().toISOString()), rotator(2, 'Busy'), rotator(3, 'Failing'), rotator(4, 'Empty', 0), rotator(5, 'Idle'),
+      ]));
+      http.getRotatorTraffic.and.callFake(hours => of(trafficOf(hours, {
+        2: {range: {succeeded: 900}}, 3: {range: {succeeded: 90, timedOut: 10}, recent: {succeeded: 20, timedOut: 10}},
+      })));
+      refresh();
+      expect(rows()).toEqual([
+        ['Empty', 'Not used yet'], ['Failing', '100 requests, 10% failed'], ['Busy', '900 requests, none failed'],
+        ['Quiet', 'Last selected just now'], ['Idle', 'Not used yet'],
+      ]);
+      expect(text('app-attention-card')).toContain('Failing: 33.3% of 30 requests failed since');
+    });
+
+    it('offers the connection details while nothing was recorded', () => {
+      refresh();
+      expect(text('.traffic-empty')).toMatch(/^No requests recorded since .+ for the current rotating proxies\. Connect$/);
+      (card()!.querySelector('.traffic-empty button') as HTMLButtonElement).click();
+      const rotators = fixture.debugElement.query(By.directive(RotatorsCardComponent)).componentInstance as RotatorsCardComponent;
+      expect(rotators.connecting()?.name).toBe('Crawler');
+    });
+
+    it('shows cancelled requests and bytes even without an answered or failed one', () => {
+      http.getRotatorTraffic.and.callFake(hours => of(trafficOf(hours, {1: {range: {cancelled: 7}}})));
+      refresh();
+      expect(text('.traffic-now')).toContain('No answered, opened or failed requests 7 cancelled by the client');
+      http.getRotatorTraffic.and.callFake(hours => of(trafficOf(hours, {1: {range: {bytes: 2_000_000}}})));
+      refresh();
+      expect(text('.traffic-now')).toContain('No answered, opened or failed requests 2 MB');
+      expect(card()!.querySelector('app-traffic-chart')).toBeNull();
+    });
+
+    it('leaves the card out without a rotating proxy and on a backend that has no traffic yet', () => {
+      const width = () => fixture.nativeElement.querySelector('app-rotators-card').className;
+      refresh();
+      expect(width()).toBe('dashboard-grid__half');
+      for (const status of [404, 405]) {
+        http.getRotatorTraffic.and.returnValue(throwError(() => new HttpErrorResponse({status})));
+        refresh();
+        expect(card()).withContext(`${status}`).toBeNull();
+        expect(width()).toBe('dashboard-grid__full');
+        expect(rows()).toEqual([['Crawler', 'Not used yet']]);
+        expect(text('app-attention-card')).toBe('Needs attention No problems found 1 alert rule on');
+      }
+      http.getRotatorTraffic.and.callFake(hours => of(trafficOf(hours)));
+      http.getRotatingProxies.and.returnValue(of([]));
+      refresh();
+      expect(card()).toBeNull();
+      expect(width()).toBe('dashboard-grid__full');
+    });
+
+    it('says so when traffic could not be loaded', () => {
+      fixture.destroy();
+      http.getRotatorTraffic.and.returnValue(throwError(() => new HttpErrorResponse({status: 500})));
+      fixture = TestBed.createComponent(DashboardComponent);
+      component = fixture.componentInstance;
+      fixture.detectChanges();
+      expect(text('app-traffic-card')).toContain('Traffic could not be loaded.');
+      expect(text('app-attention-card')).toContain('Could not check traffic.');
+    });
   });
 
   it('loads the connection details of a rotating proxy when asked', async () => {
@@ -452,7 +596,6 @@ describe('DashboardComponent', () => {
     view.statusBreakdown = null;
     view.aliveByProtocol = null;
     view.proxyCount = null;
-    view.fastestAliveProxies = null;
     view.info = {checksThisMonth: 34, reputationBreakdown: null, countryBreakdown: null};
     refresh();
 
@@ -461,7 +604,6 @@ describe('DashboardComponent', () => {
       .toEqual(['—', '—', '—', '—']);
     expect(text('app-protocols-card')).toBe('Protocols Not available yet.');
     expect(text('app-breakdown-card')).toBe('Reputation Not available yet.');
-    expect(text('app-fastest-card')).toContain('Results are not available yet.');
     expect(status()).toBe('Updating');
     // The live check count is shown even before a snapshot exists.
     expect(text('app-usage-card')).toContain('34 of 1,000');

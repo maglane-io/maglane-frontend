@@ -89,16 +89,20 @@
                 [suggestAlerts]="suggestAlerts()"
                 [now]="now()"
               />
+              @if (showsTraffic()) {
+                <app-traffic-card
+                  class="dashboard-grid__half"
+                  [traffic]="shownTraffic()"
+                  [hours]="trafficHours()"
+                  [canConnect]="hasRotators()"
+                  (hoursChange)="showTraffic($event)"
+                  (connect)="connectToRotator()"
+                />
+              }
               <app-rotators-card
-                class="dashboard-grid__half"
+                [class]="showsTraffic() ? 'dashboard-grid__half' : 'dashboard-grid__full'"
                 [rotators]="rotators()"
-                [healthCurrent]="healthCurrent()"
-                [canOperate]="canOperate()"
-                [now]="now()"
-              />
-              <app-sources-card
-                class="dashboard-grid__half"
-                [sources]="sources()"
+                [traffic]="traffic()"
                 [healthCurrent]="healthCurrent()"
                 [canOperate]="canOperate()"
                 [now]="now()"
@@ -108,6 +112,7 @@
                   class="dashboard-grid__usage"
                   [allowances]="allowances()"
                   [checksThisMonth]="data.info.checksThisMonth"
+                  [trafficBytes]="traffic()?.monthBytes ?? null"
                   [canOperate]="canOperate()"
                   [now]="now()"
                 />
@@ -119,13 +124,15 @@
                   [parts]="reputation()"
                   emptyText="No active proxies."
                 />
-                <app-fastest-card
-                  class="dashboard-grid__half"
-                  [proxies]="data.fastestAliveProxies"
-                  [healthCurrent]="healthCurrent()"
-                  [healthOutdated]="healthOutdated()"
-                  [now]="now()"
-                />
+              }
+              <app-sources-card
+                [class]="empty() ? 'dashboard-grid__full' : 'dashboard-grid__half'"
+                [sources]="sources()"
+                [healthCurrent]="healthCurrent()"
+                [canOperate]="canOperate()"
+                [now]="now()"
+              />
+              @if (!empty()) {
                 <app-proxies-per-country-card class="dashboard-grid__half" [countries]="countries()" />
               }
             </div>

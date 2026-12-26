@@ -9,18 +9,26 @@
 @container dashboard-card (max-width: 460px) {
   .rotator-row { grid-template-columns: minmax(0, 1fr) auto; }
 
-  // The button takes the place of the last use. Protocol and last use are on the page it belongs to.
-  .rotator-row__protocol,
-  .rotator-row__used { display: none; }
+  // The protocol is on the page the row belongs to.
+  .rotator-row__protocol { display: none; }
 
   .rotator-row__main {
     grid-column: 1;
     grid-row: 1 / 3;
   }
 
-  .rotator-row__side {
+  // The button takes the place of the requests, which get a line of their own.
+  .rotator-row__side { display: contents; }
+
+  .rotator-row__side > :first-child {
     grid-column: 2;
     grid-row: 1;
+    justify-self: end;
+  }
+
+  .rotator-row__activity {
+    grid-column: 1 / -1;
+    grid-row: 3;
   }
 
   .rotator-row__connect {

@@ -1,6 +1,6 @@
 import {createChartScene, renderChartSvg} from '@tanstack/charts';
 import type {ChartTooltipContentContext} from '@tanstack/charts';
-import {ACTIVE_COLOR, ALIVE_COLOR, buildPoolChart, pointsInRange, poolTicks} from './dashboard-charts';
+import {ACTIVE_COLOR, ALIVE_COLOR, buildPoolChart, buildTrafficChart, pointsInRange, poolTicks} from './dashboard-charts';
 import {PoolPoint} from './dashboard-data';
 
 const HOUR = 3_600_000;
@@ -36,6 +36,20 @@ describe('pool chart', () => {
     expect(line.map(node => node.getAttribute('d') ?? 'M').join('').match(/M/g)?.length).toBe(2);
   });
 
+  it('breaks both lines and the area where nothing was recorded for too long', () => {
+    const points: PoolPoint[] = [0, 10, 20, 60, 70].map(minutes => ({time: noon + minutes * 60_000, alive: 1000, active: 1500}));
+    const starts = (maxGap?: number) => {
+      const scene = createChartScene(buildPoolChart(points, 'de-DE', format, maxGap), {width: 600, height: 240});
+      const svg = new DOMParser().parseFromString(renderChartSvg(scene, {ariaLabel: 'Pool'}), 'text/html');
+      return [...svg.querySelectorAll('path')]
+        .filter(path => [path.getAttribute('stroke'), path.getAttribute('fill')].some(color => color === ALIVE_COLOR || color === ACTIVE_COLOR))
+        .map(path => path.getAttribute('d')?.match(/M/g)?.length ?? 0)
+        .reduce((sum, count) => sum + count, 0);
+    };
+    expect(starts()).toBe(3);
+    expect(starts(HOUR / 2)).toBe(6);
+  });
+
   it('starts at zero, fits the active count, and names both series in the tooltip', () => {
     const points: PoolPoint[] = [
       {time: noon - HOUR, alive: 1200, active: null},
@@ -55,5 +69,28 @@ describe('pool chart', () => {
     expect(chart.tooltip.content!(focused(1200), tooltipContext)).toEqual(jasmine.objectContaining({rows: [
       {label: 'Alive', value: '1.200', color: ALIVE_COLOR},
     ]}));
+  });
+});
+
+describe('traffic chart', () => {
+  const bars = [{succeeded: 90, failed: 10}, {succeeded: 0, failed: 0}, {succeeded: 40, failed: 160}]
+    .map((bar, index) => ({...bar, total: bar.succeeded + bar.failed, start: noon + index * HOUR, end: noon + (index + 1) * HOUR}));
+
+  it('stacks the failed requests on the others, on one scale that starts at zero', () => {
+    const chart = buildTrafficChart(bars, 'de-DE', format);
+    const scene = createChartScene(chart, {width: 600, height: 160});
+    expect(scene.scales['y'].domain[0]).toBe(0);
+    expect(scene.scales['y'].domain[1]).toBeGreaterThanOrEqual(200);
+    const at = (mark: string, index: number) => scene.points.find(point => point.markId === mark && point.datumIndex === index)!;
+    expect([at('failed', 0).y1Value, at('failed', 0).y2Value]).toEqual([90, 100]);
+    expect([at('failed', 2).y1Value, at('failed', 2).y2Value]).toEqual([40, 200]);
+  });
+
+  it('names the step and both counts in the tooltip', () => {
+    const chart = buildTrafficChart(bars, 'de-DE', format);
+    const scene = createChartScene(chart, {width: 600, height: 160});
+    const point = scene.points.find(candidate => candidate.markId === 'succeeded' && candidate.datumIndex === 2)!;
+    const tooltip = chart.tooltip as {content: (points: unknown[], context: ChartTooltipContentContext) => unknown};
+    expect(JSON.stringify(tooltip.content([point], tooltipContext))).toContain('160');
   });
 });

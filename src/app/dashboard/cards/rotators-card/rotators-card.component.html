@@ -1,6 +1,11 @@
 <section class="dashboard-card" aria-labelledby="dashboard-rotators-title">
   <header class="dashboard-card__header">
-    <h2 id="dashboard-rotators-title" class="dashboard-card__title">Rotating proxies</h2>
+    <h2 id="dashboard-rotators-title" class="dashboard-card__title">
+      Rotating proxies
+      @if (traffic() && rotators()?.length) {
+        <span class="dashboard-card__aside">Last 24 h</span>
+      }
+    </h2>
     @if (rotators()?.length) {
       <a class="dashboard-card__link" routerLink="/rotating">View all</a>
     }
@@ -32,7 +37,7 @@
             } @else {
               <span title="The count is not available yet">—</span>
             }
-            <span class="dashboard-list__meta rotator-row__used">{{ lastUsed(rotator) }}</span>
+            <span class="dashboard-list__meta rotator-row__activity">{{ activity(rotator) }}</span>
           </div>
           <button
             hlmBtn

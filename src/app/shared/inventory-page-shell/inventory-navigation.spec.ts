@@ -62,7 +62,7 @@ describe('Inventory sidebar navigation', () => {
           dashboardView: {status: 'FRESH', rebuilding: false, checkerSettingsPending: false, healthOutdated: false, collectedAt: null, computedAt: null, healthCollectedAt: null,
             info: {checksThisMonth: 0,
               reputationBreakdown: {good: 0, neutral: 0, poor: 0, unknown: 0}, countryBreakdown: []},
-            fastestAliveProxies: [], statusBreakdown: {alive: 0, dead: 0, unchecked: 0},
+            statusBreakdown: {alive: 0, dead: 0, unchecked: 0},
             aliveByProtocol: {http: 0, https: 0, socks4: 0, socks5: 0}, proxyCount: 0},
           proxyLimit: null, proxyHistory: [], recentAliveHistory: [], aliveHistory: [],
         }})}},

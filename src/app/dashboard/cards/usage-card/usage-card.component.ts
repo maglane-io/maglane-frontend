@@ -5,6 +5,7 @@ import {HlmSkeleton} from '@spartan-ng/helm/skeleton';
 import {WorkspaceAllowances} from '../../../models/Workspace';
 import {formatApproximateDuration} from '../../../shared/cadence-format';
 import {DashboardPart, hasCurrentPacing} from '../../dashboard-data';
+import {formatTraffic} from '../../dashboard-traffic';
 
 interface UsageMeter {
   label: string;
@@ -42,10 +43,19 @@ export class UsageCardComponent {
   readonly allowances = input.required<DashboardPart<WorkspaceAllowances>>();
   /** Checks this month from the live meter; newer than the figure in the allowances. */
   readonly checksThisMonth = input.required<number>();
+  /** Bytes through rotating proxies this calendar month; null while unknown. */
+  readonly trafficBytes = input<number | null>(null);
   /** May change how often checks and scrapes run. */
   readonly canOperate = input(false);
   readonly now = input.required<number>();
-  private readonly dayFormat = new Intl.DateTimeFormat(inject(LOCALE_ID), {day: '2-digit', month: '2-digit'});
+  private readonly locale = inject(LOCALE_ID);
+  private readonly dayFormat = new Intl.DateTimeFormat(this.locale, {day: '2-digit', month: '2-digit'});
+  private readonly numberFormat = new Intl.NumberFormat(this.locale, {maximumFractionDigits: 1});
+
+  readonly trafficLabel = computed(() => {
+    const bytes = this.trafficBytes();
+    return bytes ? formatTraffic(bytes, value => this.numberFormat.format(value)) : null;
+  });
 
   /** Empty while the allowance figures are missing or belong to another month. */
   readonly meters = computed<UsageMeter[]>(() => {

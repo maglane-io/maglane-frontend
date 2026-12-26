@@ -31,16 +31,6 @@ export const DASHBOARD_QUERY = `#graphql
             count
           }
         }
-        fastestAliveProxies(limit: 8) {
-          id
-          ip
-          port
-          responseTime
-          country
-          reputationLabel
-          reputationScore
-          latestCheck
-        }
         statusBreakdown {
           alive
           dead
@@ -124,8 +114,8 @@ export type DashboardSnapshotStatus = 'FRESH' | 'STALE' | 'PENDING' | 'FAILED';
  * The dashboard served from a shared snapshot. Parts the snapshot has no value
  * for are null, never zero. The check count is read live.
  *
- * The health parts (statusBreakdown, aliveByProtocol and fastestAliveProxies)
- * are the previous result while healthOutdated: checker settings changed and results under them are not built yet.
+ * The health parts (statusBreakdown and aliveByProtocol) are the previous result while healthOutdated:
+ * checker settings changed and results under them are not built yet.
  */
 export interface DashboardView {
   status: DashboardSnapshotStatus;
@@ -139,7 +129,6 @@ export interface DashboardView {
   /** When the build that computed the health parts started. */
   healthCollectedAt: string | null;
   info: DashboardViewInfo;
-  fastestAliveProxies: FastestAliveProxy[] | null;
   statusBreakdown: StatusBreakdown | null;
   aliveByProtocol: ProtocolBreakdown | null;
   proxyCount: number | null;
@@ -184,17 +173,6 @@ export interface JudgeValidProxy {
   eliteProxies: number;
   anonymousProxies: number;
   transparentProxies: number;
-}
-
-export interface FastestAliveProxy {
-  id: number;
-  ip: string;
-  port: number;
-  responseTime: number;
-  country: string;
-  reputationLabel: string;
-  reputationScore: number;
-  latestCheck?: string;
 }
 
 export interface ProxyHistoryEntry {

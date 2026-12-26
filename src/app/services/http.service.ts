@@ -17,6 +17,7 @@ import {ProxyStatistic, ProxyStatisticsPage, ProxyStatisticsQuery} from '../mode
 import {ProxyStatisticResponseDetail} from '../models/ProxyStatisticResponseDetail';
 import {ProxyStatisticHours} from '../models/ProxyStatisticHour';
 import {RotatorFilters, RotatingProxy, CreateRotatingProxy, RotatingProxyNext, RotatingProxyInstance} from '../models/RotatingProxy';
+import {RotatorTraffic, RotatorTrafficHours} from '../models/RotatorTraffic';
 import {map} from 'rxjs/operators';
 import {DeleteSettings} from '../models/DeleteSettings';
 import {ScrapeSourceDeleteSettings} from '../models/ScrapeSourceDeleteSettings';
@@ -265,6 +266,10 @@ export class HttpService {
     return this.http
       .get<{rotating_proxies: RotatingProxy[]}>(`${this.apiUrl}/rotatingProxies`)
       .pipe(map(res => res?.rotating_proxies ?? []));
+  }
+
+  getRotatorTraffic(hours: RotatorTrafficHours) {
+    return this.http.get<RotatorTraffic>(`${this.apiUrl}/rotatingProxies/traffic`, {params: {hours}});
   }
 
   getRotatingProxyInstances() {

@@ -1,9 +1,11 @@
 import {AlertsPage} from '../models/Alert';
 import {RotatingProxy} from '../models/RotatingProxy';
+import {RotatorTraffic} from '../models/RotatorTraffic';
 import {ScrapeSourceInfo} from '../models/ScrapeSourceInfo';
 import {scrapeStatusTone} from '../models/ScrapeSourceStatus';
 import {WorkspaceAllowances} from '../models/Workspace';
 import {CountryBreakdownEntry, DashboardView, ProtocolBreakdown, ProxyHistoryEntry, ProxySnapshotEntry, ReputationBreakdown} from '../services/graphql.service';
+import {bothKinds, decidedRequests, failedRequests, failedShare, failingTone, failureReasons} from './dashboard-traffic';
 
 const HOUR = 3_600_000;
 /** Active proxies are recorded every hour; an older sample than this says nothing about a point. */
@@ -85,7 +87,7 @@ export interface AliveChange {
 
 /**
  * How the alive count, taken at `countedAt`, differs from the sample closest to `hours` before. Null without
- * a sample from about that time, and for a recorded zero: the recorder also writes zero while checker settings are applied.
+ * a sample from about that time, and for a recorded zero: older backends also recorded zero while checker settings were applied.
  */
 export function aliveChange(points: readonly PoolPoint[], alive: number | null, countedAt: number, hours: number): AliveChange | null {
   if (alive === null || !Number.isFinite(countedAt) || !points.length) return null;
@@ -195,13 +197,15 @@ export interface AttentionInput {
   proxyLimit: number | null;
   alerts: DashboardPart<AlertsPage>;
   rotators: DashboardPart<RotatingProxy[]>;
+  traffic: DashboardPart<RotatorTraffic>;
   sources: DashboardPart<ScrapeSourceInfo[]>;
   allowances: DashboardPart<WorkspaceAllowances>;
   now: number;
-  format: {count: (value: number) => string; day: (iso: string) => string};
+  format: {count: (value: number) => string; day: (iso: string) => string; time: (iso: string) => string};
 }
 
 const MAX_INCIDENTS = 4;
+const MAX_FAILING_ROTATORS = 3;
 
 /** Everything that needs a person, the serious problems first. */
 export function buildAttentionItems(input: AttentionInput): AttentionItem[] {
@@ -210,6 +214,7 @@ export function buildAttentionItems(input: AttentionInput): AttentionItem[] {
     ...incidentItems(input),
     ...deliveryItems(input),
     ...rotatorItems(input),
+    ...failingRotatorItems(input),
     ...allowanceItems(input),
     ...sourceItems(input),
   ];
@@ -286,6 +291,36 @@ function rotatorItems({rotators, healthCurrent}: AttentionInput): AttentionItem[
     detail: empty.length === 1 ? 'Requests through this rotating proxy fail' : empty.map(rotator => rotator.name).join(', '),
     link: '/rotating',
   }];
+}
+
+/** Rotating proxies that fail many requests right now. Ones without an alive proxy are listed as that. */
+function failingRotatorItems({rotators, traffic, healthCurrent, format}: AttentionInput): AttentionItem[] {
+  if (!rotators || !traffic) return [];
+  const recent = new Map(traffic.rotators.map(entry => [entry.id, bothKinds(entry.recent)]));
+  const failing = rotators.flatMap(rotator => {
+    const counts = recent.get(rotator.id);
+    const tone = counts && !(healthCurrent && rotator.alive_proxy_count === 0) ? failingTone(counts) : null;
+    return counts && tone ? [{rotator, counts, tone, share: failedRequests(counts) / decidedRequests(counts)}] : [];
+  }).sort((a, b) => b.share - a.share);
+  const items = failing.slice(0, MAX_FAILING_ROTATORS).map(({rotator, counts, tone}): AttentionItem => {
+    const [reason] = failureReasons(counts);
+    return {
+      id: `rotator-failing-${rotator.id}`, tone,
+      title: `${rotator.name}: ${failedShare(counts, format.count)} of ${format.count(decidedRequests(counts))} requests failed since ${format.time(traffic.recentFrom)}`,
+      detail: `Most common reason: ${reason.label.toLowerCase()}`,
+      link: '/rotating',
+    };
+  });
+  const more = failing.slice(MAX_FAILING_ROTATORS);
+  if (more.length) {
+    items.push({
+      id: 'rotators-failing-more', tone: more[0].tone,
+      title: `${more.length} more rotating ${more.length === 1 ? 'proxy fails' : 'proxies fail'} many requests`,
+      detail: joinNames([...more.slice(0, 5).map(({rotator}) => rotator.name), ...(more.length > 5 ? [`${more.length - 5} more`] : [])]),
+      link: '/rotating',
+    });
+  }
+  return items;
 }
 
 function allowanceItems({allowances, format, now}: AttentionInput): AttentionItem[] {

@@ -47,6 +47,9 @@
           </span>
         </div>
       }
+      @if (trafficLabel(); as traffic) {
+        <p class="usage__value usage__traffic"><strong>{{ traffic }}</strong> through rotating proxies this month</p>
+      }
     }
   </div>
   <p class="dashboard-card__foot">
