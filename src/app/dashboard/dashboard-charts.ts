@@ -1,4 +1,4 @@
-import {areaY, defineChart, lineY, rect} from '@tanstack/charts';
+import {areaY, defineChart, dot, lineY, rect} from '@tanstack/charts';
 import {scaleLinear} from '@tanstack/charts/scales/linear';
 import {hlmChartTooltip, HLM_CHART_THEME} from '@spartan-ng/helm/chart';
 import type {PoolPoint} from './dashboard-data';
@@ -31,7 +31,10 @@ export function poolTicks(from: number, to: number): number[] {
 /** A point without counts, which breaks the lines where nothing was recorded for a while. */
 type PoolGap = Omit<PoolPoint, 'alive'> & {alive: number | null};
 
-function withGaps(points: readonly PoolPoint[], maxGap: number): PoolGap[] {
+function withGaps(points: readonly PoolPoint[], longest: number): PoolGap[] {
+  // A recorder that always samples less often leaves no gaps, only a coarser line.
+  const steps = points.slice(1).map((point, index) => point.time - points[index].time).sort((a, b) => a - b);
+  const maxGap = Math.max(longest, (steps[Math.floor(steps.length / 2)] ?? 0) * 3);
   return points.flatMap((point, index): PoolGap[] => {
     const previous = points[index - 1];
     return previous && point.time - previous.time > maxGap
@@ -40,9 +43,12 @@ function withGaps(points: readonly PoolPoint[], maxGap: number): PoolGap[] {
   });
 }
 
-/** `maxGap` is the longest time between two samples that still counts as a continuous line. */
+/** `maxGap` is the longest time between two samples that is drawn as a line, unless the samples are usually further apart. */
 export function buildPoolChart(points: readonly PoolPoint[], locale: string, format: (value: number) => string, maxGap = Infinity) {
   const samples = withGaps(points, maxGap);
+  // A sample between two gaps has no neighbour to draw a line to, so it gets a dot instead.
+  const isolated = samples.filter((sample, index) =>
+    sample.alive !== null && samples.length > 1 && (samples[index - 1]?.alive ?? null) === null && (samples[index + 1]?.alive ?? null) === null);
   const from = points[0]?.time ?? 0;
   const to = points[points.length - 1]?.time ?? 1;
   const max = Math.max(1, ...points.map(point => Math.max(point.alive, point.active ?? 0)));
@@ -55,6 +61,7 @@ export function buildPoolChart(points: readonly PoolPoint[], locale: string, for
       // A point without a recent active count breaks this line.
       lineY(samples, {id: 'active', x: 'time', y: 'active', stroke: ACTIVE_COLOR, strokeWidth: 1.5}),
       lineY(samples, {id: 'alive', x: 'time', y: 'alive', stroke: ALIVE_COLOR, strokeWidth: 2}),
+      dot(isolated, {id: 'isolated', x: 'time', y: 'alive', fill: ALIVE_COLOR, r: 2}),
     ],
     scales: {
       x: {scale: () => scaleLinear().domain([from, to]), axis: {ticks: {values: poolTicks(from, to), format: value => tick.format(value)}}},
@@ -83,11 +90,15 @@ export function buildTrafficChart(bars: readonly TrafficBar[], locale: string, f
   const max = Math.max(1, ...bars.map(bar => bar.total));
   const tick = new Intl.DateTimeFormat(locale, to - from > 36 * HOUR ? {day: '2-digit', month: '2-digit'} : {hour: '2-digit', minute: '2-digit'});
   const title = new Intl.DateTimeFormat(locale, {weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'});
-  const middle = (bar: TrafficBar) => (bar.start + bar.end) / 2;
+  // The gaps are part of the times: an inset would also cut into the heights, and hide a few failures.
+  const gap = (bar: TrafficBar) => (bar.end - bar.start) * 0.06;
+  const place = {
+    x: (bar: TrafficBar) => (bar.start + bar.end) / 2, x1: (bar: TrafficBar) => bar.start + gap(bar), x2: (bar: TrafficBar) => bar.end - gap(bar), inset: 0,
+  };
   return defineChart({
     marks: [
-      rect(bars, {id: 'succeeded', x: middle, x1: 'start', x2: 'end', y1: () => 0, y2: 'succeeded', fill: ALIVE_COLOR, inset: 1}),
-      rect(bars, {id: 'failed', x: middle, x1: 'start', x2: 'end', y1: 'succeeded', y2: 'total', fill: FAILED_COLOR, inset: 1}),
+      rect(bars, {...place, id: 'succeeded', y1: () => 0, y2: 'succeeded', fill: ALIVE_COLOR}),
+      rect(bars, {...place, id: 'failed', y1: 'succeeded', y2: 'total', fill: FAILED_COLOR}),
     ],
     scales: {
       x: {scale: () => scaleLinear().domain([from, to]), axis: {ticks: {values: poolTicks(from, to), format: value => tick.format(value)}}},

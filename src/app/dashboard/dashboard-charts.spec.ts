@@ -50,6 +50,19 @@ describe('pool chart', () => {
     expect(starts(HOUR / 2)).toBe(6);
   });
 
+  it('keeps a sample between two gaps visible as a dot', () => {
+    const points: PoolPoint[] = [0, 10, 20, 90, 160, 170].map(minutes => ({time: noon + minutes * 60_000, alive: minutes, active: null}));
+    const scene = createChartScene(buildPoolChart(points, 'de-DE', format, HOUR / 2), {width: 600, height: 240});
+    expect(scene.points.filter(point => point.markId === 'isolated').map(point => point.yValue)).toEqual([90]);
+  });
+
+  it('draws one line when samples are always further apart', () => {
+    const hourly: PoolPoint[] = [0, 1, 2, 3].map(hours => ({time: noon + hours * HOUR, alive: 1000, active: 1500}));
+    const scene = createChartScene(buildPoolChart(hourly, 'de-DE', format, HOUR / 2), {width: 600, height: 240});
+    const svg = new DOMParser().parseFromString(renderChartSvg(scene, {ariaLabel: 'Pool'}), 'text/html');
+    expect(svg.querySelector('[stroke-width="2"]')?.getAttribute('d')?.match(/M/g)?.length).toBe(1);
+  });
+
   it('starts at zero, fits the active count, and names both series in the tooltip', () => {
     const points: PoolPoint[] = [
       {time: noon - HOUR, alive: 1200, active: null},
