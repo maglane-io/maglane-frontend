@@ -1,6 +1,6 @@
 import {DialogComponent} from '../../../shared/ui/dialog.component';
 import {CountryMapCanvasComponent} from './country-map-canvas.component';
-import {Component, Input} from '@angular/core';
+import {ChangeDetectionStrategy, Component, computed, input, signal} from '@angular/core';
 import {DecimalPipe, NgTemplateOutlet} from '@angular/common';
 import {Params, RouterLink} from '@angular/router';
 
@@ -172,18 +172,25 @@ function getRegionLookup(): Map<string, string> {
 
 @Component({
   selector: 'app-proxies-per-country-card',
-  standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [DialogComponent, CountryMapCanvasComponent, DecimalPipe, NgTemplateOutlet, RouterLink],
   templateUrl: './proxies-per-country-card.component.html',
   styleUrl: './proxies-per-country-card.component.scss'
 })
 export class ProxiesPerCountryCardComponent {
-  /** Active proxies per country, the most first. */
-  @Input() countries: CountryShare[] = [];
+  /** Active proxies per country, the most first. Null while the counts are not available. */
+  readonly countries = input<CountryShare[] | null>(null);
 
   readonly listLimit = 8;
-  showAllCountries = false;
-  searchTerm = '';
+  readonly showAllCountries = signal(false);
+  readonly searchTerm = signal('');
+
+  readonly visibleCountries = computed(() => (this.countries() ?? []).slice(0, this.listLimit));
+  readonly hasMoreCountries = computed(() => (this.countries()?.length ?? 0) > this.listLimit);
+  readonly filteredCountries = computed(() => {
+    const term = this.searchTerm().trim().toLowerCase();
+    return (this.countries() ?? []).filter(entry => entry.name.toLowerCase().includes(term));
+  });
 
   countryFlag(name: string): string {
     const code = this.resolveCountryCode(name);
@@ -191,22 +198,9 @@ export class ProxiesPerCountryCardComponent {
     return emoji ?? '🌐';
   }
 
-  visibleCountries(): CountryShare[] {
-    return this.countries.slice(0, this.listLimit);
-  }
-
-  hasMoreCountries(): boolean {
-    return this.countries.length > this.listLimit;
-  }
-
-  filteredCountries(): CountryShare[] {
-    const term = this.searchTerm.trim().toLowerCase();
-    return term ? this.countries.filter(entry => entry.name.toLowerCase().includes(term)) : this.countries;
-  }
-
-  /** Opens the proxy list with the proxies this row counts. Proxies without a country are stored as N/A. */
+  /** Opens the proxy list with the proxies this row counts. A missing country is stored in one of three spellings. */
   countryFilter(country: CountryShare): Params {
-    return {state: 'active', country: country.name === 'Unknown' ? 'N/A' : country.name};
+    return {state: 'active', country: country.name === 'Unknown' ? ['N/A', 'Unknown', 'UNK'] : country.name};
   }
 
   private resolveCountryCode(name: string | undefined | null): string | undefined {

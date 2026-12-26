@@ -4,8 +4,8 @@ import {ScrapeSourceInfo} from '../models/ScrapeSourceInfo';
 import {WorkspaceAllowances} from '../models/Workspace';
 import {DashboardView} from '../services/graphql.service';
 import {
-  aliveChangeInDay, anonymityParts, AttentionInput, buildAttentionItems, buildPoolHistory, PoolPoint, protocolCounts, SOURCE_PAGE_SIZE, sourceName,
-  summarizeCountries, summarizePool,
+  alertCoverage, aliveChange, AttentionInput, attentionNotes, buildAttentionItems, buildPoolHistory, hasCurrentPacing, joinNames, PoolPoint, poolParts,
+  protocolCounts, SOURCE_PAGE_SIZE, sourceCoverageNote, sourceName, summarizeCountries, summarizePool,
 } from './dashboard-data';
 
 const view = (changes: Partial<DashboardView>, reputation: DashboardView['info']['reputationBreakdown'] = null) => ({
@@ -23,8 +23,19 @@ describe('summarizePool', () => {
     expect(summarizePool(view({proxyCount: 1000}))).toEqual({alive: null, active: null, dead: null, unchecked: null, inactive: null});
   });
 
-  it('never goes negative when the counts come from different moments', () => {
-    expect(summarizePool(view({proxyCount: 9}, {good: 10, neutral: 0, poor: 0, unknown: 0})).inactive).toBe(0);
+  it('has no inactive count when the counts come from different moments', () => {
+    expect(summarizePool(view({proxyCount: 9}, {good: 10, neutral: 0, poor: 0, unknown: 0})).inactive).toBeNull();
+  });
+});
+
+describe('poolParts', () => {
+  const pool = {alive: 70, active: 100, dead: 20, unchecked: 10, inactive: 5};
+
+  it('splits the pool only when every count is known and they add up', () => {
+    expect(poolParts(pool)?.map(part => [part.id, part.count])).toEqual([['alive', 70], ['dead', 20], ['unchecked', 10], ['inactive', 5]]);
+    expect(poolParts({...pool, dead: 19})).toBeNull();
+    expect(poolParts({...pool, inactive: null})).toBeNull();
+    expect(poolParts({...pool, active: null})).toBeNull();
   });
 });
 
@@ -37,24 +48,43 @@ describe('buildPoolHistory', () => {
     expect(history.map(point => [point.alive, point.active])).toEqual([[70, null], [71, 80], [72, 90]]);
   });
 
+  it('leaves the active count out where the hourly samples are missing', () => {
+    const history = buildPoolHistory(
+      [{count: 70, recordedAt: at('10:00')}, {count: 71, recordedAt: at('12:00')}, {count: 72, recordedAt: at('12:10')}, {count: 73, recordedAt: at('15:00')}],
+      [{count: 80, recordedAt: at('10:00')}, {count: 90, recordedAt: at('15:00')}],
+    );
+    expect(history.map(point => point.active)).toEqual([80, 80, null, 90]);
+  });
+
   it('skips samples without a valid time', () => {
     expect(buildPoolHistory([{count: 1, recordedAt: ''}], [])).toEqual([]);
   });
 });
 
-describe('aliveChangeInDay', () => {
+describe('aliveChange', () => {
+  const now = Date.parse(at('12:00'));
   const points = (...hoursAgo: number[]): PoolPoint[] =>
-    hoursAgo.map(hours => ({time: Date.parse(at('12:00')) - hours * 3_600_000, alive: 100 + hours, active: null}));
+    hoursAgo.map(hours => ({time: now - hours * 3_600_000, alive: 100 + hours, active: null}));
 
-  it('compares with the sample from a day before', () => {
-    expect(aliveChangeInDay(points(30, 24, 12, 0), 110)).toBe(110 - 124);
+  it('compares with the sample closest to the start of the range and gives its real age', () => {
+    expect(aliveChange(points(30, 25, 12, 0), 110, now, 24)).toEqual({difference: 110 - 125, hoursAgo: 25});
+    expect(aliveChange(points(170, 25, 0), 110, now, 168)).toEqual({difference: 110 - 270, hoursAgo: 170});
+  });
+
+  it('counts back from when the alive count was taken', () => {
+    expect(aliveChange(points(30, 24), 110, now - 6 * 3_600_000, 24)).toEqual({difference: 110 - 130, hoursAgo: 24});
   });
 
   it('stays silent without a sample from about that time', () => {
-    expect(aliveChangeInDay(points(12, 0), 110)).toBeNull();
-    expect(aliveChangeInDay(points(40, 0), 110)).toBeNull();
-    expect(aliveChangeInDay(points(24, 0), null)).toBeNull();
-    expect(aliveChangeInDay([], 110)).toBeNull();
+    expect(aliveChange(points(12, 0), 110, now, 24)).toBeNull();
+    expect(aliveChange(points(40, 0), 110, now, 24)).toBeNull();
+    expect(aliveChange(points(24, 0), null, now, 24)).toBeNull();
+    expect(aliveChange(points(24, 0), 110, NaN, 24)).toBeNull();
+    expect(aliveChange([], 110, now, 24)).toBeNull();
+  });
+
+  it('does not compare with a zero, which is also recorded while settings are applied', () => {
+    expect(aliveChange([{time: now - 24 * 3_600_000, alive: 0, active: null}], 110, now, 24)).toBeNull();
   });
 });
 
@@ -64,6 +94,16 @@ describe('summarizeCountries', () => {
       {country: 'Unknown', count: 10}, {country: 'N/A', count: 5}, {country: 'unk', count: 3}, {country: '', count: 2},
       {country: 'Germany', count: 60}, {country: 'France', count: 0},
     ])).toEqual([{name: 'Germany', value: 60, percentage: 75}, {name: 'Unknown', value: 20, percentage: 25}]);
+  });
+
+  it('joins spellings that differ in case under the most common one', () => {
+    expect(summarizeCountries([{country: 'germany', count: 5}, {country: 'Germany', count: 60}, {country: 'GERMANY', count: 15}]))
+      .toEqual([{name: 'Germany', value: 80, percentage: 100}]);
+  });
+
+  it('tells missing counts from no countries', () => {
+    expect(summarizeCountries(null)).toBeNull();
+    expect(summarizeCountries([])).toEqual([]);
   });
 });
 
@@ -82,11 +122,15 @@ describe('protocolCounts', () => {
   });
 });
 
-describe('anonymityParts', () => {
-  it('adds up the levels over all judges', () => {
-    const judge = {judgeUrl: '', eliteProxies: 5, anonymousProxies: 2, transparentProxies: 1};
-    expect(anonymityParts([judge, judge])?.map(part => part.count)).toEqual([10, 4, 2]);
-    expect(anonymityParts(null)).toBeNull();
+describe('hasCurrentPacing', () => {
+  const allowances = {period_start: '2026-12-01T00:00:00Z', period_end: '2027-01-01T00:00:00Z', computed_at: at('11:00')} as WorkspaceAllowances;
+  const now = Date.parse(at('12:00'));
+
+  it('accepts figures computed in the running period only', () => {
+    expect(hasCurrentPacing(allowances, now)).toBeTrue();
+    expect(hasCurrentPacing({...allowances, computed_at: undefined}, now)).toBeFalse();
+    expect(hasCurrentPacing({...allowances, computed_at: '2026-11-30T23:00:00Z'}, now)).toBeFalse();
+    expect(hasCurrentPacing(allowances, Date.parse('2027-01-01T00:00:00Z'))).toBeFalse();
   });
 });
 
@@ -97,14 +141,18 @@ describe('buildAttentionItems', () => {
   const source = (id: number, status: string) => ({
     id, url: `https://lists.example.net/${id}.txt`, last_scrape_status: status,
   }) as ScrapeSourceInfo;
+  const pacing = (changes: Partial<WorkspaceAllowances> = {}) => ({
+    checks_exhausted: false, scrapes_exhausted: false, period_start: '2026-12-01', period_end: '2027-01-01', computed_at: at('11:00'), ...changes,
+  }) as WorkspaceAllowances;
   const input = (changes: Partial<AttentionInput> = {}): AttentionInput => ({
     pool: {alive: 70, active: 80, dead: 10, unchecked: 0, inactive: 0},
     healthCurrent: true,
     proxyLimit: null,
-    alerts: {rules: [], incidents: []} as unknown as AlertsPage,
+    alerts: {rules: [], incidents: [], deliveries: []} as unknown as AlertsPage,
     rotators: [],
     sources: [],
-    allowances: {checks_exhausted: false, scrapes_exhausted: false, period_end: '2027-01-01'} as WorkspaceAllowances,
+    allowances: pacing(),
+    now: Date.parse(at('12:00')),
     format: {count: String, day: iso => iso.slice(5, 10)},
     ...changes,
   });
@@ -118,7 +166,7 @@ describe('buildAttentionItems', () => {
   it('describes open incidents and links to them', () => {
     const [item] = buildAttentionItems(input({alerts: {
       rules: [rule(1), rule(2, {active_incident_id: null})],
-      incidents: [{id: 10, opened_at: at('08:00')}],
+      incidents: [{id: 10, opened_at: at('08:00')}], deliveries: [],
     } as unknown as AlertsPage}));
     expect(item).toEqual({
       id: 'incident-10', tone: 'bad', title: 'Rule 1', detail: 'Success rate 76%, limit 90%', since: at('08:00'),
@@ -126,9 +174,37 @@ describe('buildAttentionItems', () => {
     });
   });
 
+  it('says so when an open incident has no current reading', () => {
+    const alerts = {rules: [rule(1, {last_value: null})], incidents: [], deliveries: []} as unknown as AlertsPage;
+    expect(buildAttentionItems(input({alerts}))[0].detail).toBe('Success rate: no current reading, limit 90%');
+  });
+
+  it('reports failed messages of open incidents once per incident', () => {
+    const delivery = (incident: number, status: string, name: string) => ({incident_id: incident, status, destination_name: name});
+    const alerts = {
+      rules: [rule(1), rule(2), rule(3, {active_incident_id: null})], incidents: [],
+      deliveries: [
+        delivery(10, 'failed', 'Email'), delivery(10, 'failed', 'Webhook'), delivery(10, 'delivered', 'Chat'), delivery(20, 'failed', 'Email'),
+        delivery(30, 'failed', 'Email'),
+      ],
+    } as unknown as AlertsPage;
+    expect(buildAttentionItems(input({alerts})).filter(item => item.tone === 'warn').map(item => [item.title, item.detail])).toEqual([
+      ['2 alert messages not delivered', 'Rule 1, to Email, Webhook'], ['Alert message not delivered', 'Rule 2, to Email'],
+    ]);
+  });
+
+  it('ignores allowance figures that are missing or from another period', () => {
+    expect(titles({allowances: pacing({checks_exhausted: true, computed_at: undefined})})).toEqual([]);
+    expect(titles({allowances: pacing({checks_exhausted: true}), now: Date.parse('2027-01-02')})).toEqual([]);
+  });
+
+  it('does not call a pool dead before any check has failed', () => {
+    expect(titles({pool: {alive: 0, active: 80, dead: 0, unchecked: 80, inactive: 0}})).toEqual([]);
+  });
+
   it('groups incidents past the fourth', () => {
     const rules = [1, 2, 3, 4, 5, 6].map(id => rule(id));
-    expect(titles({alerts: {rules, incidents: []} as unknown as AlertsPage}))
+    expect(titles({alerts: {rules, incidents: [], deliveries: []} as unknown as AlertsPage}))
       .toEqual(['Rule 1', 'Rule 2', 'Rule 3', 'Rule 4', '2 more open incidents']);
   });
 
@@ -145,7 +221,7 @@ describe('buildAttentionItems', () => {
     expect(titles({
       proxyLimit: 80,
       sources: [source(1, 'error'), source(2, 'success')],
-      allowances: {checks_exhausted: true, scrapes_exhausted: false, scrapes_run_out_at: '2026-12-28', period_end: '2027-01-01'} as WorkspaceAllowances,
+      allowances: pacing({checks_exhausted: true, scrapes_run_out_at: '2026-12-28'}),
     })).toEqual(['Checks are used up', 'Proxy limit reached', 'Scrapes run out around 12-28', '1 scrape source returned no proxies']);
   });
 
@@ -161,6 +237,41 @@ describe('buildAttentionItems', () => {
   it('says "at least" when the workspace has more sources than were loaded', () => {
     const sources = Array.from({length: SOURCE_PAGE_SIZE}, (_, index) => source(index, index < 2 ? 'error' : 'success'));
     expect(titles({sources})).toEqual(['At least 2 scrape sources returned no proxies']);
+  });
+});
+
+describe('what the list of problems may leave out', () => {
+  const now = Date.parse(at('12:00'));
+  const input = {
+    pool: {alive: 0, active: 80, dead: 0, unchecked: 80, inactive: 0}, healthCurrent: true, sources: [], allowances: undefined, now,
+  } as unknown as AttentionInput;
+
+  it('names the parts it could not check or refresh and the results it waits for', () => {
+    expect(attentionNotes(input, ['alerts'], ['rotating proxies', 'allowances'])).toEqual([
+      'Could not check alerts.', 'Rotating proxies and allowances could not be refreshed.', 'Waiting for the first check results.',
+    ]);
+    expect(attentionNotes({...input, healthCurrent: false}, [], [])).toEqual(['Current check results are not available yet.']);
+  });
+
+  it('mentions the inspected sources only when there may be more', () => {
+    const sources = Array.from({length: SOURCE_PAGE_SIZE}, (_, id) => ({id}) as ScrapeSourceInfo);
+    expect(sourceCoverageNote(sources.slice(1), true)).toBeNull();
+    expect(sourceCoverageNote(sources, true)).toBe('Only the 100 sources with the most alive proxies were checked.');
+    expect(sourceCoverageNote(sources, false)).toBe('Only the first 100 sources were checked.');
+  });
+
+  it('counts the alert rules that are on, without data and past their limit', () => {
+    const rule = {enabled: true, active_incident_id: null, status: 'ok', breach_since: null};
+    const alerts = {rules: [
+      rule, {...rule, status: 'unknown'}, {...rule, status: 'pending', breach_since: at('11:00')},
+      {...rule, active_incident_id: 4, breach_since: at('11:00')}, {...rule, enabled: false, status: 'unknown'},
+    ]} as unknown as AlertsPage;
+    expect(alertCoverage(alerts)).toEqual({on: 4, withoutData: 1, pastLimit: 1});
+    expect(alertCoverage(null)).toBeNull();
+  });
+
+  it('joins names as a sentence does', () => {
+    expect([[], ['a'], ['a', 'b'], ['a', 'b', 'c']].map(joinNames)).toEqual(['', 'a', 'a and b', 'a, b and c']);
   });
 });
 

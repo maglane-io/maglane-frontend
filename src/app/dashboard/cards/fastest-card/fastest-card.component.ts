@@ -18,6 +18,10 @@ import {countryName} from '../../dashboard-data';
 export class FastestCardComponent {
   /** Fastest first; null while no results have been built. */
   readonly proxies = input.required<FastestAliveProxy[] | null>();
+  /** The proxy list can show the alive proxies; it hides them until check results are current. */
+  readonly healthCurrent = input(true);
+  /** The rows are results from earlier checker settings. */
+  readonly healthOutdated = input(false);
   readonly now = input.required<number>();
 
   readonly rows = computed(() => (this.proxies() ?? []).map(proxy => {
@@ -28,7 +32,7 @@ export class FastestCardComponent {
       country: countryName(proxy.country),
       reputation: reputation[0].toUpperCase() + reputation.slice(1),
       reputationColor: `var(--reputation-${reputation})`,
-      checked: formatTimeAgo(proxy.latestCheck, this.now()) ?? '—',
+      checked: formatTimeAgo(proxy.latestCheck, this.now()) ?? 'Check time unknown',
       responseTime: proxy.responseTime,
     };
   }));

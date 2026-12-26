@@ -27,7 +27,7 @@
   }
 
   td {
-    height: 42px;
+    height: 50px;
     border-top: 1px solid var(--ui-line-soft);
     color: var(--ui-text-2);
   }
@@ -40,7 +40,12 @@
 
 .fastest-table__country { width: 19%; }
 .fastest-table__reputation { width: 15%; }
-.fastest-table__checked { width: 15%; }
+
+.fastest-table__checked {
+  display: block;
+  color: var(--ui-text-3);
+  font-size: var(--ui-fs-xs);
+}
 
 .fastest-table .fastest-table__time {
   width: 92px;
@@ -70,13 +75,8 @@
   a:hover { text-decoration: underline; text-underline-offset: 3px; }
 }
 
-@container dashboard-card (max-width: 640px) {
-  .fastest-table__checked { display: none; }
-  .fastest-table__country { width: 22%; }
-  .fastest-table__reputation { width: 17%; }
-}
-
 @container dashboard-card (max-width: 440px) {
   .fastest-table__country,
-  .fastest-table__reputation { display: none; }
+  .fastest-table__reputation,
+  tbody tr:nth-child(n + 6) { display: none; }
 }

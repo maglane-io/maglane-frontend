@@ -1,6 +1,11 @@
 <section class="dashboard-card" aria-labelledby="dashboard-fastest-title">
   <header class="dashboard-card__header">
     <h2 id="dashboard-fastest-title" class="dashboard-card__title">Fastest proxies</h2>
+    @if (rows().length && healthOutdated()) {
+      <span class="dashboard-card__aside">Previous results</span>
+    } @else if (rows().length && healthCurrent()) {
+      <a class="dashboard-card__link" routerLink="/proxies" [queryParams]="{state: 'active', status: 'alive'}">View alive</a>
+    }
   </header>
 
   @if (rows().length) {
@@ -10,7 +15,6 @@
           <th scope="col">Address</th>
           <th scope="col" class="fastest-table__country">Country</th>
           <th scope="col" class="fastest-table__reputation">Reputation</th>
-          <th scope="col" class="fastest-table__checked">Checked</th>
           <th scope="col" class="fastest-table__time">Response</th>
         </tr>
       </thead>
@@ -27,8 +31,10 @@
             <td class="fastest-table__reputation">
               <span class="dashboard-dot" [style.background]="proxy.reputationColor"></span>{{ proxy.reputation }}
             </td>
-            <td class="fastest-table__checked">{{ proxy.checked }}</td>
-            <td class="fastest-table__time">{{ proxy.responseTime | number }} ms</td>
+            <td class="fastest-table__time">
+              {{ proxy.responseTime | number }} ms
+              <span class="fastest-table__checked">{{ proxy.checked }}</span>
+            </td>
           </tr>
         }
       </tbody>

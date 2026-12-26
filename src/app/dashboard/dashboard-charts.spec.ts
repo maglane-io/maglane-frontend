@@ -1,4 +1,4 @@
-import {createChartScene} from '@tanstack/charts';
+import {createChartScene, renderChartSvg} from '@tanstack/charts';
 import type {ChartTooltipContentContext} from '@tanstack/charts';
 import {ACTIVE_COLOR, ALIVE_COLOR, buildPoolChart, pointsInRange, poolTicks} from './dashboard-charts';
 import {PoolPoint} from './dashboard-data';
@@ -24,6 +24,16 @@ describe('pool chart', () => {
       expect(ticks.every(tick => tick.getHours() === 0 && tick.getMinutes() === 0)).toBeTrue();
       expect(ticks[1].getTime() - ticks[0].getTime()).toBe(step * 24 * HOUR);
     }
+  });
+
+  it('breaks the active line where samples are missing', () => {
+    const points: PoolPoint[] = [1500, 1500, null, 1400, 1400].map((active, index) => ({time: noon + index * HOUR, alive: 1000, active}));
+    const scene = createChartScene(buildPoolChart(points, 'de-DE', format), {width: 600, height: 240});
+    const svg = new DOMParser().parseFromString(renderChartSvg(scene, {ariaLabel: 'Pool'}), 'text/html');
+    const line = [...svg.querySelectorAll('[stroke-width="1.5"]')].filter(node => node.getAttribute('stroke') === ACTIVE_COLOR);
+    expect(scene.points.filter(point => point.markId === 'active').length).toBe(4);
+    // Two separate runs, drawn as one path with two starts or as two lines.
+    expect(line.map(node => node.getAttribute('d') ?? 'M').join('').match(/M/g)?.length).toBe(2);
   });
 
   it('starts at zero, fits the active count, and names both series in the tooltip', () => {

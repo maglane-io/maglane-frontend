@@ -39,6 +39,15 @@
   font-size: var(--ui-fs-sm);
 }
 
+// Only where "Needs attention" is below the pool card, out of the first view.
+.dashboard-context__attention {
+  display: none;
+  margin-top: 6px;
+  color: var(--status-warn);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 .dashboard-context__state {
   color: var(--ui-text-2);
   font-weight: 550;
@@ -55,7 +64,8 @@
 .dashboard-grid__pool { grid-column: span 8; }
 .dashboard-grid__attention { grid-column: span 4; }
 .dashboard-grid__half { grid-column: span 6; }
-.dashboard-grid__quarter { grid-column: span 3; }
+.dashboard-grid__usage,
+.dashboard-grid__third { grid-column: span 4; }
 
 .dashboard-start {
   align-items: center;
@@ -86,19 +96,22 @@
 }
 
 .dashboard-skeleton__card.dashboard-grid__pool { min-height: 440px; }
-.dashboard-skeleton__card.dashboard-grid__quarter { min-height: 200px; }
+.dashboard-skeleton__card:is(.dashboard-grid__usage, .dashboard-grid__third) { min-height: 210px; }
 .dashboard-bone--title { width: 9rem !important; height: 14px !important; }
 
 @container dashboard-page (max-width: 1080px) {
-  .dashboard-grid__quarter { grid-column: span 6; }
+  .dashboard-grid__usage { grid-column: 1 / -1; }
+  .dashboard-grid__third { grid-column: span 6; }
 }
 
 @container dashboard-page (max-width: 1000px) {
   .dashboard-grid__pool,
   .dashboard-grid__attention { grid-column: 1 / -1; }
+
+  .dashboard-context__attention { display: inline-block; }
 }
 
 @container dashboard-page (max-width: 720px) {
   .dashboard-grid__half,
-  .dashboard-grid__quarter { grid-column: 1 / -1; }
+  .dashboard-grid__third { grid-column: 1 / -1; }
 }

@@ -232,11 +232,20 @@ describe('ProxiesPerCountryCardComponent', () => {
     fixture.detectChanges();
     const rows = fixture.nativeElement.querySelectorAll('.country-row') as NodeListOf<HTMLAnchorElement>;
     expect(rows.length).toBe(component.listLimit);
-    expect(rows[0].getAttribute('href')).toBe('/proxies?state=active&country=N%2FA');
+    expect(rows[0].getAttribute('href')).toBe('/proxies?state=active&country=N%2FA&country=Unknown&country=UNK');
     expect(rows[1].getAttribute('href')).toBe('/proxies?state=active&country=A');
-    expect(fixture.nativeElement.querySelector('.dashboard-card__link').textContent).toContain('All 10 countries');
-    component.searchTerm = 'unk';
+    expect(fixture.nativeElement.querySelector('.dashboard-card__link').textContent).toContain('View all 10');
+    component.searchTerm.set('unk');
     expect(component.filteredCountries().map(country => country.name)).toEqual(['Unknown']);
+  });
+
+  it('tells missing counts from no active proxies', () => {
+    fixture.componentRef.setInput('countries', null);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Not available yet.');
+    fixture.componentRef.setInput('countries', []);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).not.toContain('Not available yet.');
   });
 
   it('releases pointer capture when the map disappears or the card is destroyed', async () => {

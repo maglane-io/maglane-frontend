@@ -1,6 +1,6 @@
 <section class="dashboard-card" aria-labelledby="dashboard-attention-title">
   <header class="dashboard-card__header">
-    <h2 id="dashboard-attention-title" class="dashboard-card__title">Needs attention</h2>
+    <h2 #heading id="dashboard-attention-title" class="dashboard-card__title attention-title" tabindex="-1">Needs attention</h2>
     @if (items().length) {
       <span class="attention-count">{{ items().length }}</span>
     }
@@ -8,7 +8,7 @@
 
   @if (items().length) {
     <ul class="attention-list">
-      @for (item of items(); track item.id) {
+      @for (item of visible(); track item.id) {
         <li>
           <a [routerLink]="item.link" [queryParams]="item.queryParams">
             <i
@@ -28,27 +28,28 @@
         </li>
       }
     </ul>
+    @if (hiddenCount() > 0) {
+      <button type="button" class="dashboard-card__link attention-more" (click)="showAll.set(true)">Show {{ hiddenCount() }} more</button>
+    }
   } @else if (loading()) {
     <div class="attention-loading" aria-label="Checking for problems">
       @for (row of [1, 2, 3]; track row) {
         <hlm-skeleton class="dashboard-bone" />
       }
     </div>
-  } @else if (missing().length) {
-    <p class="dashboard-note">{{ missingLabel() }}</p>
-  } @else {
+  } @else if (!incomplete()) {
     <div class="attention-clear">
       <i class="icon icon-circle-check" aria-hidden="true"></i>
-      <p>Nothing needs attention</p>
+      <p>{{ quietLabel() }}</p>
     </div>
   }
 
-  @if (items().length && missing().length) {
-    <p class="attention-foot">{{ missingLabel() }}</p>
+  @if (!loading() && notes().length) {
+    <p class="attention-foot">{{ notes().join(" ") }}</p>
   }
-  @if (suggestAlerts()) {
-    <p class="attention-foot">
-      <a class="dashboard-card__link" routerLink="/alerts">Set up an alert</a>
-    </p>
+  @if (coverageLabel(); as label) {
+    <p class="attention-foot"><a class="dashboard-card__link" routerLink="/alerts">{{ label }}</a></p>
+  } @else if (suggestAlerts()) {
+    <p class="attention-foot"><a class="dashboard-card__link" routerLink="/alerts">Set up an alert</a></p>
   }
 </section>

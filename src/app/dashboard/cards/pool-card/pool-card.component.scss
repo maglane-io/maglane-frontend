@@ -3,40 +3,6 @@
   height: 100%;
 }
 
-.pool-ranges {
-  display: inline-flex;
-  gap: 2px;
-  padding: 2px;
-  border: 1px solid var(--ui-line);
-  border-radius: var(--ui-radius-sm);
-
-  button {
-    height: 24px;
-    padding: 0 10px;
-    border: 0;
-    border-radius: 4px;
-    background: transparent;
-    color: var(--ui-text-2);
-    font: inherit;
-    font-size: var(--ui-fs-xs);
-    font-weight: 500;
-    white-space: nowrap;
-    cursor: pointer;
-  }
-
-  button:hover { color: var(--ui-text); }
-
-  button[aria-pressed="true"] {
-    background: var(--ui-hover);
-    color: var(--ui-text);
-  }
-
-  button:focus-visible {
-    outline: 2px solid var(--theme-primary-300);
-    outline-offset: 1px;
-  }
-}
-
 .pool-now {
   display: flex;
   flex-wrap: wrap;
@@ -70,11 +36,14 @@ a.pool-now__value:hover {
   font-size: var(--ui-fs-sm);
 }
 
+.pool-now__context a { color: inherit; text-decoration: none; }
+.pool-now__context a:hover { color: var(--ui-text); text-decoration: underline; text-underline-offset: 3px; }
+
 .pool-now__change .icon { font-size: 11px; }
 
 .pool-chart {
   position: relative;
-  flex: 1 0 256px;
+  flex: 1 0 236px;
 
   // Out of the flow, so the drawn chart never keeps its card from shrinking.
   app-pool-history-chart,
@@ -119,53 +88,59 @@ a.pool-now__value:hover {
 
 .pool-legend__line--alive { background: var(--ui-chart-series); }
 
+.pool-parts {
+  padding-top: 16px;
+  border-top: 1px solid var(--ui-line);
+}
+
+.pool-bar {
+  display: flex;
+  height: 8px;
+  gap: 2px;
+  margin: 0 var(--ui-pad-x);
+  overflow: hidden;
+  border-radius: 4px;
+
+  span { min-width: 3px; flex: 1 1 0; }
+}
+
+.pool-color--alive { background: var(--ui-chart-series); }
+.pool-color--dead { background: var(--status-bad); }
+.pool-color--unchecked { background: var(--ui-text-2); }
+.pool-color--inactive { background: color-mix(in srgb, var(--ui-text-3) 60%, var(--ui-panel)); }
+
 .pool-facts {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(4, auto);
+  justify-content: space-between;
+  gap: 10px 16px;
   margin: 0;
-  border-top: 1px solid var(--ui-line);
-
-  > div {
-    display: flex;
-    min-width: 0;
-    flex-direction: column;
-    justify-content: space-between;
-    padding: 12px var(--ui-pad-x) 14px;
-  }
-
-  > div + div { border-left: 1px solid var(--ui-line); }
+  padding: 12px var(--ui-pad-x) 16px;
 
   dt {
+    display: flex;
+    align-items: center;
     color: var(--ui-text-3);
     font-size: var(--ui-fs-xs);
   }
 
   dd {
-    margin: 2px 0 0;
+    margin: 2px 0 0 16px;
     color: var(--ui-text);
     font-size: 18px;
     font-variant-numeric: tabular-nums;
     font-weight: 600;
   }
 
-  a {
-    color: inherit;
-    text-decoration: none;
-  }
-
+  a { color: inherit; text-decoration: none; }
   a:hover { text-decoration: underline; text-underline-offset: 3px; }
-
-  .pool-facts__limit {
-    margin-left: 6px;
-    color: var(--ui-text-3);
-    font-size: var(--ui-fs-sm);
-    font-weight: 400;
-  }
 }
 
 @container dashboard-card (max-width: 460px) {
-  .pool-chart { flex-basis: 212px; }
-  .pool-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .pool-facts > div:nth-child(odd) { border-left: 0; }
-  .pool-facts > div:nth-child(n + 3) { border-top: 1px solid var(--ui-line); }
+  .pool-chart { flex-basis: 200px; }
+
+  .pool-facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    justify-content: stretch;
+  }
 }

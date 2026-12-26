@@ -3,9 +3,11 @@ import {RotatingProxy} from '../models/RotatingProxy';
 import {ScrapeSourceInfo} from '../models/ScrapeSourceInfo';
 import {scrapeStatusTone} from '../models/ScrapeSourceStatus';
 import {WorkspaceAllowances} from '../models/Workspace';
-import {CountryBreakdownEntry, DashboardView, JudgeValidProxy, ProtocolBreakdown, ProxyHistoryEntry, ProxySnapshotEntry, ReputationBreakdown} from '../services/graphql.service';
+import {CountryBreakdownEntry, DashboardView, ProtocolBreakdown, ProxyHistoryEntry, ProxySnapshotEntry, ReputationBreakdown} from '../services/graphql.service';
 
 const HOUR = 3_600_000;
+/** Active proxies are recorded every hour; an older sample than this says nothing about a point. */
+const ACTIVE_SAMPLE_MAX_AGE = 2 * HOUR;
 
 /** A part of the page with its own request: undefined while it loads, null when it could not be loaded. */
 export type DashboardPart<T> = T | null | undefined;
@@ -19,7 +21,7 @@ export interface PoolSummary {
   dead: number | null;
   /** Active proxies without a result under the current checker settings. */
   unchecked: number | null;
-  /** Paused or archived proxies. */
+  /** Paused or archived proxies. Null while the counts it is derived from come from different moments. */
   inactive: number | null;
 }
 
@@ -33,14 +35,27 @@ export function summarizePool(view: DashboardView): PoolSummary {
     active,
     dead: status?.dead ?? null,
     unchecked: status?.unchecked ?? null,
-    inactive: active === null || view.proxyCount === null ? null : Math.max(0, view.proxyCount - active),
+    inactive: active === null || view.proxyCount === null || view.proxyCount < active ? null : view.proxyCount - active,
   };
+}
+
+export interface PoolPart {
+  id: 'alive' | 'dead' | 'unchecked' | 'inactive';
+  count: number;
+}
+
+/** The parts of the whole pool, or null unless every count is known and they add up. */
+export function poolParts({alive, active, dead, unchecked, inactive}: PoolSummary): PoolPart[] | null {
+  if (alive === null || dead === null || unchecked === null || inactive === null || alive + dead + unchecked !== active) return null;
+  return [
+    {id: 'alive', count: alive}, {id: 'dead', count: dead}, {id: 'unchecked', count: unchecked}, {id: 'inactive', count: inactive},
+  ];
 }
 
 export interface PoolPoint {
   time: number;
   alive: number;
-  /** Active proxies at the last hourly sample before this point; null before the first one. */
+  /** Active proxies at the last hourly sample before this point; null without a recent one. */
   active: number | null;
 }
 
@@ -50,7 +65,8 @@ export function buildPoolHistory(alive: readonly ProxySnapshotEntry[], active: r
   let index = -1;
   return toSamples(alive).map(sample => {
     while (index + 1 < activeSamples.length && activeSamples[index + 1].time <= sample.time) index++;
-    return {time: sample.time, alive: sample.count, active: index < 0 ? null : activeSamples[index].count};
+    const latest = activeSamples[index];
+    return {time: sample.time, alive: sample.count, active: latest && sample.time - latest.time <= ACTIVE_SAMPLE_MAX_AGE ? latest.count : null};
   });
 }
 
@@ -61,16 +77,22 @@ function toSamples(entries: readonly {count: number; recordedAt: string}[] | nul
     .sort((a, b) => a.time - b.time);
 }
 
+export interface AliveChange {
+  difference: number;
+  /** The age of the sample it was compared with. */
+  hoursAgo: number;
+}
+
 /**
- * How the alive count changed over the 24 hours before the newest point, or null without a
- * sample from about that time: an older one would answer a different question.
+ * How the alive count, taken at `countedAt`, differs from the sample closest to `hours` before. Null without
+ * a sample from about that time, and for a recorded zero: the recorder also writes zero while checker settings are applied.
  */
-export function aliveChangeInDay(points: readonly PoolPoint[], alive: number | null): number | null {
-  const last = points[points.length - 1];
-  if (!last || alive === null) return null;
-  const dayAgo = last.time - 24 * HOUR;
-  const baseline = [...points].reverse().find(point => point.time <= dayAgo);
-  return baseline && baseline.time >= dayAgo - 6 * HOUR ? alive - baseline.alive : null;
+export function aliveChange(points: readonly PoolPoint[], alive: number | null, countedAt: number, hours: number): AliveChange | null {
+  if (alive === null || !Number.isFinite(countedAt) || !points.length) return null;
+  const target = countedAt - hours * HOUR;
+  const baseline = points.reduce((best, point) => Math.abs(point.time - target) < Math.abs(best.time - target) ? point : best);
+  if (Math.abs(baseline.time - target) > hours * HOUR / 4 || baseline.alive === 0) return null;
+  return {difference: alive - baseline.alive, hoursAgo: (countedAt - baseline.time) / HOUR};
 }
 
 export interface CountryShare {
@@ -79,17 +101,27 @@ export interface CountryShare {
   percentage: number;
 }
 
-/** Countries by proxy count. The spellings of a missing country are one entry. */
-export function summarizeCountries(breakdown: readonly CountryBreakdownEntry[] | null): CountryShare[] {
-  const counts = new Map<string, number>();
-  for (const entry of breakdown ?? []) {
+/**
+ * Countries by proxy count, or null while the counts are not available. Spellings that differ only in case are one entry,
+ * as in the proxy list's filter, and so are the spellings of a missing country.
+ */
+export function summarizeCountries(breakdown: readonly CountryBreakdownEntry[] | null): CountryShare[] | null {
+  if (!breakdown) return null;
+  const countries = new Map<string, {name: string; value: number; largest: number}>();
+  for (const entry of breakdown) {
     if (entry.count <= 0) continue;
     const name = countryName(entry.country);
-    counts.set(name, (counts.get(name) ?? 0) + entry.count);
+    const known = countries.get(name.toLowerCase());
+    if (!known) {
+      countries.set(name.toLowerCase(), {name, value: entry.count, largest: entry.count});
+      continue;
+    }
+    known.value += entry.count;
+    if (entry.count > known.largest) Object.assign(known, {name, largest: entry.count});
   }
-  const total = [...counts.values()].reduce((sum, count) => sum + count, 0);
-  return [...counts]
-    .map(([name, value]) => ({name, value, percentage: value / total * 100}))
+  const total = [...countries.values()].reduce((sum, country) => sum + country.value, 0);
+  return [...countries.values()]
+    .map(({name, value}) => ({name, value, percentage: value / total * 100}))
     .sort((a, b) => b.value - a.value);
 }
 
@@ -103,7 +135,7 @@ export interface BreakdownPart {
   count: number;
   color: string;
   /** Proxy list filters that show exactly the counted proxies. */
-  filter?: Record<string, string>;
+  filter: Record<string, string>;
 }
 
 export function reputationParts(breakdown: ReputationBreakdown | null): BreakdownPart[] | null {
@@ -132,14 +164,14 @@ export function protocolCounts(breakdown: ProtocolBreakdown | null, alive: numbe
     }));
 }
 
-/** Passed checks per anonymity level over all judges. The levels are ordered, so they share one hue from light to dark. */
-export function anonymityParts(judges: readonly JudgeValidProxy[] | null): BreakdownPart[] | null {
-  const total = (count: (judge: JudgeValidProxy) => number) => judges!.reduce((sum, judge) => sum + count(judge), 0);
-  return judges && [
-    {label: 'Elite', count: total(judge => judge.eliteProxies), color: 'var(--theme-primary-200)'},
-    {label: 'Anonymous', count: total(judge => judge.anonymousProxies), color: 'var(--theme-primary-400)'},
-    {label: 'Transparent', count: total(judge => judge.transparentProxies), color: 'var(--theme-primary-700)'},
-  ];
+/**
+ * The allowances' usage and forecast belong to the current period. The API sends zeros without `computed_at`
+ * until the first figures exist, and a page left open can outlive the period.
+ */
+export function hasCurrentPacing(allowances: WorkspaceAllowances, now: number): boolean {
+  const start = Date.parse(allowances.period_start), end = Date.parse(allowances.period_end);
+  const computed = Date.parse(allowances.computed_at ?? '');
+  return [now, computed].every(time => time >= start && time < end);
 }
 
 /** The most sources one request returns; larger workspaces only have their best sources inspected. */
@@ -165,6 +197,7 @@ export interface AttentionInput {
   rotators: DashboardPart<RotatingProxy[]>;
   sources: DashboardPart<ScrapeSourceInfo[]>;
   allowances: DashboardPart<WorkspaceAllowances>;
+  now: number;
   format: {count: (value: number) => string; day: (iso: string) => string};
 }
 
@@ -175,6 +208,7 @@ export function buildAttentionItems(input: AttentionInput): AttentionItem[] {
   const items = [
     ...poolItems(input),
     ...incidentItems(input),
+    ...deliveryItems(input),
     ...rotatorItems(input),
     ...allowanceItems(input),
     ...sourceItems(input),
@@ -184,7 +218,8 @@ export function buildAttentionItems(input: AttentionInput): AttentionItem[] {
 
 function poolItems({pool, healthCurrent, proxyLimit, format}: AttentionInput): AttentionItem[] {
   const items: AttentionItem[] = [];
-  if (healthCurrent && pool.alive === 0 && pool.active) {
+  // Without a failed proxy the first results are still on their way.
+  if (healthCurrent && pool.alive === 0 && pool.dead && pool.active) {
     items.push({
       id: 'pool-empty', tone: 'bad', title: 'No proxy is alive',
       detail: `${format.count(pool.active)} active ${pool.active === 1 ? 'proxy' : 'proxies'}, none passed a check`,
@@ -207,11 +242,10 @@ function incidentItems({alerts, format}: AttentionInput): AttentionItem[] {
     const incident = alerts?.incidents.find(candidate => candidate.id === rule.active_incident_id);
     const metric = {usable_routes: 'Alive proxies', success_rate: 'Success rate', latency_ms: 'Latency'}[rule.metric];
     const unit = {usable_routes: '', success_rate: '%', latency_ms: ' ms'}[rule.metric];
-    const value = rule.last_value ?? incident?.opening_value;
     const limit = `limit ${format.count(rule.threshold)}${unit}`;
     return {
       id: `incident-${rule.active_incident_id}`, tone: 'bad', title: rule.name,
-      detail: value === undefined ? `${metric}, ${limit}` : `${metric} ${format.count(value)}${unit}, ${limit}`,
+      detail: rule.last_value === null ? `${metric}: no current reading, ${limit}` : `${metric} ${format.count(rule.last_value)}${unit}, ${limit}`,
       since: incident?.opened_at ?? rule.breach_since ?? undefined,
       link: '/alerts', queryParams: {section: 'history', incident: rule.active_incident_id!},
     };
@@ -227,6 +261,22 @@ function incidentItems({alerts, format}: AttentionInput): AttentionItem[] {
   return items;
 }
 
+/** Messages that did not get out, one item per open incident. The API returns the deliveries of its newest incidents only. */
+function deliveryItems({alerts}: AttentionInput): AttentionItem[] {
+  return (alerts?.rules ?? []).flatMap((rule): AttentionItem[] => {
+    if (rule.active_incident_id === null) return [];
+    const failed = alerts!.deliveries.filter(delivery => delivery.incident_id === rule.active_incident_id && delivery.status === 'failed');
+    if (!failed.length) return [];
+    const destinations = [...new Set(failed.map(delivery => delivery.destination_name))].join(', ');
+    return [{
+      id: `delivery-${rule.active_incident_id}`, tone: 'warn',
+      title: failed.length === 1 ? 'Alert message not delivered' : `${failed.length} alert messages not delivered`,
+      detail: `${rule.name}, to ${destinations}`,
+      link: '/alerts', queryParams: {section: 'history', incident: rule.active_incident_id},
+    }];
+  });
+}
+
 function rotatorItems({rotators, healthCurrent}: AttentionInput): AttentionItem[] {
   const empty = healthCurrent ? (rotators ?? []).filter(rotator => rotator.alive_proxy_count === 0) : [];
   if (!empty.length) return [];
@@ -238,8 +288,8 @@ function rotatorItems({rotators, healthCurrent}: AttentionInput): AttentionItem[
   }];
 }
 
-function allowanceItems({allowances, format}: AttentionInput): AttentionItem[] {
-  if (!allowances) return [];
+function allowanceItems({allowances, format, now}: AttentionInput): AttentionItem[] {
+  if (!allowances || !hasCurrentPacing(allowances, now)) return [];
   const reset = format.day(allowances.period_end);
   const kinds = [
     {id: 'checks', label: 'Checks', exhausted: allowances.checks_exhausted, runOut: allowances.checks_run_out_at},
@@ -257,7 +307,7 @@ function allowanceItems({allowances, format}: AttentionInput): AttentionItem[] {
 }
 
 function sourceItems({sources}: AttentionInput): AttentionItem[] {
-  const failing = (sources ?? []).filter(source => ['bad', 'warn'].includes(scrapeStatusTone(source.last_scrape_status)));
+  const failing = (sources ?? []).filter(hasScrapeIssue);
   if (!failing.length) return [];
   const reasons = [
     {status: 'error', label: 'failed'},
@@ -277,6 +327,57 @@ function sourceItems({sources}: AttentionInput): AttentionItem[] {
     id: 'sources', tone: 'warn', title: `${atLeast}${failing.length} scrape sources returned no proxies`,
     detail: reasons.map(reason => `${reason.count} ${reason.label}`).join(', '), link: '/scraper',
   }];
+}
+
+/** The last scrape failed, was blocked or returned no proxies. */
+export function hasScrapeIssue(source: ScrapeSourceInfo): boolean {
+  return ['bad', 'warn'].includes(scrapeStatusTone(source.last_scrape_status));
+}
+
+/** What the loaded page of sources leaves out, or null when it holds all of them. While health is not current the API cannot rank them. */
+export function sourceCoverageNote(sources: DashboardPart<ScrapeSourceInfo[]>, healthCurrent: boolean): string | null {
+  if ((sources?.length ?? 0) < SOURCE_PAGE_SIZE) return null;
+  return `Only the ${healthCurrent ? `${SOURCE_PAGE_SIZE} sources with the most alive proxies` : `first ${SOURCE_PAGE_SIZE} sources`} were checked.`;
+}
+
+export interface AlertCoverage {
+  /** Alert rules that are switched on. */
+  on: number;
+  /** Of those, the ones without a reading. */
+  withoutData: number;
+  /** Of those, the ones past their limit that have not opened an incident yet. */
+  pastLimit: number;
+}
+
+export function alertCoverage(alerts: DashboardPart<AlertsPage>): AlertCoverage | null {
+  if (!alerts) return null;
+  const on = alerts.rules.filter(rule => rule.enabled);
+  const quiet = on.filter(rule => rule.active_incident_id === null);
+  return {
+    on: on.length,
+    withoutData: quiet.filter(rule => rule.status === 'unknown').length,
+    pastLimit: quiet.filter(rule => rule.status !== 'unknown' && rule.breach_since).length,
+  };
+}
+
+/** "alerts", "alerts and allowances", "alerts, rotating proxies and allowances". */
+export function joinNames(names: readonly string[]): string {
+  return names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+}
+
+/** Why the list of problems may be incomplete. */
+export function attentionNotes(
+  {pool, healthCurrent, sources, allowances, now}: AttentionInput, missing: readonly string[], notRefreshed: readonly string[],
+): string[] {
+  const refreshed = joinNames(notRefreshed);
+  return [
+    missing.length ? `Could not check ${joinNames(missing)}.` : null,
+    refreshed ? `${refreshed[0].toUpperCase()}${refreshed.slice(1)} could not be refreshed.` : null,
+    healthCurrent ? null : 'Current check results are not available yet.',
+    healthCurrent && pool.active && pool.unchecked === pool.active ? 'Waiting for the first check results.' : null,
+    sourceCoverageNote(sources, healthCurrent),
+    allowances && !hasCurrentPacing(allowances, now) ? 'Allowance figures are not available yet.' : null,
+  ].filter(note => note !== null);
 }
 
 /** A source URL without its scheme, so rows start with the part that tells them apart. */

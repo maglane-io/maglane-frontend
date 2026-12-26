@@ -17,27 +17,52 @@
   } @else {
     <ul class="dashboard-list">
       @for (rotator of visible(); track rotator.id) {
-        <li class="dashboard-list__row">
-          <div class="dashboard-list__main">
+        <li class="dashboard-list__row rotator-row">
+          <div class="dashboard-list__main rotator-row__main">
             <span class="dashboard-list__title">{{ rotator.name }}</span>
             <span class="dashboard-list__meta">
+              <span class="rotator-row__protocol">{{ protocol(rotator) }}</span>
               <span class="dashboard-list__mono">{{ endpoint(rotator) }}</span>
               <app-copy-button [value]="endpoint(rotator)" [label]="'address of ' + rotator.name" />
             </span>
           </div>
-          <div class="dashboard-list__side">
-            <span [class.dashboard-list__bad]="healthCurrent() && rotator.alive_proxy_count === 0">
-              {{ rotator.alive_proxy_count | number }} alive
-            </span>
-            <span class="dashboard-list__meta">{{ lastUsed(rotator) }}</span>
+          <div class="dashboard-list__side rotator-row__side">
+            @if (healthCurrent()) {
+              <span [class.dashboard-list__bad]="rotator.alive_proxy_count === 0">{{ rotator.alive_proxy_count | number }} alive</span>
+            } @else {
+              <span title="The count is not available yet">—</span>
+            }
+            <span class="dashboard-list__meta rotator-row__used">{{ lastUsed(rotator) }}</span>
           </div>
+          <button
+            hlmBtn
+            type="button"
+            variant="outline"
+            size="sm"
+            class="rotator-row__connect"
+            [attr.aria-label]="'Connect to ' + rotator.name"
+            (click)="connect(rotator)"
+          >Connect</button>
         </li>
       } @empty {
         <li class="dashboard-note">
           A rotating proxy is one address that forwards each request to an alive proxy.
-          <a class="dashboard-card__link" routerLink="/rotating">Create one</a>
+          @if (canOperate()) {
+            <a class="dashboard-card__link" routerLink="/rotating">Create one</a>
+          }
         </li>
       }
     </ul>
+  }
+
+  @defer (when connecting()) {
+    <app-rotator-connection-sheet
+      #sheet
+      [rotators]="all()"
+      [healthCurrent]="sheetHealthCurrent()"
+      (editFilters)="editFilters()"
+    />
+  } @error {
+    <p class="dashboard-note" role="alert">The connection details could not be loaded. Reload the page to try again.</p>
   }
 </section>

@@ -2,14 +2,18 @@
   <header class="dashboard-card__header">
     <h2 id="dashboard-protocols-title" class="dashboard-card__title">Protocols</h2>
     @if (any()) {
-      <span class="dashboard-card__aside">Alive proxies</span>
+      <span class="dashboard-card__aside">{{ healthOutdated() ? "Previous results" : "Alive proxies" }}</span>
     }
   </header>
   @if (any()) {
     <ul class="dashboard-card__body protocols">
       @for (row of protocols(); track row.protocol) {
         <li>
-          <a routerLink="/proxies" [queryParams]="{state: 'active', protocol: row.protocol}">{{ row.label }}</a>
+          @if (healthOutdated()) {
+            <span>{{ row.label }}</span>
+          } @else {
+            <a routerLink="/proxies" [queryParams]="{state: 'active', protocol: row.protocol}">{{ row.label }}</a>
+          }
           <span class="protocols__count">{{ row.count | number }}</span>
           <span class="protocols__share">{{ row.share | number: "1.0-0" }}%</span>
           <span class="protocols__track" aria-hidden="true">

@@ -27,7 +27,6 @@ export function poolTicks(from: number, to: number): number[] {
 }
 
 export function buildPoolChart(points: readonly PoolPoint[], locale: string, format: (value: number) => string) {
-  const withActive = points.filter((point): point is PoolPoint & {active: number} => point.active !== null);
   const from = points[0]?.time ?? 0;
   const to = points[points.length - 1]?.time ?? 1;
   const max = Math.max(1, ...points.map(point => Math.max(point.alive, point.active ?? 0)));
@@ -37,7 +36,8 @@ export function buildPoolChart(points: readonly PoolPoint[], locale: string, for
   return defineChart({
     marks: [
       areaY(points, {id: 'alive-fill', x: 'time', y: 'alive', fill: ALIVE_COLOR, fillOpacity: 0.14}),
-      lineY(withActive, {id: 'active', x: 'time', y: 'active', stroke: ACTIVE_COLOR, strokeWidth: 1.5}),
+      // A point without a recent active count breaks this line.
+      lineY(points, {id: 'active', x: 'time', y: 'active', stroke: ACTIVE_COLOR, strokeWidth: 1.5}),
       lineY(points, {id: 'alive', x: 'time', y: 'alive', stroke: ALIVE_COLOR, strokeWidth: 2}),
     ],
     scales: {

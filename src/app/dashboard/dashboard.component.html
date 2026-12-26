@@ -14,6 +14,11 @@
             <span>{{ reason }}</span>
           }
         </p>
+        @if (dashboardInfo().loaded && attentionItems().length) {
+          <button type="button" class="dashboard-card__link dashboard-context__attention" (click)="showAttention()">
+            {{ attentionItems().length }} {{ attentionItems().length === 1 ? "needs" : "need" }} attention
+          </button>
+        }
       </div>
       @if (dashboardInfo().loaded) {
         <button hlmBtn variant="outline" type="button" [disabled]="refreshing()" (click)="refresh()">
@@ -26,7 +31,7 @@
     <div class="loading-stage" [attr.aria-busy]="dashboardInfo().loading">
       @if (dashboardInfo().loading && !dashboardInfo().loaded) {
         <div class="dashboard-grid dashboard-skeleton" animate.leave="loading-stage__leave" aria-label="Loading dashboard">
-          @for (block of ["pool", "attention", "half", "half", "quarter", "quarter", "quarter", "quarter", "half", "half"]; track $index) {
+          @for (block of ["pool", "attention", "half", "half", "usage", "third", "third", "half", "half"]; track $index) {
             <div [class]="'dashboard-card dashboard-skeleton__card dashboard-grid__' + block">
               <hlm-skeleton class="dashboard-bone dashboard-bone--title" />
               @for (row of [1, 2, 3, 4]; track row) {
@@ -69,13 +74,18 @@
                   [recent]="recentHistory()"
                   [month]="longHistory()"
                   [proxyLimit]="proxyLimit()"
+                  [healthCurrent]="healthCurrent()"
+                  [healthOutdated]="healthOutdated()"
+                  [countedAt]="healthCollectedAt()"
                 />
               }
               <app-attention-card
                 class="dashboard-grid__attention"
                 [items]="attentionItems()"
                 [loading]="attentionLoading()"
-                [missing]="attentionMissing()"
+                [incomplete]="attentionIncomplete()"
+                [notes]="attentionNotes()"
+                [coverage]="alertCoverage()"
                 [suggestAlerts]="suggestAlerts()"
                 [now]="now()"
               />
@@ -83,33 +93,39 @@
                 class="dashboard-grid__half"
                 [rotators]="rotators()"
                 [healthCurrent]="healthCurrent()"
+                [canOperate]="canOperate()"
                 [now]="now()"
               />
-              <app-sources-card class="dashboard-grid__half" [sources]="sources()" [now]="now()" />
+              <app-sources-card
+                class="dashboard-grid__half"
+                [sources]="sources()"
+                [healthCurrent]="healthCurrent()"
+                [canOperate]="canOperate()"
+                [now]="now()"
+              />
               @if (!empty()) {
                 <app-usage-card
-                  class="dashboard-grid__quarter"
+                  class="dashboard-grid__usage"
                   [allowances]="allowances()"
                   [checksThisMonth]="data.info.checksThisMonth"
-                  [lastCheck]="lastCheck()"
+                  [canOperate]="canOperate()"
                   [now]="now()"
                 />
-                <app-protocols-card class="dashboard-grid__quarter" [protocols]="protocols()" />
+                <app-protocols-card class="dashboard-grid__third" [protocols]="protocols()" [healthOutdated]="healthOutdated()" />
                 <app-breakdown-card
-                  class="dashboard-grid__quarter"
+                  class="dashboard-grid__third"
                   heading="Reputation"
                   note="Active proxies"
                   [parts]="reputation()"
                   emptyText="No active proxies."
                 />
-                <app-breakdown-card
-                  class="dashboard-grid__quarter"
-                  heading="Anonymity"
-                  note="Passed checks"
-                  [parts]="anonymity()"
-                  emptyText="No passed checks yet."
+                <app-fastest-card
+                  class="dashboard-grid__half"
+                  [proxies]="data.fastestAliveProxies"
+                  [healthCurrent]="healthCurrent()"
+                  [healthOutdated]="healthOutdated()"
+                  [now]="now()"
                 />
-                <app-fastest-card class="dashboard-grid__half" [proxies]="data.fastestAliveProxies" [now]="now()" />
                 <app-proxies-per-country-card class="dashboard-grid__half" [countries]="countries()" />
               }
             </div>

@@ -6,7 +6,8 @@ import {map, catchError} from 'rxjs/operators';
 
 export const DASHBOARD_BACKEND_UNAVAILABLE_ERROR = 'dashboard_backend_unavailable';
 
-const DASHBOARD_QUERY = `#graphql
+/** src/index.html requests this ahead of the app. Change both together, or the first load asks twice. */
+export const DASHBOARD_QUERY = `#graphql
   query DashboardData {
     viewer {
       dashboardView {
@@ -29,15 +30,6 @@ const DASHBOARD_QUERY = `#graphql
             country
             count
           }
-          judgeValidProxies {
-            judgeUrl
-            eliteProxies
-            anonymousProxies
-            transparentProxies
-          }
-        }
-        recentProxyChecks(limit: 1) {
-          latestCheck
         }
         fastestAliveProxies(limit: 8) {
           id
@@ -132,9 +124,8 @@ export type DashboardSnapshotStatus = 'FRESH' | 'STALE' | 'PENDING' | 'FAILED';
  * The dashboard served from a shared snapshot. Parts the snapshot has no value
  * for are null, never zero. The check count is read live.
  *
- * The health parts (statusBreakdown, aliveByProtocol, judgeValidProxies,
- * recentProxyChecks and fastestAliveProxies) are the previous result while healthOutdated: checker
- * settings changed and results under them are not built yet.
+ * The health parts (statusBreakdown, aliveByProtocol and fastestAliveProxies)
+ * are the previous result while healthOutdated: checker settings changed and results under them are not built yet.
  */
 export interface DashboardView {
   status: DashboardSnapshotStatus;
@@ -148,7 +139,6 @@ export interface DashboardView {
   /** When the build that computed the health parts started. */
   healthCollectedAt: string | null;
   info: DashboardViewInfo;
-  recentProxyChecks: RecentProxyCheck[] | null;
   fastestAliveProxies: FastestAliveProxy[] | null;
   statusBreakdown: StatusBreakdown | null;
   aliveByProtocol: ProtocolBreakdown | null;
@@ -175,7 +165,6 @@ export interface DashboardViewInfo {
   checksThisMonth: number;
   reputationBreakdown: ReputationBreakdown | null;
   countryBreakdown: CountryBreakdownEntry[] | null;
-  judgeValidProxies: JudgeValidProxy[] | null;
 }
 
 export interface ReputationBreakdown {
@@ -195,10 +184,6 @@ export interface JudgeValidProxy {
   eliteProxies: number;
   anonymousProxies: number;
   transparentProxies: number;
-}
-
-export interface RecentProxyCheck {
-  latestCheck?: string | null;
 }
 
 export interface FastestAliveProxy {

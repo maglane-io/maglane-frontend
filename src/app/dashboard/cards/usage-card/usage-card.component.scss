@@ -42,8 +42,15 @@
     background: var(--ui-chart-series);
   }
 
-  .usage__fill--exhausted { background: var(--status-bad); }
+  .usage__fill--warn { background: var(--status-warn); }
+  .usage__fill--bad { background: var(--status-bad); }
 }
 
 .usage__note { color: var(--ui-text-3); font-size: var(--ui-fs-xs); }
-.usage__note--exhausted { color: var(--status-bad-text); }
+.usage__outlook--warn { color: var(--status-warn); }
+.usage__outlook--bad { color: var(--status-bad-text); }
+
+// Room for both meters next to each other.
+@container dashboard-card (min-width: 600px) {
+  .usage { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 40px; }
+}
